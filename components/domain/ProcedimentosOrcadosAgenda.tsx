@@ -10,6 +10,7 @@ export interface ProcedimentoOrcadoAgenda {
   executor_nome: string | null;
   valor: number | null;
   valor_pago: number;
+  pago?: number;
   status: string;
   data_agendada: string | null;
   created_at: string;
@@ -25,7 +26,9 @@ export default function ProcedimentosOrcadosAgenda({ itens }: { itens: Procedime
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="font-semibold">{item.procedimento_nome}{item.etapa_label ? ` — ${item.etapa_label}` : ''}</h4>
             <span className="rounded-full bg-muted px-2 py-1 text-xs">
-              {item.valor_pago <= 0 ? 'Orçado — não pago' : item.valor !== null && item.valor_pago >= item.valor ? 'Pago' : 'Pagamento parcial'}
+              {item.pago || (item.valor !== null && item.valor_pago >= item.valor && item.valor_pago > 0)
+                ? 'Pago'
+                : item.valor_pago <= 0 ? 'Orçado — não pago' : 'Pagamento parcial'}
             </span>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">

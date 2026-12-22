@@ -317,6 +317,7 @@ describe('ClienteDetalhePage', () => {
           { ...item, id: 21, procedimento_nome: 'Clareamento' },
           { ...item, id: 22, procedimento_nome: 'Limpeza', valor_pago: 200 },
           { ...item, id: 23, procedimento_nome: 'Extração', atendimento_id: 18 },
+          { ...item, id: 24, procedimento_nome: 'Restauração', status: 'pago', valor_pago: 0 },
         ],
         pagamentos: [], historico: [], prontuarios: [], movimentacoes: [],
       }) : original(input)) as typeof fetch;

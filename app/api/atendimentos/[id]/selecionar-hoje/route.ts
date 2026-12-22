@@ -194,6 +194,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       return NextResponse.json({ error: 'Procedimento não pertence a este atendimento' }, { status: 400 });
     }
     for (const destino of destinosNormalizados) {
+      if (destino.destino_status === 'nao_pago_sem_data'
+        && itens.some(item => item.id === destino.item_id && item.status === 'pago')) {
+        return NextResponse.json({ error: 'Procedimentos marcados como pagos não podem ir para orçamento em aberto.' }, { status: 409 });
+      }
       if (typeof destino.executor_id !== 'number' || !Number.isFinite(destino.executor_id)) continue;
       const item = itens.find(item => item.id === destino.item_id)!;
       const procedimento = await queryOne<{ categoria_id: number | null }>(
@@ -299,7 +303,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           );
         }
 
-        const preservarItemOrigem = preservarItensOriginais || await itemTemDependenciasQueBloqueiamExclusao(item.id);
+        // Um agendamento sem vínculo perderia a marca de pago de um item com saldo divergente.
+        const preservarItemOrigem = preservarItensOriginais
+          || (item.status === 'pago' && item.valor_pago < (item.valor_final ?? item.valor))
+          || await itemTemDependenciasQueBloqueiamExclusao(item.id);
         comandos.push(prepararAgendamentoFuturo({
           atendimento,
           item,
@@ -379,6 +386,11 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           continue;
         }
 
+        if (!preservarItensOriginais && item.status === 'pago' && valorPagoEtapa < valorEtapa) {
+          return NextResponse.json({
+            error: 'Revise o saldo da etapa antes de separar este procedimento marcado como pago.',
+          }, { status: 409 });
+        }
         comandos.push(prepararAgendamentoFuturo({
           atendimento,
           item,

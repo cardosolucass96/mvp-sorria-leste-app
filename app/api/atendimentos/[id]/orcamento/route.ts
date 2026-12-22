@@ -42,7 +42,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
         SELECT i.id
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
         WHERE a.id = ? AND a.unidade_id = ? AND a.status = ?
-          AND i.status IN ('pendente', 'pago') AND ${temSaldo}
+          AND i.status = 'pendente' AND ${temSaldo}
           AND NOT ${itemEmOrcamentoSql}
           AND (? OR i.id IN (SELECT value FROM json_each(?)))
       )
@@ -67,7 +67,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
   ]);
   const count = enviados.meta?.changes ?? 0;
   if (!count) {
-    return NextResponse.json({ error: 'Selecione procedimentos com saldo em aberto. Se a situação mudou, atualize a página.' }, { status: 409 });
+    return NextResponse.json({ error: 'Selecione apenas procedimentos pendentes com saldo em aberto. Itens marcados como pagos não podem ser enviados. Se a situação mudou, atualize a página.' }, { status: 409 });
   }
   const atualizado = await queryOne<{ status: string }>(
     'SELECT status FROM atendimentos WHERE id = ? AND unidade_id = ?', [atendimentoId, context.unidadeId]
@@ -90,7 +90,7 @@ export const PATCH = withUnitRole(['admin', 'atendente'], async (request, contex
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
         WHERE a.id = ? AND a.unidade_id = ? AND a.status IN ('triagem', 'avaliacao', 'aguardando_pagamento', 'finalizado', 'encerrado')
           AND i.id IN (SELECT value FROM json_each(?))
-          AND i.status IN ('pendente', 'pago') AND ${temSaldo}
+          AND i.status = 'pendente' AND ${temSaldo}
           AND ${itemEmOrcamentoSql} AND ${estaSemAgendamento}
           AND NOT EXISTS (
             SELECT 1 FROM atendimentos outro

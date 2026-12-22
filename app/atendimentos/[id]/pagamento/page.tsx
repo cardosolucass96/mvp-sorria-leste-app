@@ -144,6 +144,7 @@ interface ApiErrorResponse {
 }
 
 interface LinhaCobranca {
+  marcadoPago: boolean;
   key: string;
   itemId: number;
   etapaModeloId: number | null;
@@ -241,7 +242,8 @@ function getResumoFinanceiroPartes(pago: number, pendente: number, pendenteLabel
 function getDestinoOptionsByLinha(linha: LinhaCobranca) {
   if (linha.saldo > 0) {
     return DESTINO_OPTIONS
-      .filter((option) => option.value !== 'fazer_hoje')
+      .filter((option) => option.value !== 'fazer_hoje'
+        && !(linha.marcadoPago && option.value === 'deixar_data_em_aberto'))
       .map((option) => ({ value: option.value, label: option.label }));
   }
 
@@ -443,6 +445,7 @@ export default function PagamentoPage({
           const saldo = etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
           resultado.push({
             key,
+            marcadoPago: item.status === 'pago',
             itemId: item.id,
             etapaModeloId,
             groupLabel: nomeProcedimentoItem(item),
@@ -463,6 +466,7 @@ export default function PagamentoPage({
       const saldo = item.saldo ?? Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago);
       resultado.push({
         key,
+        marcadoPago: item.status === 'pago',
         itemId: item.id,
         etapaModeloId: null,
         groupLabel: nomeProcedimentoItem(item),

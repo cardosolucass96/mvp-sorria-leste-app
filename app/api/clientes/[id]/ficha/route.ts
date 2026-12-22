@@ -98,7 +98,7 @@ export const GET = withAuth(async (_request, context) => {
       query(
         `SELECT ag.id AS agendamento_id, ag.atendimento_origem_id AS atendimento_id,
               p.nome AS procedimento_nome, em.nome AS etapa_label, u.nome AS executor_nome,
-              ag.valor, COALESCE(ag.valor_pago, 0) AS valor_pago,
+              ag.valor, ag.pago, COALESCE(ag.valor_pago, 0) AS valor_pago,
               ag.status, ag.data_agendada, ag.created_at
        FROM agendamentos ag
        INNER JOIN atendimentos a ON a.id = ag.atendimento_origem_id
