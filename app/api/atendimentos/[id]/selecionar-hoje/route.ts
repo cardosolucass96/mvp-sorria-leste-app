@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { batch, query, queryOne } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { resolverExecutorDestinoId } from '@/lib/utils/destinoExecutor';
 import { clinicDateTimeInputToUtcIso, nowUtcIso } from '@/lib/time';
 
@@ -162,7 +162,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (historicoRastreado && acaoFinal === 'liberar_execucao') {
       const sessoes = await queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
         JOIN procedimento_etapas_modelo e ON e.procedimento_id=i.procedimento_id
-        WHERE i.atendimento_id=? AND NOT ${itemEmOrcamentoSql} LIMIT 1`, [atendimentoId]);
+        WHERE i.atendimento_id=? AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId]);
       if (sessoes) return NextResponse.json({ error: 'Não é possível dividir um procedimento com histórico financeiro vinculado. Preserve o procedimento original.' }, { status: 409 });
     }
 
@@ -187,13 +187,18 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
 
     const itens = await query<ItemRow>(
       `SELECT i.* FROM itens_atendimento i WHERE i.atendimento_id = ?
-        AND NOT ${itemEmOrcamentoSql} ORDER BY i.id ASC`,
+        AND NOT ${await itemForaDaVisitaSql()} ORDER BY i.id ASC`,
       [atendimentoId]
     );
     if (destinosNormalizados.some(destino => !itens.some(item => item.id === destino.item_id))) {
       return NextResponse.json({ error: 'Procedimento não pertence a este atendimento' }, { status: 400 });
     }
     for (const destino of destinosNormalizados) {
+      if (destino.destino_status === 'nao_pago_sem_data'
+        && itens.some(item => item.id === destino.item_id
+          && ((item.status === 'pago' && !item.valor_pago) || item.valor_pago >= (item.valor_final ?? item.valor)))) {
+        return NextResponse.json({ error: 'Procedimentos marcados como pagos não podem ir para orçamento em aberto.' }, { status: 409 });
+      }
       if (typeof destino.executor_id !== 'number' || !Number.isFinite(destino.executor_id)) continue;
       const item = itens.find(item => item.id === destino.item_id)!;
       const procedimento = await queryOne<{ categoria_id: number | null }>(
@@ -299,7 +304,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           );
         }
 
-        const preservarItemOrigem = preservarItensOriginais || await itemTemDependenciasQueBloqueiamExclusao(item.id);
+        // Um agendamento sem vínculo perderia a marca de pago de um item com saldo divergente.
+        const preservarItemOrigem = preservarItensOriginais
+          || (item.status === 'pago' && item.valor_pago < (item.valor_final ?? item.valor))
+          || await itemTemDependenciasQueBloqueiamExclusao(item.id);
         comandos.push(prepararAgendamentoFuturo({
           atendimento,
           item,
@@ -379,6 +387,11 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           continue;
         }
 
+        if (!preservarItensOriginais && item.status === 'pago' && valorPagoEtapa < valorEtapa) {
+          return NextResponse.json({
+            error: 'Revise o saldo da etapa antes de separar este procedimento marcado como pago.',
+          }, { status: 409 });
+        }
         comandos.push(prepararAgendamentoFuturo({
           atendimento,
           item,

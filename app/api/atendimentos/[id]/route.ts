@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, query, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, obterValorEfetivoItem, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemEmOrcamentoSql, itemDesistidoSql, itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { PROXIMOS_STATUS, STATUS_ANTERIOR } from '@/lib/constants/status';
 import { validarUsuarioPorRoles } from '../_helpers';
 import { garantirCamposEmpresaUnidades } from '@/lib/helpers/unidadesEmpresa';
@@ -187,6 +187,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     }
     
     // Busca itens do atendimento
+    const desistido = await itemDesistidoSql();
     const itens = await query<ItemAtendimento>(
       `SELECT
         i.*,
@@ -216,7 +217,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       INNER JOIN procedimentos p ON i.procedimento_id = p.id
       LEFT JOIN usuarios u ON i.executor_id = u.id
       LEFT JOIN usuarios c ON i.criado_por_id = c.id
-      WHERE i.atendimento_id = ?
+      WHERE i.atendimento_id = ? AND NOT ${desistido}
       ORDER BY i.group_id NULLS LAST, i.created_at ASC`,
       [context.unidadeId, parseInt(id)]
     );
@@ -326,7 +327,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     }
 
     // Calcula totais
-    const filtroOrcamento = atendimento.status === 'aguardando_pagamento' ? `AND NOT ${itemEmOrcamentoSql}` : '';
+    const filtroOrcamento = `AND NOT ${desistido} ` + (atendimento.status === 'aguardando_pagamento' ? `AND NOT ${itemEmOrcamentoSql}` : '');
     const totalResult = await queryOne<SumResult>(
       `SELECT SUM(COALESCE(i.valor_final, i.valor)) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
       [parseInt(id)]
@@ -492,7 +493,7 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
     const resultadoUpdate = await execute(
       `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?
         ${precisaProcedimento ? `AND EXISTS (
-          SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${itemEmOrcamentoSql}
+          SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${await itemForaDaVisitaSql()}
         )` : ''}`,
       updateParams
     );
@@ -645,7 +646,7 @@ async function validarTransicao(
   
   if (novoStatus === 'aguardando_pagamento') {
     const itens = await queryOne<CountResult>(
-      `SELECT COUNT(*) as count FROM itens_atendimento i WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}`,
+      `SELECT COUNT(*) as count FROM itens_atendimento i WHERE i.atendimento_id = ? AND NOT ${await itemForaDaVisitaSql()}`,
       [atendimentoId]
     );
     
@@ -661,7 +662,7 @@ async function validarTransicao(
   // precisam estar financeiramente cobertos (inclusive pré-pagos vindos da agenda).
   if (statusAtual === 'aguardando_pagamento' && novoStatus === 'em_execucao') {
     const itensRestantes = await queryOne<CountResult>(
-      `SELECT COUNT(*) as count FROM itens_atendimento i WHERE i.atendimento_id = ? AND i.status <> 'concluido' AND NOT ${itemEmOrcamentoSql}`,
+      `SELECT COUNT(*) as count FROM itens_atendimento i WHERE i.atendimento_id = ? AND i.status <> 'concluido' AND NOT ${await itemForaDaVisitaSql()}`,
       [atendimentoId]
     );
     if (!itensRestantes || itensRestantes.count === 0) {
@@ -674,7 +675,7 @@ async function validarTransicao(
     const itensSemCobertura = await queryOne<CountResult>(
       `SELECT COUNT(*) as count
        FROM itens_atendimento i
-       WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}
+       WHERE i.atendimento_id = ? AND NOT ${await itemForaDaVisitaSql()}
          AND i.valor_pago + 0.001 < COALESCE(i.valor_final, i.valor)`,
       [atendimentoId]
     );

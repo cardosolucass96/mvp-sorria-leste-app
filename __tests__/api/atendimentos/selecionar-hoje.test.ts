@@ -406,3 +406,16 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
     expect(finalizarQuery).toBeUndefined();
   });
 });
+
+it('bloqueia destino não pago sem data para um procedimento marcado como pago', async () => {
+  mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
+  mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
+    { ...ITEM_LIMPEZA_PENDENTE, id: 1, status: 'pago', valor_pago: 0 },
+  ]);
+  const resultado = await callRoute(selecionarHoje, '/api/atendimentos/3/selecionar-hoje', {
+    method: 'POST',
+    body: { acao_final: 'finalizar_continuacao', destinos: [{ item_id: 1, destino_status: 'nao_pago_sem_data' }] },
+  }, createRouteContext({ id: '3' }));
+  expect(resultado.status).toBe(409);
+  expect(getExecutedQueries().some(q => q.sql.includes('INSERT INTO itens_atendimento_destinos'))).toBe(false);
+});

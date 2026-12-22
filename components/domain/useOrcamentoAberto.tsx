@@ -19,7 +19,7 @@ type Item = {
 };
 
 export function podeOrcar(item: Item) {
-  return !item.em_orcamento && ['pendente', 'pago'].includes(item.status)
+  return !item.em_orcamento && (item.status === 'pendente' || (item.status === 'pago' && item.valor_pago > 0))
     && (item.valor_pago ?? 0) + 0.001 < (item.valor_final ?? item.valor);
 }
 

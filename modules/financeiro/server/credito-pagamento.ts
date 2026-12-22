@@ -1,5 +1,5 @@
 import 'server-only';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { queryOne } from '@/lib/db';
 import { nowUtcIso } from '@/lib/time';
 import { carregarCobertura, etapasDoItemCredito } from './credito-saldo';
@@ -20,11 +20,12 @@ export function receberComCredito(input: {
     if (!Number.isSafeInteger(total) || total <= 0 || formas.reduce((s,f)=>s+centavos(f.valor),0) !== total || alocacoes.reduce((s,a)=>s+centavos(a.valor),0) !== total) throw new CreditoErro('Formas e alocações devem corresponder ao valor recebido', 400);
     if (input.rastrear) await tx.conta(clienteId);
     const itens = new Map<number, Awaited<ReturnType<typeof carregarCobertura>>>();
+    const foraDaVisita = await itemForaDaVisitaSql();
     for (const itemId of new Set(alocacoes.map(a=>a.item_id))) {
       const cobertura = await carregarCobertura(itemId, clienteId, unidadeId);
       if (cobertura.item.atendimento_id !== atendimentoId) throw new CreditoErro('Item não pertence a este atendimento', 400);
       const disponivel = await queryOne<{ id: number }>(
-        `SELECT i.id FROM itens_atendimento i WHERE i.id = ? AND NOT ${itemEmOrcamentoSql}`, [itemId]
+        `SELECT i.id FROM itens_atendimento i WHERE i.id = ? AND NOT ${foraDaVisita}`, [itemId]
       );
       if (!disponivel) throw new CreditoErro('Retome o procedimento do orçamento antes de receber o pagamento.', 409);
       itens.set(itemId, cobertura);

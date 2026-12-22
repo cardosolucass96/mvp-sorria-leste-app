@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { batch, query } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
@@ -60,6 +60,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
+    const foraDaVisita = await itemForaDaVisitaSql();
     const idsSql = placeholders(itemIds.length);
     const itens = await query<ItemElegivelRow>(
       `SELECT
@@ -82,7 +83,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
        INNER JOIN atendimentos a ON a.id = i.atendimento_id
        INNER JOIN procedimentos p ON p.id = i.procedimento_id
        LEFT JOIN prontuario_evolucao_itens pei ON pei.item_atendimento_id = i.id
-       WHERE i.id IN (${idsSql}) AND NOT ${itemEmOrcamentoSql}`,
+       WHERE i.id IN (${idsSql}) AND NOT ${foraDaVisita}`,
       itemIds
     );
 
@@ -206,11 +207,11 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
                 AND status = 'em_execucao'
                 AND NOT EXISTS (
                   SELECT 1 FROM itens_atendimento i
-                  WHERE i.atendimento_id = ? AND i.status != 'concluido' AND NOT ${itemEmOrcamentoSql}
+                  WHERE i.atendimento_id = ? AND i.status != 'concluido' AND NOT ${foraDaVisita}
                 )
                 AND EXISTS (
                   SELECT 1 FROM itens_atendimento i
-                  WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}
+                  WHERE i.atendimento_id = ? AND NOT ${foraDaVisita}
                     AND i.adicionado_em_execucao = 1
                     AND COALESCE(valor_pago, 0) + 0.001 < COALESCE(valor_final, valor)
                 )`,
@@ -223,11 +224,11 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
                 AND status = 'em_execucao'
                 AND NOT EXISTS (
                   SELECT 1 FROM itens_atendimento i
-                  WHERE i.atendimento_id = ? AND i.status != 'concluido' AND NOT ${itemEmOrcamentoSql}
+                  WHERE i.atendimento_id = ? AND i.status != 'concluido' AND NOT ${foraDaVisita}
                 )
                 AND NOT EXISTS (
                   SELECT 1 FROM itens_atendimento i
-                  WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}
+                  WHERE i.atendimento_id = ? AND NOT ${foraDaVisita}
                     AND i.adicionado_em_execucao = 1
                     AND COALESCE(valor_pago, 0) + 0.001 < COALESCE(valor_final, valor)
                 )`,

@@ -1,5 +1,5 @@
 import 'server-only';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { existeSchemaCredito } from './credito-config';
 import { query, queryOne, batch } from '@/lib/db';
 import type { SaldoRow, ItemSaldo, ItemSaldoComOrigem, ItemEstorno, MovimentacaoSaldo } from '../contracts/saldo';
@@ -41,10 +41,10 @@ export function buscarItemSaldo(itemId: number, atendimentoId: number) {
   FROM itens_atendimento ia JOIN atendimentos a ON a.id = ia.atendimento_id
   WHERE ia.id = ? AND ia.atendimento_id = ?`, [itemId, atendimentoId]);
 }
-export function procedimentoDisponivelParaCobranca(itemId: number, atendimentoId: number) {
+export async function procedimentoDisponivelParaCobranca(itemId: number, atendimentoId: number) {
   return queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
     JOIN atendimentos a ON a.id = i.atendimento_id
-    WHERE i.id = ? AND a.id = ? AND a.status = 'aguardando_pagamento' AND NOT ${itemEmOrcamentoSql}`,
+    WHERE i.id = ? AND a.id = ? AND a.status = 'aguardando_pagamento' AND NOT ${await itemForaDaVisitaSql()}`,
   [itemId, atendimentoId]);
 }
 export function buscarItemSaldoAtualizado(itemId: number) {

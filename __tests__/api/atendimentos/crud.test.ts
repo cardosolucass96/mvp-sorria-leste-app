@@ -56,6 +56,7 @@ afterEach(() => {
 // =============================================================================
 
 describe('GET /api/atendimentos', () => {
+  const consultasDaLista = () => getExecutedQueries().filter(q => /FROM atendimentos a/i.test(q.sql));
   const atendimentoComCliente = {
     ...ATENDIMENTO_TRIAGEM,
     cliente_nome: 'Lucas Cardoso',
@@ -80,7 +81,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { status: 'triagem' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('a.status = ?');
     expect(queries[0].params).toContain('triagem');
   });
@@ -92,7 +93,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { periodo: 'hoje_ou_fluxo' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('a.created_at >= ? AND a.created_at < ?');
     expect(queries[0].sql).toContain('COALESCE(a.finalizado_at, a.created_at) >= ? AND COALESCE(a.finalizado_at, a.created_at) < ?');
     expect(queries[0].sql).toContain('a.status NOT IN (?, ?)');
@@ -109,7 +110,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { periodo: 'hoje' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('a.created_at >= ? AND a.created_at < ?');
     expect(queries[0].sql).toContain('COALESCE(a.finalizado_at, a.created_at) >= ? AND COALESCE(a.finalizado_at, a.created_at) < ?');
     expect(queries[0].sql).toContain('a.status NOT IN (?, ?)');
@@ -125,7 +126,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { periodo: '7dias' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('a.created_at >= ? AND a.created_at < ?');
   });
 
@@ -136,7 +137,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { cliente_id: '1' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('a.cliente_id = ?');
     expect(queries[0].params).toContain(1);
   });
@@ -148,7 +149,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { busca: 'Lucas' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('c.nome LIKE ?');
     expect(queries[0].sql).toContain('c.cpf LIKE ?');
     expect(queries[0].params).toContain('%Lucas%');
@@ -161,7 +162,7 @@ describe('GET /api/atendimentos', () => {
       searchParams: { status: 'avaliacao', busca: 'Ana' },
     });
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('a.status = ?');
     expect(queries[0].sql).toContain('c.nome LIKE ?');
     expect(queries[0].sql).toContain('AND');
@@ -172,7 +173,7 @@ describe('GET /api/atendimentos', () => {
 
     await callRoute(listAtendimentos, '/api/atendimentos');
 
-    const queries = getExecutedQueries();
+    const queries = consultasDaLista();
     expect(queries[0].sql).toContain('ORDER BY a.created_at DESC');
   });
 

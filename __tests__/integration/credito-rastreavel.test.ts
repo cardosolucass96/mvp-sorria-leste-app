@@ -293,3 +293,87 @@ test('recebimento iniciado sem rastreamento revalida a cobertura após adesão e
     expect(one('SELECT COUNT(*) n FROM pagamentos WHERE atendimento_id=2').n).toBe(0);
   } finally { spy.mockRestore(); }
 });
+
+import { POST as trocar } from '@/app/api/atendimentos/[id]/trocar-procedimento/route';
+import { GET as consultarVisita } from '@/app/api/atendimentos/[id]/route';
+import { GET as consultarFicha } from '@/app/api/clientes/[id]/ficha/route';
+function troca(body: Record<string, unknown>, key='troca') {
+  return callRoute<Record<string, unknown>>(trocar, '/api/atendimentos/1/trocar-procedimento',
+    { method: 'POST', headers: { 'Idempotency-Key': key }, body: { item_id: 1, pago_centavos: 6000, ...body } },
+    createRouteContext({ id: '1' }));
+}
+
+test('troca parcial para outro item reabre orçamento integral, preserva o caixa e não usa saldo antigo', async () => {
+  await post(creditar,{valor:25});
+  const pix = await receber(60);
+  const pedido = { destino_original:'orcamento', item_destino_id:2, saldo_destino_centavos:10000 };
+  const res = await troca(pedido);
+  expect(res.data).toMatchObject({ aplicado:60, restante:40, credito:0 });
+  expect((await troca(pedido)).data).toEqual(res.data);
+  expect(wallet()).toBe(25);
+  expect(one('SELECT SUM(valor) n FROM pagamentos').n).toBe(60);
+  expect(one('SELECT SUM(valor_comissao) n FROM comissoes').n).toBe(6);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(0);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=2').valor_pago).toBe(60);
+  expect(one('SELECT pagamento_origem_id FROM financeiro_consumos u JOIN financeiro_creditos c ON c.id=u.credito_id').pagamento_origem_id).toBe(pix.data.id);
+  const orc = await callRoute<{summary:{valor_total_aberto:number}}>(orcamentos,'/api/orcamentos-em-aberto');
+  expect(orc.data.summary.valor_total_aberto).toBe(100);
+  expect((await receber(40,2)).status).toBe(201);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=2').valor_pago).toBe(100);
+  expect((await cancel(pix.data.id)).status).toBe(409);
+});
+
+test('desistência fica no histórico, procedimento mais barato deixa a diferença em crédito', async () => {
+  await receber(60);
+  db.sqlite.exec("INSERT INTO procedimentos(id,nome,valor) VALUES (2,'Limpeza',45)");
+  const res = await troca({ destino_original:'desistencia', procedimento_id:2, saldo_destino_centavos:4500 });
+  expect(res.data).toMatchObject({ aplicado:45, restante:0, credito:15 });
+  expect(wallet()).toBe(15);
+  expect(one('SELECT SUM(valor) n FROM pagamentos').n).toBe(60);
+  const visita = await callRoute<{itens:{id:number}[];total:number;total_pago:number}>(consultarVisita,'/api/atendimentos/1',{},createRouteContext({id:'1'}));
+  expect(visita.data).toMatchObject({total:145,total_pago:45});
+  expect(visita.data.itens.map(i=>i.id)).not.toContain(1);
+  const ficha = await callRoute<{procedimentos:{id:number}[];historico:{descricao:string}[]}>(consultarFicha,'/api/clientes/1/ficha',{},createRouteContext({id:'1'}));
+  expect(ficha.data.procedimentos.map(i=>i.id)).not.toContain(1);
+  expect(ficha.data.historico.some(e=>e.descricao?.includes('desistência'))).toBe(true);
+  expect((await receber(20,1)).status).not.toBe(201);
+  db.sqlite.exec("UPDATE atendimentos SET status='finalizado' WHERE id=1");
+  const orc = await callRoute<{summary:{valor_total_aberto:number}}>(orcamentos,'/api/orcamentos-em-aberto');
+  expect(orc.data.summary.valor_total_aberto).toBe(100);
+});
+
+test('troca exige escolha, saldo atualizado e itens ativos do mesmo atendimento', async () => {
+  await receber(60);
+  const dados = { destino_original:'orcamento', item_destino_id:2, saldo_destino_centavos:10000 };
+  for (const invalido of [{ destino_original:'' }, { item_destino_id:3 }, { pago_centavos:5000 }, { saldo_destino_centavos:1 }]) {
+    expect((await troca({...dados,...invalido})).status).toBeGreaterThanOrEqual(400);
+  }
+  db.sqlite.exec("UPDATE itens_atendimento SET status='executando' WHERE id=1");
+  expect((await troca(dados)).status).toBe(409);
+  db.sqlite.exec("UPDATE itens_atendimento SET status='pendente' WHERE id=1; UPDATE atendimentos SET status='avaliacao' WHERE id=1");
+  expect((await troca(dados)).status).toBe(409);
+  expect(wallet()).toBe(0);
+  expect(one('SELECT COUNT(*) n FROM financeiro_liberacoes').n).toBe(0);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(60);
+});
+
+test('falha ao aplicar o crédito desfaz a troca inteira', async () => {
+  await receber(60);
+  db.sqlite.exec("CREATE TRIGGER interromper BEFORE INSERT ON financeiro_coberturas BEGIN SELECT RAISE(ABORT,'interrompido'); END");
+  const spy = jest.spyOn(console,'error').mockImplementation(() => {});
+  try {
+    expect((await troca({ destino_original:'desistencia', item_destino_id:2, saldo_destino_centavos:10000 })).status).toBe(500);
+  } finally { spy.mockRestore(); }
+  expect(wallet()).toBe(0);
+  expect(one('SELECT COUNT(*) n FROM financeiro_liberacoes').n).toBe(0);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(60);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=2').valor_pago).toBe(0);
+});
+
+test('procedimento quitado não pode ser trocado mesmo com o valor correto informado', async () => {
+  await receber(100);
+  const res = await troca({ pago_centavos:10000, destino_original:'desistencia', item_destino_id:2, saldo_destino_centavos:10000 });
+  expect(res.status).toBe(409);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(100);
+  expect(one('SELECT COUNT(*) n FROM financeiro_liberacoes').n).toBe(0);
+});
