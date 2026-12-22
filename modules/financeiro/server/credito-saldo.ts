@@ -10,7 +10,7 @@ interface ItemCredito {
   valor: number; valor_final: number | null; valor_pago: number; etapa_modelo_id: number | null; procedimento_id: number; etapas_valores: string | null;
   criado_por_id: number; adicionado_em_execucao: number; comissao_venda: number; comissao_acrescimo: number;
 }
-interface CaixaAlocacao { id: number; pagamento_id: number; valor_alocado: number; etapa_modelo_id: number | null; }
+interface CaixaAlocacao { cliente_id: number; unidade_id: number; id: number; pagamento_id: number; valor_alocado: number; etapa_modelo_id: number | null; }
 interface CreditoAlocacao { id: string; valor_centavos: number; pagamento_origem_id: number | null; etapa_modelo_id: number | null; }
 
 export async function etapasDoItemCredito(item: ItemCredito) {
@@ -26,10 +26,14 @@ export async function carregarCobertura(itemId: number, clienteId: number, unida
   if (!item) throw new CreditoErro('Procedimento não encontrado', 404);
   if (item.cliente_id !== clienteId) throw new CreditoErro('Procedimento não pertence a este cliente', 403);
   if (item.unidade_id !== unidadeId) throw new CreditoErro('Procedimento não pertence a esta unidade', 403);
-  const caixa = await query<CaixaAlocacao>(`SELECT pa.id,pa.pagamento_id,pa.valor_alocado,pa.etapa_modelo_id
+  const caixa = await query<CaixaAlocacao>(`SELECT pa.id,pa.pagamento_id,pa.valor_alocado,pa.etapa_modelo_id,ap.cliente_id,ap.unidade_id
     FROM pagamentos_alocacoes pa JOIN pagamentos p ON p.id=pa.pagamento_id
+    JOIN atendimentos ap ON ap.id=p.atendimento_id
     WHERE pa.item_atendimento_id=? AND p.cancelado=0
     AND NOT EXISTS(SELECT 1 FROM financeiro_liberacoes l WHERE l.alocacao_id=pa.id)`, [itemId]);
+  if (caixa.some(a => a.cliente_id !== clienteId || a.unidade_id !== unidadeId)) {
+    throw new CreditoErro('A origem do pagamento precisa de conciliação.');
+  }
   const creditos = await query<CreditoAlocacao>(`SELECT c.id,c.valor_centavos,l.pagamento_origem_id,c.etapa_modelo_id
     FROM financeiro_coberturas c JOIN financeiro_consumos u ON u.id=c.consumo_id
     JOIN financeiro_creditos l ON l.id=u.credito_id WHERE c.item_id=? AND c.liberada=0`, [itemId]);
@@ -78,28 +82,7 @@ export function debitarRastreado(clienteId: number, unidadeId: number, itemId: n
     }
     const total = centavos(obterValorEfetivoItem(item)), restante = total - pago;
     if (restante <= 0) throw new CreditoErro('Item já está totalmente pago', 400);
-    const etapas = await etapasDoItemCredito(item);
-    const destinos: Array<{ etapa: number | null; valor: number }> = etapas.length ? etapas.map(e => ({
-      etapa: e.id,
-      valor: Math.max(0, centavos(e.valor ?? 0)
-        - caixa.filter(c => c.etapa_modelo_id === e.id).reduce((s, c) => s + centavos(c.valor_alocado), 0)
-        - creditos.filter(c => c.etapa_modelo_id === e.id).reduce((s, c) => s + c.valor_centavos, 0)),
-    })) : [{ etapa: null, valor: restante }];
-    if (destinos.reduce((s, d) => s+d.valor, 0) !== restante) throw new CreditoErro('Os pagamentos das sessões precisam de conciliação antes de usar crédito');
-    const partes = await tx.consumir(clienteId, restante, 'uso');
-    const movimento = await tx.movimento(clienteId, 'debito', -restante, { itemId, atendimentoId, observacoes });
-    for (const parte of partes) {
-      let disponivel = parte.valor;
-      for (const destino of destinos) {
-        const valor = Math.min(disponivel, destino.valor);
-        if (valor <= 0) continue;
-        const id = crypto.randomUUID();
-        tx.add('INSERT INTO financeiro_coberturas(id,item_id,etapa_modelo_id,consumo_id,valor_centavos) VALUES (?,?,?,?,?)', [id, itemId, destino.etapa, parte.consumoId, valor]);
-        await comissaoCredito(tx, id, item, valor);
-        disponivel -= valor; destino.valor -= valor;
-      }
-    }
-    tx.recalcular(itemId);
+    const movimento = await aplicarCredito(tx, { item, caixa, creditos, pago }, restante, observacoes);
     return { body: { saldo: movimento.saldo, item: { id: itemId, atendimento_id: atendimentoId, valor: total/100, valor_final: item.valor_final, valor_pago: total/100, status: ['executando','concluido'].includes(item.status) ? item.status : 'pago' } }, status: 200 };
   });
 }
@@ -127,24 +110,64 @@ export function devolverProcedimentoRastreado(clienteId: number, unidadeId: numb
     const { item, caixa, creditos, pago } = await carregarCobertura(itemId, clienteId, unidadeId);
     if (!pago) throw new CreditoErro('Procedimento não possui valor pago para estornar', 400);
     if (item.status === 'concluido') throw new CreditoErro('Não é possível estornar um procedimento já concluído', 400);
-    const movimento = await tx.movimento(clienteId, 'estorno', pago, { itemId, atendimentoId: item.atendimento_id, observacoes: 'Devolução de procedimento para crédito' });
-    for (const a of caixa) {
-      tx.add('INSERT INTO financeiro_liberacoes VALUES (?,?)', [a.id, tx.id]);
-      tx.novoCredito(clienteId, centavos(a.valor_alocado), 'procedimento', movimento.id, a.pagamento_id);
-      tx.add("DELETE FROM comissoes WHERE tipo='venda' AND pagamento_alocacao_id=?", [a.id]);
-    }
-    for (const c of creditos) {
-      tx.add('UPDATE financeiro_coberturas SET liberada=1 WHERE id=?', [c.id]);
-      tx.novoCredito(clienteId, c.valor_centavos, 'devolucao_credito', movimento.id, c.pagamento_origem_id);
-      const comissao = await queryOne<{ comissao_id: number }>('SELECT comissao_id FROM financeiro_comissoes_credito WHERE cobertura_id=?', [c.id]);
-      if (comissao) {
-        tx.add('DELETE FROM financeiro_comissoes_credito WHERE cobertura_id=?', [c.id]);
-        tx.add('DELETE FROM comissoes WHERE id=?', [comissao.comissao_id]);
-      }
-    }
-    // A devolução conserva a semântica anterior: o procedimento volta a pendente.
-    tx.add("UPDATE itens_atendimento SET status='pendente' WHERE id=?", [itemId]);
-    tx.recalcular(itemId);
+    const { movimento } = await liberarCredito(tx, { item, caixa, creditos, pago }, 'Devolução de procedimento para crédito');
     return { body: { saldo_novo: movimento.saldo, valor_creditado: pago/100 }, status: 200 };
   });
+}
+
+type Cobertura = Awaited<ReturnType<typeof carregarCobertura>>;
+
+export async function liberarCredito(tx: CreditoTransacao, cobertura: Cobertura, observacoes: string) {
+  const { item, caixa, creditos, pago } = cobertura;
+  const { id: itemId, cliente_id: clienteId } = item;
+  const lotes = new Set<string>();
+  const movimento = await tx.movimento(clienteId, 'estorno', pago, { itemId, atendimentoId: item.atendimento_id, observacoes });
+  for (const a of caixa) {
+    tx.add('INSERT INTO financeiro_liberacoes VALUES (?,?)', [a.id, tx.id]);
+    lotes.add(tx.novoCredito(clienteId, centavos(a.valor_alocado), 'procedimento', movimento.id, a.pagamento_id));
+    tx.add("DELETE FROM comissoes WHERE tipo='venda' AND pagamento_alocacao_id=?", [a.id]);
+  }
+  for (const c of creditos) {
+    tx.add('UPDATE financeiro_coberturas SET liberada=1 WHERE id=?', [c.id]);
+    lotes.add(tx.novoCredito(clienteId, c.valor_centavos, 'devolucao_credito', movimento.id, c.pagamento_origem_id));
+    const comissao = await queryOne<{ comissao_id: number }>('SELECT comissao_id FROM financeiro_comissoes_credito WHERE cobertura_id=?', [c.id]);
+    if (comissao) {
+      tx.add('DELETE FROM financeiro_comissoes_credito WHERE cobertura_id=?', [c.id]);
+      tx.add('DELETE FROM comissoes WHERE id=?', [comissao.comissao_id]);
+    }
+  }
+  // A devolução conserva a semântica anterior: o procedimento volta a pendente.
+  tx.add("UPDATE itens_atendimento SET status='pendente' WHERE id=?", [itemId]);
+  tx.recalcular(itemId);
+  return { movimento, lotes };
+}
+
+export async function aplicarCredito(tx: CreditoTransacao, cobertura: Cobertura, aplicar: number, observacoes: string | null, lotes?: Set<string>) {
+  const { item, caixa, creditos, pago } = cobertura;
+  const { id: itemId, cliente_id: clienteId, atendimento_id: atendimentoId } = item;
+  const restante = centavos(obterValorEfetivoItem(item)) - pago;
+  if (aplicar <= 0 || aplicar > restante) throw new CreditoErro('Saldo do procedimento alterado.');
+  const etapas = await etapasDoItemCredito(item);
+  const destinos: Array<{ etapa: number | null; valor: number }> = etapas.length ? etapas.map(e => ({
+    etapa: e.id,
+    valor: Math.max(0, centavos(e.valor ?? 0)
+      - caixa.filter(c => c.etapa_modelo_id === e.id).reduce((s, c) => s + centavos(c.valor_alocado), 0)
+      - creditos.filter(c => c.etapa_modelo_id === e.id).reduce((s, c) => s + c.valor_centavos, 0)),
+  })) : [{ etapa: null, valor: restante }];
+  if (destinos.reduce((s, d) => s+d.valor, 0) !== restante) throw new CreditoErro('Os pagamentos das sessões precisam de conciliação antes de usar crédito');
+  const partes = await tx.consumir(clienteId, aplicar, 'uso', lotes);
+  const movimento = await tx.movimento(clienteId, 'debito', -aplicar, { itemId, atendimentoId, observacoes });
+  for (const parte of partes) {
+    let disponivel = parte.valor;
+    for (const destino of destinos) {
+      const valor = Math.min(disponivel, destino.valor);
+      if (valor <= 0) continue;
+      const id = crypto.randomUUID();
+      tx.add('INSERT INTO financeiro_coberturas(id,item_id,etapa_modelo_id,consumo_id,valor_centavos) VALUES (?,?,?,?,?)', [id, itemId, destino.etapa, parte.consumoId, valor]);
+      await comissaoCredito(tx, id, item, valor);
+      disponivel -= valor; destino.valor -= valor;
+    }
+  }
+  tx.recalcular(itemId);
+  return movimento;
 }

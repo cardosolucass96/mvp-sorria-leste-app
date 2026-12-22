@@ -5,3 +5,4 @@ export { consultarSaldo, consultarMovimentacoesSaldo, creditarSaldo, debitarSald
 export { atendimentoTemCreditoRastreado } from './credito-config';
 export { usarCreditoRastreavel } from './credito-config';
 export { itemTemCoberturaRastreada } from './credito-cobertura';
+export { trocarProcedimento } from './troca-procedimento';

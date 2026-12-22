@@ -1,5 +1,5 @@
 import 'server-only';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemEmOrcamentoSql, itemDesistidoSql, saldoPendenteSql } from '@/lib/helpers/itensOrcamento';
 import { query } from '@/lib/db';
 import type { BaseItemRow, ActiveAgendamentoRow } from '../domain/dados';
 
@@ -31,13 +31,13 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
        INNER JOIN clientes c ON c.id = a.cliente_id
        INNER JOIN procedimentos p ON p.id = i.procedimento_id
        WHERE a.unidade_id = ?
-         AND i.status <> 'pago'
+         AND i.status IN ('pendente', 'pago') AND NOT ${await itemDesistidoSql()}
          AND (
            ${itemEmOrcamentoSql}
            OR (COALESCE(a.tipo, 'normal') != 'sessao' AND i.adicionado_em_execucao = 0
                AND a.status NOT IN ('triagem', 'avaliacao', 'aguardando_pagamento'))
          )
-         AND COALESCE(i.valor_pago, 0) + 0.001 < COALESCE(i.valor_final, i.valor)
+         AND ${saldoPendenteSql}
        ORDER BY a.created_at DESC, i.created_at ASC`,
       [unidadeId]
     );
@@ -75,8 +75,8 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
        LEFT JOIN procedimento_etapas_modelo em ON em.id = ag.etapa_modelo_id
        WHERE ag.unidade_id = ?
          AND ag.status IN ('pendente', 'agendado')
-         AND COALESCE(ag.pago, 0) = 0
-         AND (item_origem.id IS NULL OR item_origem.status <> 'pago')
+         AND (COALESCE(ag.pago, 0) = 0 OR (ag.valor_pago > 0 AND ag.valor_pago + 0.001 < ag.valor))
+         AND (item_origem.id IS NULL OR ${saldoPendenteSql.replaceAll('i.', 'item_origem.')})
          AND ag.atendimento_origem_id IS NOT NULL
          AND COALESCE(a.tipo, 'normal') != 'sessao'
          AND COALESCE(item_origem.adicionado_em_execucao, 0) = 0

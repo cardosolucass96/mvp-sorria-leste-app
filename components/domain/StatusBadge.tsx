@@ -52,7 +52,11 @@ export default function StatusBadge({
     Icon = config.icon;
     color = getBadgeColor(config.bgCor);
   } else if (type === 'item' && status in ITEM_STATUS_CONFIG) {
-    if (item && isAcrescimoEmExecucaoACobrar({ ...item, status })) {
+    if (item && ['pendente', 'pago'].includes(status) && Number(item.valor_pago) > 0
+      && Number(item.valor_pago) + 0.001 < Number(item.valor_final ?? item.valor)) {
+      label = 'Parcial';
+      color = 'amber';
+    } else if (item && isAcrescimoEmExecucaoACobrar({ ...item, status })) {
       label = 'A cobrar';
       Icon = AlertTriangle;
       color = 'yellow';

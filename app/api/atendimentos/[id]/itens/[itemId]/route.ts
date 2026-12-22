@@ -1,4 +1,4 @@
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, execute, query } from '@/lib/db';
 import { gerarComissoesExecucaoItem } from '@/lib/helpers/gerarComissoes';
@@ -81,7 +81,7 @@ export const PUT = withUnit(async (
     
     // Verifica se item existe
     const item = await queryOne<ItemAtendimento>(
-      `SELECT i.* FROM itens_atendimento i WHERE i.id = ? AND i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}`,
+      `SELECT i.* FROM itens_atendimento i WHERE i.id = ? AND i.atendimento_id = ? AND NOT ${await itemForaDaVisitaSql()}`,
       [parseInt(itemId), parseInt(id)]
     );
     
@@ -449,7 +449,7 @@ export const PUT = withUnit(async (
                     AND COALESCE(valor_pago, 0) + 0.001 < COALESCE(valor_final, valor)
                   THEN 1 ELSE 0
                 END) as pendentes_pagamento
-         FROM itens_atendimento i WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}`,
+         FROM itens_atendimento i WHERE i.atendimento_id = ? AND NOT ${await itemForaDaVisitaSql()}`,
         [parseInt(id)]
       );
       if (contagem && contagem.total > 0 && contagem.total === contagem.concluidos) {

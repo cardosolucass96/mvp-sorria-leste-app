@@ -1,3 +1,4 @@
+import { itemDesistidoSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { query, queryOne, execute, batch } from '@/lib/db';
@@ -59,6 +60,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     const ultimos30DiasRange = getClinicTrailingDaysUtcRange(30);
     const restrictedDentistView = isRestrictedDentistPatientView(context.user);
 
+    const desistido = await itemDesistidoSql();
     let sql = `
       SELECT
         a.*,
@@ -69,11 +71,11 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         (SELECT GROUP_CONCAT(nome, ', ') FROM (
            SELECT DISTINCT p.nome FROM itens_atendimento ia
            JOIN procedimentos p ON ia.procedimento_id = p.id
-           WHERE ia.atendimento_id = a.id)) as procedimentos_resumo,
+           WHERE ia.atendimento_id = a.id AND NOT ${desistido.replaceAll('i.id','ia.id')})) as procedimentos_resumo,
         (SELECT GROUP_CONCAT(nome, ', ') FROM (
            SELECT DISTINCT u2.nome FROM itens_atendimento ia
            JOIN usuarios u2 ON ia.executor_id = u2.id
-           WHERE ia.atendimento_id = a.id)) as executores_resumo
+           WHERE ia.atendimento_id = a.id AND NOT ${desistido.replaceAll('i.id','ia.id')})) as executores_resumo
       FROM atendimentos a
       INNER JOIN clientes c ON a.cliente_id = c.id
       LEFT JOIN usuarios u ON a.avaliador_id = u.id
@@ -166,7 +168,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
           a.status = 'em_execucao'
           AND EXISTS (
             SELECT 1 FROM itens_atendimento ix
-            WHERE ix.atendimento_id = a.id
+            WHERE ix.atendimento_id = a.id AND NOT ${desistido.replaceAll('i.id','ix.id')}
               AND (ix.executor_id IS NULL OR ix.executor_id = ?)
           )
         )`);

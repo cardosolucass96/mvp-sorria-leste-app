@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { withUnitRole } from '@/lib/auth/middleware';
 import { batch, queryOne } from '@/lib/db';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemEmOrcamentoSql, itemForaDaVisitaSql, saldoPendenteSql } from '@/lib/helpers/itensOrcamento';
 import { nowUtcIso } from '@/lib/time';
 
 const temSaldo = 'COALESCE(i.valor_pago, 0) + 0.001 < COALESCE(i.valor_final, i.valor)';
@@ -36,14 +36,15 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
   }
   // Atualizar o atendimento no mesmo lote também invalida cobranças concorrentes
   // que tenham sido preparadas antes do envio ao orçamento.
+  const foraDaVisita = await itemForaDaVisitaSql();
   const [enviados] = await batch([
     {
       sql: `WITH elegiveis AS MATERIALIZED (
         SELECT i.id
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
         WHERE a.id = ? AND a.unidade_id = ? AND a.status = ?
-          AND i.status = 'pendente' AND ${temSaldo}
-          AND NOT ${itemEmOrcamentoSql}
+          AND i.status IN ('pendente','pago') AND ${saldoPendenteSql}
+          AND NOT ${foraDaVisita}
           AND (? OR i.id IN (SELECT value FROM json_each(?)))
       )
       INSERT INTO itens_atendimento_destinos (atendimento_id, item_atendimento_id, destino_status)
@@ -55,7 +56,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
     {
       sql: `WITH restantes AS MATERIALIZED (
         SELECT i.id FROM itens_atendimento i WHERE i.atendimento_id = ?
-          AND NOT ${itemEmOrcamentoSql} AND (i.status <> 'concluido' OR ${temSaldo})
+          AND NOT ${foraDaVisita} AND (i.status <> 'concluido' OR ${temSaldo})
       )
       UPDATE atendimentos SET
         status = CASE WHEN EXISTS (SELECT 1 FROM restantes) THEN status ELSE 'finalizado' END,
@@ -67,7 +68,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
   ]);
   const count = enviados.meta?.changes ?? 0;
   if (!count) {
-    return NextResponse.json({ error: 'Selecione apenas procedimentos pendentes com saldo em aberto. Itens marcados como pagos não podem ser enviados. Se a situação mudou, atualize a página.' }, { status: 409 });
+    return NextResponse.json({ error: 'Selecione apenas procedimentos pendentes com saldo em aberto. Itens quitados não podem ser enviados. Se a situação mudou, atualize a página.' }, { status: 409 });
   }
   const atualizado = await queryOne<{ status: string }>(
     'SELECT status FROM atendimentos WHERE id = ? AND unidade_id = ?', [atendimentoId, context.unidadeId]
@@ -90,7 +91,7 @@ export const PATCH = withUnitRole(['admin', 'atendente'], async (request, contex
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
         WHERE a.id = ? AND a.unidade_id = ? AND a.status IN ('triagem', 'avaliacao', 'aguardando_pagamento', 'finalizado', 'encerrado')
           AND i.id IN (SELECT value FROM json_each(?))
-          AND i.status = 'pendente' AND ${temSaldo}
+          AND i.status IN ('pendente','pago') AND ${saldoPendenteSql}
           AND ${itemEmOrcamentoSql} AND ${estaSemAgendamento}
           AND NOT EXISTS (
             SELECT 1 FROM atendimentos outro

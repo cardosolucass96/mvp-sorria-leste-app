@@ -1,5 +1,7 @@
 'use client';
 
+import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
+
 import { podeOrcar, useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
 
 import React, { useEffect, useMemo, useState, use, useCallback } from 'react';
@@ -445,7 +447,7 @@ export default function PagamentoPage({
           const saldo = etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
           resultado.push({
             key,
-            marcadoPago: item.status === 'pago',
+            marcadoPago: item.status === 'pago' && !item.valor_pago,
             itemId: item.id,
             etapaModeloId,
             groupLabel: nomeProcedimentoItem(item),
@@ -466,7 +468,7 @@ export default function PagamentoPage({
       const saldo = item.saldo ?? Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago);
       resultado.push({
         key,
-        marcadoPago: item.status === 'pago',
+        marcadoPago: item.status === 'pago' && !item.valor_pago,
         itemId: item.id,
         etapaModeloId: null,
         groupLabel: nomeProcedimentoItem(item),
@@ -1101,6 +1103,8 @@ export default function PagamentoPage({
                         </div>
                         <div className="flex flex-col items-end gap-1 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-2">
+                            <TrocarProcedimento atendimento={atendimento} item={item} atualizar={carregarDados}
+                              disabled={registrando || salvandoDestinos || enviandoOrcamento} />
                             {orcamento.botao([item], false, registrando || salvandoDestinos)}
                             <Button
                               type="button"

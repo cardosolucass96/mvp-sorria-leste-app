@@ -1,3 +1,4 @@
+import { POST as trocar } from "@/app/api/atendimentos/[id]/trocar-procedimento/route";
 import { createSqliteDb } from '../helpers/sqlite-db.cjs';
 import { __setMockDb, __resetMocks } from '../../__mocks__/opennextjs-cloudflare';
 import { callRoute, createRouteContext } from '../helpers/api-test-helper';
@@ -132,7 +133,7 @@ test.each(['finalizado', 'encerrado', 'em_execucao', 'triagem'])(
     db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_pago,status) VALUES
       (21,4,1,1,750,100,'pendente'),(22,4,1,1,500,500,'pago'),
       (23,4,1,1,450,0,'concluido'),(24,4,1,1,350,0,'executando'),
-      (25,4,1,1,200,50,'pago'),(26,3,1,1,100,0,'pendente'),(27,4,1,1,200,0,'pendente')`);
+      (25,4,1,1,200,0,'pago'),(26,3,1,1,100,0,'pendente'),(27,4,1,1,200,50,'pago')`);
     const enviarItens = (body: Record<string, unknown>) => callRoute(enviar, '/api/atendimentos/4/orcamento',
       { method: 'POST', body }, atendimento4);
     expect((await enviarItens({ itens: [25] })).status).toBe(409);
@@ -164,4 +165,23 @@ test('ignora marcações antigas e agendamentos de itens pagos mesmo com valor p
   expect(ficha.data.procedimentos.find(item => item.id === 21)).toMatchObject({ em_orcamento: 0, status: 'pago', valor_pago: 0 });
   const { data } = await callRoute<OrcamentosEmAbertoResponse>(listarOrcamentos, '/api/orcamentos-em-aberto');
   expect(data.items.some(grupo => grupo.atendimento_id === 2)).toBe(false);
+});
+
+test('primeira troca em base antiga mantém o Pix e inicia o rastreamento sem ativar a unidade', async () => {
+  criarAvaliacao('aguardando_pagamento');
+  db.sqlite.exec(`INSERT INTO procedimentos(id,nome,valor) VALUES(2,'Novo',500);
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor) VALUES (21,4,1,1,750)`);
+  const pix = await callRoute(receber, '/api/atendimentos/4/pagamentos',
+    { method: 'POST', body: { valor: 300, metodo: 'pix', alocacoes: [{ item_id: 21, valor: 300 }] } }, atendimento4);
+  expect(pix.status).toBe(201);
+  const res = await callRoute(trocar, '/api/atendimentos/4/trocar-procedimento',
+    { method: 'POST', headers: { 'Idempotency-Key': 'legado' }, body: { item_id:21, destino_original:'orcamento',
+      procedimento_id:2, pago_centavos:30000, saldo_destino_centavos:50000 } }, atendimento4);
+  expect(res.data).toMatchObject({ aplicado:300, restante:200, credito:0 });
+  expect(db.sqlite.prepare('SELECT SUM(valor) total FROM pagamentos').get()).toMatchObject({total:300});
+  expect(db.sqlite.prepare('SELECT * FROM financeiro_configuracao').all()).toHaveLength(0);
+  expect((await consultar()).data.procedimentos).toEqual(expect.arrayContaining([
+    expect.objectContaining({id:21, em_orcamento:1, valor_pago:0}),
+    expect.objectContaining({valor_pago:300, em_orcamento:0}),
+  ]));
 });

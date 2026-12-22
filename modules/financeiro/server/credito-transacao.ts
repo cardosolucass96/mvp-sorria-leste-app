@@ -19,7 +19,7 @@ export class CreditoTransacao {
   private readonly lotes = new Map<number, LoteCredito[]>();
   add(sql: string, params: unknown[] = []) { this.comandos.push({ sql, params }); }
 
-  async proximoId(tabela: 'movimentacoes_saldo' | 'pagamentos' | 'pagamentos_grupos' | 'pagamentos_alocacoes' | 'comissoes') {
+  async proximoId(tabela: 'itens_atendimento' | 'movimentacoes_saldo' | 'pagamentos' | 'pagamentos_grupos' | 'pagamentos_alocacoes' | 'comissoes') {
     if (!this.ids.has(tabela)) {
       const row = await queryOne<{ id: number }>(`SELECT MAX(COALESCE((SELECT MAX(id) FROM ${tabela}),0),COALESCE((SELECT seq FROM sqlite_sequence WHERE name=?),0)) id`, [tabela]);
       this.ids.set(tabela, row?.id ?? 0);
@@ -70,13 +70,14 @@ export class CreditoTransacao {
     const id = crypto.randomUUID();
     this.add(`INSERT INTO financeiro_creditos(id,cliente_id,pagamento_origem_id,movimento_id,valor_centavos,operacao_id,origem) VALUES (?,?,?,?,?,?,?)`, [id, clienteId, pagamentoId, movimentoId, valor, this.id, origem]);
     this.lotes.get(clienteId)!.push({ id, cliente_id: clienteId, pagamento_origem_id: pagamentoId, disponivel: valor });
+    return id;
   }
 
-  async consumir(clienteId: number, valor: number, tipo: string) {
+  async consumir(clienteId: number, valor: number, tipo: string, creditosDaTroca?: Set<string>) {
     await this.conta(clienteId);
     const partes: Array<{ consumoId: string; lote: LoteCredito; valor: number }> = [];
     // FIFO determinístico: primeiro o crédito mais antigo. A origem não se perde na transferência.
-    const distribuicao = distribuirCreditoFIFO(this.lotes.get(clienteId)!, valor);
+    const distribuicao = distribuirCreditoFIFO(this.lotes.get(clienteId)!.filter(l => !creditosDaTroca || creditosDaTroca.has(l.id)), valor);
     if (distribuicao.restante) throw new CreditoErro('Saldo insuficiente', 400);
     for (const { lote, valor: usado } of distribuicao.partes) {
       const consumoId = crypto.randomUUID();

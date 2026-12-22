@@ -1,5 +1,7 @@
 'use client';
 
+import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
+
 import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
 
 import React, { useState, useEffect, use, useCallback, useRef } from 'react';
@@ -64,6 +66,7 @@ interface ProgressoEtapa {
 }
 
 interface ItemAtendimento {
+  procedimento_id: number;
   id: number;
   em_orcamento?: number;
   procedimento_nome: string;
@@ -1503,6 +1506,8 @@ export default function AtendimentoDetalhePage({
     return (
       <td className="px-3 py-2 text-center" onClick={event => event.stopPropagation()}>
         <div className="inline-flex items-center gap-1">
+          {!grupoId && <TrocarProcedimento atendimento={atendimento} item={itens[0]}
+            atualizar={carregarAtendimento} disabled={mudandoStatus || orcamento.enviando} />}
           {orcamento.botao(itens, false, mudandoStatus)}
           {podRemover && (
             <button

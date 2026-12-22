@@ -1,4 +1,4 @@
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
@@ -76,7 +76,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       WHERE a.status = 'em_execucao'
       AND a.unidade_id = ?
       AND i.status IN ('pago', 'executando')
-      AND NOT ${itemEmOrcamentoSql}
+      AND NOT ${await itemForaDaVisitaSql()}
       AND (i.executor_id = ? OR i.executor_id IS NULL)
       AND (COALESCE(p.categoria_id, a.categoria_id) IS NULL OR EXISTS (
         SELECT 1 FROM categoria_roles cr

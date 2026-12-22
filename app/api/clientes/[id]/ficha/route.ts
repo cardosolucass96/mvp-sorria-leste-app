@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemEmOrcamentoSql, itemDesistidoSql } from '@/lib/helpers/itensOrcamento';
 import { query, queryOne } from '@/lib/db';
 import { withAuth } from '@/lib/auth/middleware';
 import { garantirEsquemaFormasPagamento } from '@/lib/helpers/formasPagamento';
@@ -51,6 +51,7 @@ export const GET = withAuth(async (_request, context) => {
       return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
     }
 
+    const desistido = await itemDesistidoSql();
     const [
       atendimentos, procedimentos, procedimentosAgendados, pagamentos, pagamentosAlocacoes,
       [hCriados, hLiberados, hFinalizados, hPagamentos, hProcedimentos, hMovimentacoes],
@@ -72,7 +73,7 @@ export const GET = withAuth(async (_request, context) => {
        FROM atendimentos a
        LEFT JOIN usuarios u ON a.avaliador_id = u.id
        LEFT JOIN unidades un ON a.unidade_id = un.id
-       LEFT JOIN itens_atendimento i ON i.atendimento_id = a.id
+       LEFT JOIN itens_atendimento i ON i.atendimento_id = a.id AND NOT ${desistido}
        WHERE a.cliente_id = ?
        GROUP BY a.id
        ORDER BY a.created_at DESC`,
@@ -91,7 +92,7 @@ export const GET = withAuth(async (_request, context) => {
        INNER JOIN procedimentos p ON i.procedimento_id = p.id
        LEFT JOIN usuarios u ON i.executor_id = u.id
        LEFT JOIN usuarios c ON i.criado_por_id = c.id
-       WHERE a.cliente_id = ?
+       WHERE a.cliente_id = ? AND NOT ${desistido}
        ORDER BY i.created_at DESC`,
         [clienteId]
       ),

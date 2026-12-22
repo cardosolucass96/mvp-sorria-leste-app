@@ -1,5 +1,5 @@
 import 'server-only';
-import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { execute, query, queryOne } from '@/lib/db';
 import { getSqlUtcInstantExpression, nowUtcIso } from '@/lib/time';
 import { roundMoney } from '@/shared/money';
@@ -79,7 +79,7 @@ export async function criarGrupoDePagamentos({
     WHERE a.id = ? AND a.status = 'aguardando_pagamento'
       AND NOT EXISTS (
         SELECT 1 FROM itens_atendimento i
-        WHERE i.atendimento_id = a.id AND i.id IN (SELECT value FROM json_each(?)) AND ${itemEmOrcamentoSql}
+        WHERE i.atendimento_id = a.id AND i.id IN (SELECT value FROM json_each(?)) AND ${await itemForaDaVisitaSql()}
       )`,
     [recebidoPorId, valorTotal, observacoes, createdAt, atendimentoId, JSON.stringify([...itensMap.keys()])]
   );
@@ -245,7 +245,7 @@ export async function buscarItensPagamento(atendimentoId: number, itemIds: numbe
            p.comissao_acrescimo
          FROM itens_atendimento i
          LEFT JOIN procedimentos p ON p.id = i.procedimento_id
-         WHERE i.atendimento_id = ? AND i.id IN (${placeholders}) AND NOT ${itemEmOrcamentoSql}`,
+         WHERE i.atendimento_id = ? AND i.id IN (${placeholders}) AND NOT ${await itemForaDaVisitaSql()}`,
         [atendimentoId, ...itemIds]
       )
     : [];
