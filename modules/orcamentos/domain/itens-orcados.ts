@@ -78,7 +78,7 @@ export function criarDescritoresDosItens(
     const groupId = item.group_id?.trim() || null;
     const dentesLabels = coletarDentesLabels(item);
 
-    if (item.tem_etapas) {
+    if (item.tem_etapas && etapasPorItem[item.item_id]?.length) {
       const etapas = etapasPorItem[item.item_id] ?? [];
 
       etapas.forEach((etapa) => {

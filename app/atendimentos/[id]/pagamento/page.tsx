@@ -1,5 +1,7 @@
 'use client';
 
+import { podeOrcar, useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
+
 import React, { useEffect, useMemo, useState, use, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -291,7 +293,6 @@ export default function PagamentoPage({
   const [error, setError] = useState('');
   const [registrando, setRegistrando] = useState(false);
   const [salvandoDestinos, setSalvandoDestinos] = useState(false);
-  const [enviandoOrcamento, setEnviandoOrcamento] = useState(false);
   const [pagamentoParaCancelar, setPagamentoParaCancelar] = useState<PagamentoParaCancelar | null>(null);
   const [formaPagamentoId, setFormaPagamentoId] = useState('');
   const [observacoesPagamento, setObservacoesPagamento] = useState('');
@@ -589,9 +590,9 @@ export default function PagamentoPage({
     });
   }, [atendimento, linhasPorItem]);
 
-  const itensParaOrcamento = itensPagamentoPendentes.filter(item =>
-    item.status === 'pendente'
-  );
+  const orcamento = useOrcamentoAberto(carregarDados, Number(id));
+  const enviandoOrcamento = orcamento.enviando;
+  const itensParaOrcamento = atendimento?.itens.filter(podeOrcar) ?? [];
 
   const resumoDestinos = useMemo(() => {
     return linhas.reduce((acc, linha) => {
@@ -839,28 +840,6 @@ export default function PagamentoPage({
     }
   };
 
-  const enviarOrcamento = async (itemId?: number) => {
-    if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento || registrando || salvandoDestinos) return;
-    setError('');
-    setEnviandoOrcamento(true);
-    try {
-      const res = await unitFetch(`/api/atendimentos/${id}/orcamento`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(itemId === undefined ? { todos: true } : { itens: [itemId] }),
-      });
-      const data = await res.json() as ApiErrorResponse & { finalizado?: boolean };
-      if (!res.ok) throw new Error(data.error || 'Erro ao enviar procedimentos para orçamento.');
-      toast.success('Procedimentos enviados para Orçamentos em Aberto.');
-      if (data.finalizado) router.push('/orcamentos-em-aberto');
-      else await carregarDados();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao enviar procedimentos para orçamento.');
-    } finally {
-      setEnviandoOrcamento(false);
-    }
-  };
-
   const handleSalvarDestinos = async () => {
     if (!atendimento || atendimento.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     for (const linha of linhas) {
@@ -999,19 +978,29 @@ export default function PagamentoPage({
         <Alert type="info">{mensagemModoHistorico}</Alert>
       )}
 
+      {orcamento.dialogo}
+      {modoSomenteHistorico && itensParaOrcamento.length > 0 && hasRole(['admin', 'atendente']) && (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Procedimentos pendentes</h2>
+            {orcamento.botao(itensParaOrcamento, true)}
+          </div>
+          {itensParaOrcamento.map(item => (
+            <div key={item.id} className="mt-3 flex flex-wrap items-center gap-2">
+              {nomeProcedimentoItem(item)}
+              {orcamento.botao([item])}
+            </div>
+          ))}
+        </Card>
+      )}
+
       {podeRegistrarCobranca && (
       <div className={cn('grid gap-6', podeGerenciarDestinos ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
         <Card noPadding className="overflow-hidden">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Pagamento</CardTitle>
-              {itensParaOrcamento.length > 0 && (
-                <Button type="button" variant="outline" size="sm"
-                  disabled={registrando || salvandoDestinos || enviandoOrcamento}
-                  onClick={() => void enviarOrcamento()}>
-                  Enviar todos os pendentes para orçamento
-                </Button>
-              )}
+              {orcamento.botao(itensParaOrcamento, true, registrando || salvandoDestinos)}
             </div>
             <CardDescription>
               Selecione o que entra nesta cobrança. O total soma automaticamente e o método vale para todos os itens confirmados agora.
@@ -1108,14 +1097,7 @@ export default function PagamentoPage({
                         </div>
                         <div className="flex flex-col items-end gap-1 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-2">
-                            {item.status === 'pendente' && (
-                              <Button type="button" variant="outline" size="xs"
-                                aria-label={`Enviar ${nomeProcedimentoItem(item)} para orçamento`}
-                                disabled={registrando || salvandoDestinos || enviandoOrcamento}
-                                onClick={() => void enviarOrcamento(item.id)}>
-                                Enviar para orçamento
-                              </Button>
-                            )}
+                            {orcamento.botao([item], false, registrando || salvandoDestinos)}
                             <Button
                               type="button"
                               variant="outline"

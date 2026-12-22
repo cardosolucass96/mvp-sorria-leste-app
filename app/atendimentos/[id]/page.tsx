@@ -1,5 +1,7 @@
 'use client';
 
+import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
+
 import React, { useState, useEffect, use, useCallback, useRef } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import { useRouter } from 'next/navigation';
@@ -690,34 +692,7 @@ export default function AtendimentoDetalhePage({
     }
   };
 
-  const enviarAvaliacaoParaOrcamento = () => {
-    openConfirm({
-      title: 'Enviar avaliação para orçamento',
-      message: 'Os procedimentos pendentes ficarão em Orçamentos em Aberto e na ficha do cliente. Se não houver itens para esta visita, a avaliação será finalizada.',
-      confirmLabel: 'Enviar para orçamento',
-      type: 'warning',
-      onConfirm: async () => {
-        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-        setMudandoStatus(true);
-        setError('');
-        try {
-          const res = await unitFetch(`/api/atendimentos/${id}/orcamento`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ todos: true }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Erro ao enviar avaliação para orçamento.');
-          toast.success('Procedimentos enviados para Orçamentos em Aberto.');
-          router.push('/orcamentos-em-aberto');
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Erro ao enviar avaliação para orçamento.');
-        } finally {
-          setMudandoStatus(false);
-        }
-      },
-    });
-  };
+  const orcamento = useOrcamentoAberto(carregarAtendimento, Number(id));
 
   const handleArquivar = () => {
     if (!atendimento) return;
@@ -917,8 +892,8 @@ export default function AtendimentoDetalhePage({
       const resAtend = await unitFetch(`/api/atendimentos/${id}`);
       const dadosAtend = await resAtend.json();
       setAtendimento(dadosAtend);
-      const todosPagos = dadosAtend.itens.length > 0 &&
-        dadosAtend.itens.every((item: ItemAtendimento) => item.valor_pago >= item.valor);
+      const ativos = dadosAtend.itens.filter((item: ItemAtendimento) => !item.em_orcamento);
+      const todosPagos = ativos.length > 0 && ativos.every((item: ItemAtendimento) => item.valor_pago >= item.valor);
       if (todosPagos && dadosAtend.status === 'aguardando_pagamento') {
         openConfirm({
           title: 'Todos os procedimentos pagos',
@@ -1068,6 +1043,8 @@ export default function AtendimentoDetalhePage({
   const statusConfig = STATUS_CONFIG[atendimento.status as AtendimentoStatus];
   const proximoStatus = PROXIMOS_STATUS[atendimento.status as AtendimentoStatus];
   const statusAnterior = STATUS_ANTERIOR[atendimento.status as AtendimentoStatus];
+  const saldoOrcado = atendimento.itens.reduce((total, item) =>
+    item.em_orcamento ? total + Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago) : total, 0);
   const podeAcessarFinanceiro = ['aguardando_pagamento', 'em_execucao', 'finalizado', 'encerrado'].includes(atendimento.status);
   const labelAcessoFinanceiro = atendimento.status === 'aguardando_pagamento' ? '💳 Ir para Pagamento' : '💳 Ver Financeiro';
   const podeImprimirRecibos = podeAcessarFinanceiro && parseSafeNumber(atendimento.total_pago) > 0;
@@ -1551,6 +1528,7 @@ export default function AtendimentoDetalhePage({
   const imprimindoAlgumDocumento = imprimindoAtendimento || imprimindoRecibos;
 
   const getMotivoBloqueioClinico = (item: ItemAtendimento): string | null => {
+    if (item.em_orcamento) return 'Orçamento em aberto';
     if (item.status === 'concluido') return 'Concluído';
     if (Number(item.possui_agendamento_ativo ?? 0) === 1) return 'Agendado para outra sessão';
     if (!item.executor_id) return 'Defina um executor';
@@ -1843,13 +1821,6 @@ export default function AtendimentoDetalhePage({
                 {mudandoStatus ? 'Processando...' : `Avançar para ${STATUS_CONFIG[proximoStatus].label}`}
               </Button>
             )}
-            {atendimento.status === 'avaliacao' && hasRole(['atendente', 'admin']) &&
-              atendimento.itens.some(item => item.status === 'pendente' && !item.em_orcamento &&
-                item.valor_pago < (item.valor_final ?? item.valor)) && (
-              <Button variant="outline" onClick={enviarAvaliacaoParaOrcamento} disabled={mudandoStatus}>
-                Enviar avaliação para orçamento
-              </Button>
-            )}
             {podeAcessarFinanceiro && (
               <Link href={`/atendimentos/${id}/pagamento`}>
                 <Button variant={atendimento.status === 'aguardando_pagamento' ? 'primary' : 'secondary'}>
@@ -2083,8 +2054,10 @@ export default function AtendimentoDetalhePage({
 
       {/* Procedimentos */}
       <Card>
-        <div className="flex justify-between items-center mb-4">
+        {orcamento.dialogo}
+        <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
           <h2 className="text-lg font-semibold">Procedimentos</h2>
+          {orcamento.botao(atendimento.itens, true, mudandoStatus)}
           {(['triagem', 'avaliacao', 'em_execucao'].includes(atendimento.status)) && (
             <Button variant="secondary" size="sm" onClick={abrirModalProcedimento}>+ Adicionar Procedimento</Button>
           )}
@@ -2119,7 +2092,10 @@ export default function AtendimentoDetalhePage({
                     return (
                       <tr key={item.id}>
                         <td className="px-4 py-3">
-                          <div>{nomeProcedimentoItem(item)}</div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {nomeProcedimentoItem(item)}
+                            {orcamento.botao([item], false, mudandoStatus)}
+                          </div>
                           {item.observacoes && (
                             <p className="mt-1 text-xs text-muted-foreground">{item.observacoes}</p>
                           )}
@@ -2201,6 +2177,7 @@ export default function AtendimentoDetalhePage({
                             <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">
                               {grupoItens.length} {grupoItens.length === 1 ? 'dente' : 'dentes'}
                             </span>
+                            {orcamento.botao(grupoItens, false, mudandoStatus)}
                           </div>
                           {primeiro.observacoes && (
                             <p className="ml-6 mt-1 text-xs text-muted-foreground">{primeiro.observacoes}</p>
@@ -2255,13 +2232,14 @@ export default function AtendimentoDetalhePage({
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatarMoeda(totalGrupo)}</td>
                         <td className="px-4 py-3 text-center">
-                          <StatusBadge
+                          {grupoItens.some(i => i.em_orcamento) && <Badge color="orange">Orçamento em aberto</Badge>}
+                          {!grupoItens.every(i => i.em_orcamento) && <StatusBadge
                             type="item"
                             status={statusAgregado}
                             item={grupoACobrar && statusAgregado === 'pago'
                               ? { status: 'pago', adicionado_em_execucao: 1, valor_pago: 0, valor_final: 1 }
                               : primeiro}
-                          />
+                          />}
                         </td>
                         {podeConcluirAssistido && (
                           <td className="px-4 py-3 text-center" onClick={(event) => event.stopPropagation()}>
@@ -2286,6 +2264,7 @@ export default function AtendimentoDetalhePage({
                                 ? formatarDenteUnicoComFaces(item)
                                 : item.dente_unico ? `Dente ${item.dente_unico}` : '-'}
                             </span>
+                            {orcamento.botao([item], false, mudandoStatus)}
                           </td>
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2" />
@@ -2311,7 +2290,18 @@ export default function AtendimentoDetalhePage({
           </div>
         )}
 
-        {atendimento.itens.length > 0 && (
+        {atendimento.itens.length > 0 && atendimento.status === 'aguardando_pagamento' ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-4">
+            <div>
+              <span className="block text-sm text-muted-foreground">Em orçamento</span>
+              <strong>{formatarMoeda(saldoOrcado)}</strong>
+            </div>
+            <div className="text-right">
+              <span className="block text-sm text-muted-foreground">Saldo a cobrar</span>
+              <strong className="text-lg text-primary">{formatarMoeda(Math.max(0, atendimento.total - atendimento.total_pago))}</strong>
+            </div>
+          </div>
+        ) : atendimento.itens.length > 0 && (
           <div className="mt-4 pt-4 border-t flex justify-end">
             <div className="text-right">
               <span className="text-sm text-muted mr-3">Total:</span>
@@ -2338,7 +2328,7 @@ export default function AtendimentoDetalhePage({
         itemIdsIniciais={evolucaoAssistida.itemIds}
         registradorNome={user?.nome || 'Recepção'}
         registroAssistido
-        itens={atendimento.itens.map((item) => ({
+        itens={atendimento.itens.filter(item => !item.em_orcamento).map((item) => ({
           id: item.id,
           label: nomeProcedimentoItem(item),
           executor_id: item.executor_id,
