@@ -85,6 +85,9 @@ export async function debitarSaldo(clienteId: number, body: unknown, unidadeId: 
 
   if (item.atendimento_cliente_id !== clienteId) return serviceResult({ error: 'Procedimento não pertence a este cliente' }, { status: 403 });
   if (item.unidade_id !== unidadeId) return serviceResult({ error: 'Procedimento não pertence a esta unidade' }, { status: 403 });
+  if (!await repository.procedimentoDisponivelParaCobranca(item_atendimento_id, atendimento_id)) {
+    return serviceResult({ error: 'Só é possível aplicar saldo a procedimentos ativos em Aguardando Pagamento.' }, { status: 400 });
+  }
 
   const valorEfetivo = obterValorEfetivoItem(item);
   const valorRestante = roundMoney(valorEfetivo - item.valor_pago);

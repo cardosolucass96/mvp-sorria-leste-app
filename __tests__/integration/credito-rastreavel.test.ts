@@ -79,6 +79,7 @@ test('cancelamento reverte somente o crédito original intacto e preserva novo r
   expect((await cancel(p)).status).toBe(200);
   expect(wallet()).toBe(0);
   expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(40);
+  db.sqlite.exec("UPDATE atendimentos SET status='finalizado' WHERE id=1");
   const orc = await callRoute<{items:Array<{atendimento_id:number;valor_aberto:number}>;summary:{valor_total_aberto:number}}>(orcamentos,'/api/orcamentos-em-aberto');
   expect(orc.data.summary.valor_total_aberto).toBe(160);
 });
@@ -177,9 +178,10 @@ test('cobertura de crédito por sessão resiste ao recálculo e é liberada na d
   await post(devolver,{item_atendimento_id:1}); expect(await somarAlocacoesAtivasDaEtapa(1,1)).toBe(0);
 });
 
-test.each(['finalizado','encerrado'])('recebe pendência em atendimento %s sem reabrir nem alterar data', async status => {
+test.each(['em_execucao','finalizado','encerrado'])('recusa novo pagamento em atendimento %s e preserva os dados', async status => {
   db.sqlite.prepare("UPDATE atendimentos SET status=?,created_at='2026-01-01T12:00:00Z',finalizado_at='2026-01-01T13:00:00Z' WHERE id=1").run(status);
-  expect((await receber()).status).toBe(201);
+  expect((await receber()).status).toBe(400);
+  expect(one('SELECT COUNT(*) n FROM pagamentos').n).toBe(0);
   expect(one('SELECT status,created_at,finalizado_at FROM atendimentos WHERE id=1')).toEqual({status,created_at:'2026-01-01T12:00:00Z',finalizado_at:'2026-01-01T13:00:00Z'});
 });
 

@@ -83,10 +83,9 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
       const repeticao = await consultarRepeticaoCredito(cliente!.cliente_id, 'recebimento', { unidadeId, atendimentoId, recebidoPorId, body }, chave);
       if (repeticao) return repeticao;
     }
-    const statusPermitidos = rastreavel ? ['aguardando_pagamento','em_execucao','finalizado','encerrado'] : ['aguardando_pagamento','em_execucao'];
-    if (!statusPermitidos.includes(atendimento.status)) {
+    if (atendimento.status !== 'aguardando_pagamento') {
       return serviceResult(
-        { error: 'Não é possível registrar pagamento neste status' },
+        { error: 'Só é possível registrar pagamento em Aguardando Pagamento.' },
         { status: 400 }
       );
     }
@@ -145,7 +144,7 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
 
       if (atomico) return receberComCredito({ clienteId: cliente!.cliente_id, unidadeId, atendimentoId, recebidoPorId, observacoes: observacoes || null,
         valorTotal, formas: formasNormalizadas, alocacoes: alocacoesNormalizadas, body, rastrear: rastreavel, chave });
-      const { pagamentoRepresentanteId, alocacaoIdsGeradas } = await criarGrupoDePagamentos({
+      const grupo = await criarGrupoDePagamentos({
         atendimentoId,
         recebidoPorId,
         observacoes: observacoes || null,
@@ -155,6 +154,8 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
         itensMap: validacaoAlocacoes.itensMap,
       });
 
+      if (!grupo) return serviceResult({ error: 'A cobrança mudou. Atualize o atendimento e tente novamente.' }, { status: 409 });
+      const { pagamentoRepresentanteId, alocacaoIdsGeradas } = grupo;
       await recalcularFinanceiroItens(validacaoAlocacoes.itemIds);
       await gerarComissoesVendaPorAlocacoes(alocacaoIdsGeradas);
 
@@ -195,7 +196,7 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
 
     if (atomico) return receberComCredito({ clienteId: cliente!.cliente_id, unidadeId, atendimentoId, recebidoPorId, observacoes: observacoes || null,
       valorTotal: valorNormalizado, formas: formasNormalizadas, alocacoes: alocacoesNormalizadas, body, rastrear: rastreavel, chave });
-    const { pagamentoRepresentanteId, alocacaoIdsGeradas } = await criarGrupoDePagamentos({
+    const grupo = await criarGrupoDePagamentos({
       atendimentoId,
       recebidoPorId,
       observacoes: observacoes || null,
@@ -205,6 +206,8 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
       itensMap: validacaoAlocacoes.itensMap,
     });
 
+    if (!grupo) return serviceResult({ error: 'A cobrança mudou. Atualize o atendimento e tente novamente.' }, { status: 409 });
+    const { pagamentoRepresentanteId, alocacaoIdsGeradas } = grupo;
     await recalcularFinanceiroItens(validacaoAlocacoes.itemIds);
     await gerarComissoesVendaPorAlocacoes(alocacaoIdsGeradas);
 

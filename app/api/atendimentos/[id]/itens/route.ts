@@ -1,5 +1,6 @@
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { itemTemCoberturaRastreada } from '@/modules/financeiro/server';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { query, queryOne, execute } from '@/lib/db';
@@ -434,6 +435,15 @@ export const DELETE = withUnit(async (
         return NextResponse.json({ error: 'Item não encontrado' }, { status: 404 });
       }
       itensParaRemover = [item];
+    }
+
+    const itemEmOrcamento = await queryOne<{ id: number }>(
+      `SELECT i.id FROM itens_atendimento i WHERE i.atendimento_id = ?
+        AND i.id IN (SELECT value FROM json_each(?)) AND ${itemEmOrcamentoSql} LIMIT 1`,
+      [parseInt(id as string), JSON.stringify(itensParaRemover.map(item => item.id))]
+    );
+    if (itemEmOrcamento) {
+      return NextResponse.json({ error: 'Retome o procedimento do orçamento antes de removê-lo.' }, { status: 409 });
     }
 
     if ((await Promise.all(itensParaRemover.map(item => itemTemCoberturaRastreada(item.id)))).some(Boolean)) return NextResponse.json({ error: 'Atendimento possui histórico financeiro rastreado; os procedimentos devem ser preservados' }, { status: 409 });

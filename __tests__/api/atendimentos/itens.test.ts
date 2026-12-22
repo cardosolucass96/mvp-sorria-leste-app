@@ -747,7 +747,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('atualiza vendedor em triagem para atendente', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
     mockQueryResponse('select id, role from usuarios where id', { id: 2, role: 'atendente' });
     mockQueryResponse('from itens_atendimento i', {
       ...ITEM_LIMPEZA_PENDENTE,
@@ -774,7 +774,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('atualiza vendedor em avaliacao para atendente', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
     mockQueryResponse('select id, role from usuarios where id', { id: 2, role: 'atendente' });
     mockQueryResponse('from itens_atendimento i', {
       ...ITEM_LIMPEZA_PENDENTE,
@@ -801,7 +801,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita vendedor inexistente em triagem', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/1/itens/1', {
@@ -816,7 +816,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita vendedor inexistente em avaliacao', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/2/itens/1', {
@@ -831,7 +831,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita vendedor com role inválida em triagem', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
     mockQueryResponse('select id, role from usuarios where id', { id: 4, role: 'executor' });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
@@ -847,7 +847,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita vendedor com role inválida em avaliacao', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
     mockQueryResponse('select id, role from usuarios where id', { id: 4, role: 'executor' });
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
@@ -862,7 +862,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('rejeita edição de vendedor fora da triagem ou avaliação', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 3 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 3 });
 
     const ctx = createRouteContext({ id: '3', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/3/itens/1', {
@@ -877,7 +877,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita edição de vendedor em triagem por perfil sem permissão', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/1/itens/1', {
@@ -892,7 +892,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita edição de vendedor em avaliacao por perfil sem permissão', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 2 });
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/2/itens/1', {
@@ -908,7 +908,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
     mockQueryResponse('select id, role from usuarios where id', { id: 4, role: 'executor' });
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
     mockQueryResponse('from itens_atendimento i', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1, procedimento_nome: 'Limpeza', executor_nome: 'Novo Executor' });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
@@ -923,7 +923,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('atualiza executor_id', async () => {
     mockQueryResponse('select id, role from usuarios where id', { id: 4, role: 'executor' });
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_RESTAURACAO_PAGO);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_RESTAURACAO_PAGO);
     mockQueryResponse('from itens_atendimento i', { ...ITEM_RESTAURACAO_PAGO, procedimento_nome: 'Restauração', executor_nome: 'Novo' });
 
     const ctx = createRouteContext({ id: '4', itemId: '2' });
@@ -942,7 +942,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita troca de executor em triagem por perfil sem permissão', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/1/itens/1', {
@@ -957,7 +957,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('atualiza valor do item em triagem', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('atendente'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
     mockQueryResponse('from itens_atendimento i', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1, valor: 120, valor_final: 120, procedimento_nome: 'Limpeza', executor_nome: 'Dr. Carlos' });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
@@ -972,7 +972,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('rejeita edição de valor em triagem por perfil sem permissão', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_LIMPEZA_PENDENTE, atendimento_id: 1 });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/1/itens/1', {
@@ -986,7 +986,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('atualiza valor do item em aguardando_pagamento', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_LIMPEZA_PENDENTE);
     mockQueryResponse('from itens_atendimento i', { ...ITEM_LIMPEZA_PENDENTE, procedimento_nome: 'Limpeza', executor_nome: 'Dr. Carlos' });
 
     const ctx = createRouteContext({ id: '3', itemId: '1' });
@@ -1006,7 +1006,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
     const item = { ...ITEM_RESTAURACAO_PAGO, executor_id: 4 };
-    mockQueryResponse('select * from itens_atendimento where id', item);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', item);
     mockQueryResponse('from itens_atendimento i', { ...item, procedimento_nome: 'Restauração', executor_nome: 'Dr. Carlos' });
 
     const ctx = createRouteContext({ id: '4', itemId: '2' });
@@ -1021,7 +1021,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('marca concluido_at automaticamente ao concluir', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_CANAL_EXECUTANDO);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_CANAL_EXECUTANDO);
     mockQueryResponse('select id from prontuario_evolucao_itens', { id: 10 });
     mockQueryResponse('from itens_atendimento i', { ...ITEM_CANAL_EXECUTANDO, procedimento_nome: 'Canal', executor_nome: 'Dr. Carlos' });
 
@@ -1039,7 +1039,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('ao voltar automaticamente para aguardando_pagamento limpa contexto de liberação da execução', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_CANAL_EXECUTANDO);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_CANAL_EXECUTANDO);
     mockQueryResponse('select id from prontuario_evolucao_itens', { id: 10 });
     mockQueryResponse('count(*) as total', { total: 2, concluidos: 2, pendentes_pagamento: 1 });
     mockQueryResponse('from itens_atendimento i', { ...ITEM_CANAL_EXECUTANDO, procedimento_nome: 'Canal', executor_nome: 'Dr. Carlos' });
@@ -1070,7 +1070,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('bloqueia executor não designado de alterar status para executando', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
     const item = { ...ITEM_RESTAURACAO_PAGO, executor_id: 4 };
-    mockQueryResponse('select * from itens_atendimento where id', item);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', item);
 
     const ctx = createRouteContext({ id: '4', itemId: '2' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/4/itens/2', {
@@ -1084,7 +1084,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('bloqueia executor não designado de concluir', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_CANAL_EXECUTANDO, executor_id: 4 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_CANAL_EXECUTANDO, executor_id: 4 });
 
     const ctx = createRouteContext({ id: '4', itemId: '3' });
     const { status } = await callRoute(updateItem, '/api/atendimentos/4/itens/3', {
@@ -1098,7 +1098,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('usa o JWT do executor mesmo quando usuario_id não é enviado', async () => {
     mockVerifyToken.mockResolvedValueOnce(makeAuthPayload('executor'));
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', { ...ITEM_RESTAURACAO_PAGO, executor_id: 4 });
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', { ...ITEM_RESTAURACAO_PAGO, executor_id: 4 });
     mockQueryResponse('from itens_atendimento i', { ...ITEM_RESTAURACAO_PAGO, procedimento_nome: 'Restauração', executor_nome: 'Dr. Carlos' });
 
     const ctx = createRouteContext({ id: '4', itemId: '2' });
@@ -1135,7 +1135,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('rejeita body vazio', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_RESTAURACAO_PAGO);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_RESTAURACAO_PAGO);
 
     const ctx = createRouteContext({ id: '4', itemId: '2' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/4/itens/2', {
@@ -1153,7 +1153,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('valor: permite editar durante avaliacao', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_LIMPEZA_PENDENTE);
     mockQueryResponse('from itens_atendimento i', { ...ITEM_LIMPEZA_PENDENTE, valor: 120, procedimento_nome: 'Limpeza', executor_nome: 'Dr. Carlos' });
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
@@ -1167,7 +1167,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('valor: permite edição em triagem', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_LIMPEZA_PENDENTE);
     mockQueryResponse('from itens_atendimento i', { ...ITEM_LIMPEZA_PENDENTE, valor: 100, valor_final: 100, procedimento_nome: 'Limpeza', executor_nome: null });
 
     const ctx = createRouteContext({ id: '1', itemId: '1' });
@@ -1181,7 +1181,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('valor: rejeita edição em em_execucao', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_EM_EXECUCAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_RESTAURACAO_PAGO);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_RESTAURACAO_PAGO);
 
     const ctx = createRouteContext({ id: '4', itemId: '2' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/4/itens/2', {
@@ -1197,7 +1197,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
     // Item com valor=400, valor_pago=400 → tentar reduzir para 300
     const itemParcial = { ...ITEM_LIMPEZA_PENDENTE, valor: 400, valor_pago: 400 };
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where id', itemParcial);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', itemParcial);
 
     const ctx = createRouteContext({ id: '3', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/3/itens/1', {
@@ -1213,7 +1213,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
   it('valor: aceita valor igual a valor_pago', async () => {
     const itemParcial = { ...ITEM_LIMPEZA_PENDENTE, valor: 500, valor_pago: 400 };
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where id', itemParcial);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', itemParcial);
     mockQueryResponse('from itens_atendimento i', { ...itemParcial, valor: 400, procedimento_nome: 'Limpeza', executor_nome: null });
 
     const ctx = createRouteContext({ id: '3', itemId: '1' });
@@ -1237,7 +1237,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
       etapas_valores: null,
     };
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', itemImplante);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', itemImplante);
     mockQueryResponse('select id, valor from procedimento_etapas_modelo', [
       { id: 31, valor: 1000 },
       { id: 32, valor: 500 },
@@ -1272,7 +1272,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('valor: rejeita valor negativo', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_LIMPEZA_PENDENTE);
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/2/itens/1', {
@@ -1286,7 +1286,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
 
   it('valor: rejeita valor não numérico', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_LIMPEZA_PENDENTE);
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
     const { status, data } = await callRoute<{ error: string }>(updateItem, '/api/atendimentos/2/itens/1', {
@@ -1302,7 +1302,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
     // Item com valor_original=150 (já snapshotado) → editar valor para 120
     // Update NÃO deve incluir valor_original (fica igual)
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', ITEM_LIMPEZA_PENDENTE);
     mockQueryResponse('from itens_atendimento i', { ...ITEM_LIMPEZA_PENDENTE, valor: 120, procedimento_nome: 'Limpeza', executor_nome: null });
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });
@@ -1323,7 +1323,7 @@ describe('PUT /api/atendimentos/[id]/itens/[itemId]', () => {
     // Item legacy com valor_original=null → ao editar, deve snapshotar valor atual
     const itemLegacy = { ...ITEM_LIMPEZA_PENDENTE, valor: 150, valor_original: null };
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select * from itens_atendimento where id', itemLegacy);
+    mockQueryResponse('select i.* from itens_atendimento i where i.id', itemLegacy);
     mockQueryResponse('from itens_atendimento i', { ...itemLegacy, valor: 100, procedimento_nome: 'Limpeza', executor_nome: null });
 
     const ctx = createRouteContext({ id: '2', itemId: '1' });

@@ -16,7 +16,7 @@ import {
   type EvolucaoConclusaoResultado,
 } from '@/components/domain';
 import { ClipboardList, ChevronDown, ChevronRight, X, Trash2, CalendarPlus, Info, Pencil, Printer, Paperclip, FileCheck2 } from 'lucide-react';
-import { Alert, LoadingState, PageHeader, Button, Card, EmptyState, ConfirmDialog, Modal, Select, Input, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, LoadingState, PageHeader, Button, Card, EmptyState, ConfirmDialog, Modal, Select, Input, Textarea, useToast } from '@/components/ui';
 import ElapsedTime from '@/components/ui/ElapsedTime';
 import usePageTitle from '@/lib/utils/usePageTitle';
 import { useAuth } from '@/contexts/AuthContext';
@@ -63,6 +63,7 @@ interface ProgressoEtapa {
 
 interface ItemAtendimento {
   id: number;
+  em_orcamento?: number;
   procedimento_nome: string;
   etapa_label: string | null;
   executor_id: number | null;
@@ -687,6 +688,35 @@ export default function AtendimentoDetalhePage({
     } finally {
       setMudandoStatus(false);
     }
+  };
+
+  const enviarAvaliacaoParaOrcamento = () => {
+    openConfirm({
+      title: 'Enviar avaliação para orçamento',
+      message: 'Os procedimentos pendentes ficarão em Orçamentos em Aberto e na ficha do cliente. Se não houver itens para esta visita, a avaliação será finalizada.',
+      confirmLabel: 'Enviar para orçamento',
+      type: 'warning',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setMudandoStatus(true);
+        setError('');
+        try {
+          const res = await unitFetch(`/api/atendimentos/${id}/orcamento`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ todos: true }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Erro ao enviar avaliação para orçamento.');
+          toast.success('Procedimentos enviados para Orçamentos em Aberto.');
+          router.push('/orcamentos-em-aberto');
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Erro ao enviar avaliação para orçamento.');
+        } finally {
+          setMudandoStatus(false);
+        }
+      },
+    });
   };
 
   const handleArquivar = () => {
@@ -1813,6 +1843,13 @@ export default function AtendimentoDetalhePage({
                 {mudandoStatus ? 'Processando...' : `Avançar para ${STATUS_CONFIG[proximoStatus].label}`}
               </Button>
             )}
+            {atendimento.status === 'avaliacao' && hasRole(['atendente', 'admin']) &&
+              atendimento.itens.some(item => item.status === 'pendente' && !item.em_orcamento &&
+                item.valor_pago < (item.valor_final ?? item.valor)) && (
+              <Button variant="outline" onClick={enviarAvaliacaoParaOrcamento} disabled={mudandoStatus}>
+                Enviar avaliação para orçamento
+              </Button>
+            )}
             {podeAcessarFinanceiro && (
               <Link href={`/atendimentos/${id}/pagamento`}>
                 <Button variant={atendimento.status === 'aguardando_pagamento' ? 'primary' : 'secondary'}>
@@ -2128,7 +2165,7 @@ export default function AtendimentoDetalhePage({
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">{renderValorCell(item)}</td>
-                        <td className="px-4 py-3 text-center"><StatusBadge type="item" status={item.status} item={item} /></td>
+                        <td className="px-4 py-3 text-center">{item.em_orcamento ? <Badge color="orange">Orçamento em aberto</Badge> : <StatusBadge type="item" status={item.status} item={item} />}</td>
                         {podeConcluirAssistido && (
                           <td className="px-4 py-3 text-center">{renderAcaoClinica([item])}</td>
                         )}
@@ -2253,7 +2290,7 @@ export default function AtendimentoDetalhePage({
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2 text-right">{renderValorCell(item, true)}</td>
-                          <td className="px-4 py-2 text-center"><StatusBadge type="item" status={item.status} item={item} size="sm" /></td>
+                          <td className="px-4 py-2 text-center">{item.em_orcamento ? <Badge color="orange">Orçamento em aberto</Badge> : <StatusBadge type="item" status={item.status} item={item} size="sm" />}</td>
                           {podeConcluirAssistido && (
                             <td className="px-4 py-2 text-center">{renderAcaoClinica([item])}</td>
                           )}

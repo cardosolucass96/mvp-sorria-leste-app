@@ -10,6 +10,7 @@ export interface DescriptorBase {
   cliente_telefone: string | null;
   orcamento_em: string;
   item_ids: number[];
+  item_ids_para_retomar?: number[];
   procedimento_id: number;
   procedimento_nome: string;
   etapa_modelo_id: number | null;

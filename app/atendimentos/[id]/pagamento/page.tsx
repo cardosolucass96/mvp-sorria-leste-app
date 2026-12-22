@@ -52,6 +52,7 @@ interface Etapa {
 
 interface ItemAtendimento {
   id: number;
+  em_orcamento?: number;
   procedimento_id: number;
   procedimento_nome: string;
   valor: number;
@@ -120,7 +121,6 @@ interface FormaPagamentoState {
 }
 
 interface Atendimento {
-  recebimento_pendente_habilitado?: boolean;
   id: number;
   cliente_id: number;
   cliente_nome: string;
@@ -291,6 +291,7 @@ export default function PagamentoPage({
   const [error, setError] = useState('');
   const [registrando, setRegistrando] = useState(false);
   const [salvandoDestinos, setSalvandoDestinos] = useState(false);
+  const [enviandoOrcamento, setEnviandoOrcamento] = useState(false);
   const [pagamentoParaCancelar, setPagamentoParaCancelar] = useState<PagamentoParaCancelar | null>(null);
   const [formaPagamentoId, setFormaPagamentoId] = useState('');
   const [observacoesPagamento, setObservacoesPagamento] = useState('');
@@ -345,6 +346,7 @@ export default function PagamentoPage({
       const primeiraFormaId = formasData[0] ? String(formasData[0].id) : '';
 
       for (const item of atendimentoData.itens) {
+        if (item.em_orcamento) continue;
         const baseline = getValorBaseDesconto(item);
         novosDescontos[item.id] = {
           valor: String((item.desconto_valor ?? Math.max(0, baseline - (item.valor_final ?? item.valor))).toFixed(2)),
@@ -432,6 +434,7 @@ export default function PagamentoPage({
     if (!atendimento) return [];
     const resultado: LinhaCobranca[] = [];
     for (const item of atendimento.itens) {
+      if (item.em_orcamento) continue;
       if ((item.etapas ?? []).length > 0) {
         for (const etapa of item.etapas ?? []) {
           const etapaModeloId = getEtapaModeloId(etapa.id, item.id);
@@ -586,6 +589,10 @@ export default function PagamentoPage({
     });
   }, [atendimento, linhasPorItem]);
 
+  const itensParaOrcamento = itensPagamentoPendentes.filter(item =>
+    item.status === 'pendente'
+  );
+
   const resumoDestinos = useMemo(() => {
     return linhas.reduce((acc, linha) => {
       const status = getDestinoStatusSeguro(
@@ -725,6 +732,7 @@ export default function PagamentoPage({
 
   const handleRegistrarPagamento = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     const alocacoes: Array<{ item_id: number; etapa_modelo_id: number | null; valor: number }> = [];
 
     for (const [key, selecao] of Object.entries(selecoesPagamento)) {
@@ -831,8 +839,30 @@ export default function PagamentoPage({
     }
   };
 
+  const enviarOrcamento = async (itemId?: number) => {
+    if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento || registrando || salvandoDestinos) return;
+    setError('');
+    setEnviandoOrcamento(true);
+    try {
+      const res = await unitFetch(`/api/atendimentos/${id}/orcamento`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(itemId === undefined ? { todos: true } : { itens: [itemId] }),
+      });
+      const data = await res.json() as ApiErrorResponse & { finalizado?: boolean };
+      if (!res.ok) throw new Error(data.error || 'Erro ao enviar procedimentos para orçamento.');
+      toast.success('Procedimentos enviados para Orçamentos em Aberto.');
+      if (data.finalizado) router.push('/orcamentos-em-aberto');
+      else await carregarDados();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao enviar procedimentos para orçamento.');
+    } finally {
+      setEnviandoOrcamento(false);
+    }
+  };
+
   const handleSalvarDestinos = async () => {
-    if (!atendimento || atendimento.status !== 'aguardando_pagamento') return;
+    if (!atendimento || atendimento.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     for (const linha of linhas) {
       const statusAcao = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
       if (statusAcao === 'agendar' && !destinos[linha.key]?.data?.trim()) {
@@ -904,10 +934,9 @@ export default function PagamentoPage({
     );
   }
 
-  const atendimentoEncerrado = ['finalizado', 'encerrado'].includes(atendimento.status);
-  const modoSomenteHistorico = atendimentoEncerrado && !atendimento.recebimento_pendente_habilitado;
-  const podeGerenciarDestinos = atendimento.status === 'aguardando_pagamento';
-  const podeRegistrarCobranca = !modoSomenteHistorico;
+  const podeRegistrarCobranca = atendimento.status === 'aguardando_pagamento';
+  const podeGerenciarDestinos = podeRegistrarCobranca;
+  const modoSomenteHistorico = !podeRegistrarCobranca;
   const temItensHojePlanejados = resumoDestinos.fazer_hoje > 0;
   const totalFinanceiro = roundMoney(atendimento.total);
   const pagoFinanceiro = roundMoney(atendimento.total_pago);
@@ -917,10 +946,8 @@ export default function PagamentoPage({
     pendente: roundMoney(Math.max(0, totalFinanceiro - pagoFinanceiro)),
   };
   const descricaoCabecalho = modoSomenteHistorico
-    ? 'Atendimento em revisão financeira. Consulte cobranças registradas e, se necessário, cancele o grupo com motivo.'
-    : podeGerenciarDestinos
-      ? 'Agrupe a cobrança por procedimento e defina o destino operacional antes de liberar a execução.'
-      : 'Revise as cobranças do atendimento e registre ajustes financeiros, se necessário.';
+    ? 'Consulte o histórico financeiro do atendimento.'
+    : 'Selecione os procedimentos para cobrar e envie ao orçamento os que ficarem para depois.';
   const labelAcaoDestinos = temItensHojePlanejados
     ? 'Salvar destinos e liberar execução'
     : 'Salvar destinos e finalizar atendimento';
@@ -968,10 +995,6 @@ export default function PagamentoPage({
         </CardContent>
       </Card>
 
-      {atendimentoEncerrado && atendimento.recebimento_pendente_habilitado && (
-        <Alert type="info">Você pode receber valores pendentes. O atendimento permanece encerrado.</Alert>
-      )}
-
       {modoSomenteHistorico && (
         <Alert type="info">{mensagemModoHistorico}</Alert>
       )}
@@ -980,7 +1003,16 @@ export default function PagamentoPage({
       <div className={cn('grid gap-6', podeGerenciarDestinos ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
         <Card noPadding className="overflow-hidden">
           <CardHeader>
-            <CardTitle>Pagamento</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>Pagamento</CardTitle>
+              {itensParaOrcamento.length > 0 && (
+                <Button type="button" variant="outline" size="sm"
+                  disabled={registrando || salvandoDestinos || enviandoOrcamento}
+                  onClick={() => void enviarOrcamento()}>
+                  Enviar todos os pendentes para orçamento
+                </Button>
+              )}
+            </div>
             <CardDescription>
               Selecione o que entra nesta cobrança. O total soma automaticamente e o método vale para todos os itens confirmados agora.
             </CardDescription>
@@ -1075,7 +1107,15 @@ export default function PagamentoPage({
                           )}
                         </div>
                         <div className="flex flex-col items-end gap-1 text-right">
-                          <div className="flex items-center gap-2 justify-end flex-nowrap">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            {item.status === 'pendente' && (
+                              <Button type="button" variant="outline" size="xs"
+                                aria-label={`Enviar ${nomeProcedimentoItem(item)} para orçamento`}
+                                disabled={registrando || salvandoDestinos || enviandoOrcamento}
+                                onClick={() => void enviarOrcamento(item.id)}>
+                                Enviar para orçamento
+                              </Button>
+                            )}
                             <Button
                               type="button"
                               variant="outline"
@@ -1448,7 +1488,7 @@ export default function PagamentoPage({
           </CardHeader>
 
           <CardContent className="flex flex-col gap-4 pt-6">
-            {atendimento.itens.map((item) => (
+            {atendimento.itens.filter(item => linhasPorItem.has(item.id)).map((item) => (
               <div key={`destino-${item.id}`} className="rounded-xl border border-border bg-background">
                 {(() => {
                   const itemLinhas = linhasPorItem.get(item.id) ?? [];

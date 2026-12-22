@@ -8,6 +8,7 @@ jest.mock('@/lib/auth/jwt', () => ({
 }));
 import { GET as orcamentos } from '@/app/api/orcamentos-em-aberto/route';
 import { GET as listar, POST as pagar } from '@/app/api/atendimentos/[id]/pagamentos/route';
+import { POST as enviarOrcamento } from '@/app/api/atendimentos/[id]/orcamento/route';
 import { PUT as cancelar } from '@/app/api/atendimentos/[id]/pagamentos/[pagamentoId]/route';
 
 let db: ReturnType<typeof createSqliteDb>;
@@ -34,6 +35,7 @@ async function receber(body: Record<string, unknown>) {
 }
 
 test('orçamento consulta apenas a unidade selecionada e mantém o contrato público', async () => {
+  db.sqlite.exec("UPDATE atendimentos SET status='finalizado'");
   const { status, data } = await callRoute<{ summary: { valor_total_aberto: number }; items: Array<{ atendimento_id: number }> }>(orcamentos, '/api/orcamentos-em-aberto');
   expect(status).toBe(200);
   expect(data.summary).toEqual({ valor_total_aberto: 100, orcamentos_abertos: 1, procedimentos_abertos: 1, sem_agendamento: 1, agendamento_sem_data: 0, agendado_com_data: 0 });
@@ -48,6 +50,9 @@ test('pagamento composto persiste observações, alocações, comissão e pendê
   expect(db.sqlite.prepare('SELECT SUM(valor_alocado) total FROM pagamentos_alocacoes').get().total).toBe(60);
   expect(db.sqlite.prepare('SELECT SUM(valor_comissao) total FROM comissoes').get().total).toBe(6);
   expect(db.sqlite.prepare('SELECT valor_pago FROM itens_atendimento WHERE id=1').get().valor_pago).toBe(60);
+  const envio = await callRoute(enviarOrcamento, '/api/atendimentos/1/orcamento',
+    { method: 'POST', body: { itens: [1] } }, createRouteContext({ id: '1' }));
+  expect(envio.status).toBe(200);
   const listing = await callRoute<{ summary: { valor_total_aberto: number } }>(orcamentos, '/api/orcamentos-em-aberto');
   expect(listing.data.summary.valor_total_aberto).toBe(40);
 });

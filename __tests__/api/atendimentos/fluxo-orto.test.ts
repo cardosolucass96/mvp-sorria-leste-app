@@ -111,10 +111,8 @@ describe('POST /api/atendimentos — fluxo orto', () => {
     const queries = getExecutedQueries();
     const insertItem = queries.find(q => q.sql.includes('INSERT INTO itens_atendimento'));
     expect(insertItem).toBeDefined();
-    expect(insertItem!.params[1]).toBe(2); // procedimento_id
-    expect(insertItem!.params[2]).toBe(4); // executor_id
-    expect(insertItem!.params[3]).toBe(4); // criado_por_id = executor_id
-    expect(insertItem!.params[4]).toBe(300); // valor = procedimento.valor
+    expect(insertItem!.params[0]).toBe(4);
+    expect(JSON.parse(String(insertItem!.params[1]))).toMatchObject([{ procedimento_id: 2, executor_id: 4, valor: 300 }]);
   });
 
   it('usa valor_custom quando fornecido', async () => {
@@ -132,7 +130,7 @@ describe('POST /api/atendimentos — fluxo orto', () => {
 
     const queries = getExecutedQueries();
     const insertItem = queries.find(q => q.sql.includes('INSERT INTO itens_atendimento'));
-    expect(insertItem!.params[4]).toBe(500); // valor custom
+    expect(JSON.parse(String(insertItem!.params[1]))).toMatchObject([{ valor: 500 }]);
   });
 
   it('usa valor do procedimento quando valor não especificado', async () => {
@@ -150,7 +148,7 @@ describe('POST /api/atendimentos — fluxo orto', () => {
 
     const queries = getExecutedQueries();
     const insertItem = queries.find(q => q.sql.includes('INSERT INTO itens_atendimento'));
-    expect(insertItem!.params[4]).toBe(150);
+    expect(JSON.parse(String(insertItem!.params[1]))).toMatchObject([{ valor: 150 }]);
   });
 
   it('usa o usuário autenticado como criador quando executor_id e criado_por_id não são enviados', async () => {
@@ -167,7 +165,7 @@ describe('POST /api/atendimentos — fluxo orto', () => {
 
     expect(status).toBe(201);
     const insertItem = getExecutedQueries().find(q => q.sql.includes('INSERT INTO itens_atendimento'));
-    expect(insertItem?.params[3]).toBe(1);
+    expect(insertItem?.params[0]).toBe(1);
   });
 
   it('exige e grava o dente quando o procedimento é por_dente', async () => {
@@ -206,8 +204,7 @@ describe('POST /api/atendimentos — fluxo orto', () => {
     });
     expect(comDente.status).toBe(201);
     const insertItem = getExecutedQueries().find(q => q.sql.includes('INSERT INTO itens_atendimento'));
-    expect(insertItem?.params).toContain('24');
-    expect(insertItem?.params).toContain(JSON.stringify([{ dente: '24', faces: [] }]));
+    expect(JSON.parse(String(insertItem?.params[1]))).toMatchObject([{ dente_unico: '24', dentes: [{ dente: '24', faces: [] }] }]);
   });
 
   it('rejeita se procedimento_id não enviado', async () => {
@@ -345,7 +342,7 @@ describe('POST /api/atendimentos — fluxo orto', () => {
     const procedureQueries = queries.filter((query) => query.sql.includes('SELECT id, valor, nome FROM procedimentos'));
     const itemInserts = queries.filter((query) => query.sql.includes('INSERT INTO itens_atendimento'));
     expect(procedureQueries.map((query) => query.params[0])).toEqual([1, 2]);
-    expect(itemInserts).toHaveLength(2);
-    expect(itemInserts.map((query) => query.params[4])).toEqual([150, 300]);
+    expect(itemInserts).toHaveLength(1);
+    expect(JSON.parse(String(itemInserts[0].params[1]))).toMatchObject([{ valor: 150 }, { valor: 300 }]);
   });
 });
