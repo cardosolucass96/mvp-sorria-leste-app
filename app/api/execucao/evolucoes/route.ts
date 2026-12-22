@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { batch, query } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
@@ -204,13 +205,13 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
               WHERE id = ?
                 AND status = 'em_execucao'
                 AND NOT EXISTS (
-                  SELECT 1 FROM itens_atendimento
-                  WHERE atendimento_id = ? AND status != 'concluido'
+                  SELECT 1 FROM itens_atendimento i
+                  WHERE i.atendimento_id = ? AND i.status != 'concluido' AND NOT ${itemEmOrcamentoSql}
                 )
                 AND EXISTS (
-                  SELECT 1 FROM itens_atendimento
-                  WHERE atendimento_id = ?
-                    AND adicionado_em_execucao = 1
+                  SELECT 1 FROM itens_atendimento i
+                  WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}
+                    AND i.adicionado_em_execucao = 1
                     AND COALESCE(valor_pago, 0) + 0.001 < COALESCE(valor_final, valor)
                 )`,
         params: [atendimentoId, atendimentoId, atendimentoId],
@@ -221,13 +222,13 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
               WHERE id = ?
                 AND status = 'em_execucao'
                 AND NOT EXISTS (
-                  SELECT 1 FROM itens_atendimento
-                  WHERE atendimento_id = ? AND status != 'concluido'
+                  SELECT 1 FROM itens_atendimento i
+                  WHERE i.atendimento_id = ? AND i.status != 'concluido' AND NOT ${itemEmOrcamentoSql}
                 )
                 AND NOT EXISTS (
-                  SELECT 1 FROM itens_atendimento
-                  WHERE atendimento_id = ?
-                    AND adicionado_em_execucao = 1
+                  SELECT 1 FROM itens_atendimento i
+                  WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}
+                    AND i.adicionado_em_execucao = 1
                     AND COALESCE(valor_pago, 0) + 0.001 < COALESCE(valor_final, valor)
                 )`,
         params: [now, atendimentoId, atendimentoId, atendimentoId],

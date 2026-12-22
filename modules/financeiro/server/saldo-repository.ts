@@ -1,4 +1,5 @@
 import 'server-only';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { existeSchemaCredito } from './credito-config';
 import { query, queryOne, batch } from '@/lib/db';
 import type { SaldoRow, ItemSaldo, ItemSaldoComOrigem, ItemEstorno, MovimentacaoSaldo } from '../contracts/saldo';
@@ -39,6 +40,12 @@ export function buscarItemSaldo(itemId: number, atendimentoId: number) {
     a.cliente_id AS atendimento_cliente_id, a.unidade_id
   FROM itens_atendimento ia JOIN atendimentos a ON a.id = ia.atendimento_id
   WHERE ia.id = ? AND ia.atendimento_id = ?`, [itemId, atendimentoId]);
+}
+export function procedimentoDisponivelParaCobranca(itemId: number, atendimentoId: number) {
+  return queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
+    JOIN atendimentos a ON a.id = i.atendimento_id
+    WHERE i.id = ? AND a.id = ? AND a.status = 'aguardando_pagamento' AND NOT ${itemEmOrcamentoSql}`,
+  [itemId, atendimentoId]);
 }
 export function buscarItemSaldoAtualizado(itemId: number) {
   return queryOne<ItemSaldo>('SELECT id, atendimento_id, COALESCE(valor_final, valor) as valor, valor_final, valor_pago, status FROM itens_atendimento WHERE id = ?', [itemId]);

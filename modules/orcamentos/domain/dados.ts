@@ -1,5 +1,6 @@
 export interface BaseItemRow {
   item_id: number;
+  em_orcamento?: number;
   atendimento_id: number;
   cliente_id: number;
   cliente_nome: string;

@@ -42,7 +42,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
   it('atualiza o executor do item quando o procedimento segue para fazer_hoje', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
     mockQueryResponse('select id, role from usuarios where id', { id: 7, role: 'executor' });
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, executor_id: 4 },
     ]);
 
@@ -79,7 +79,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
   it('rejeita admin sem perfil clínico como executor', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
     mockQueryResponse('select id, role from usuarios where id', { id: 1, role: 'admin' });
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, executor_id: 4 },
     ]);
 
@@ -113,7 +113,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
 
   it('mantem executor nulo ao gerar agendamento futuro sem executor', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, executor_id: 4 },
     ]);
     setLastInsertId(55);
@@ -150,7 +150,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
 
   it('preserva item com comissao ao mandar procedimento pago para sem data em fluxo misto', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, id: 1, procedimento_id: 34, valor: 500, valor_final: 500, valor_pago: 500, status: 'pago', executor_id: null },
       { ...ITEM_LIMPEZA_PENDENTE, id: 2, procedimento_id: 1, valor: 0, valor_final: 0, valor_pago: 0, status: 'pago', executor_id: null },
     ]);
@@ -198,7 +198,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
 
   it('mantem executor nulo ao quebrar procedimento em etapas para fazer_hoje', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, procedimento_id: 9, executor_id: 4, etapas_valores: null },
     ]);
     mockQueryResponse('select count(*) as count from procedimento_etapas_modelo where procedimento_id', { count: 1 });
@@ -238,7 +238,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
 
   it('finaliza como continuacao quando tudo segue para agendamento com data', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, executor_id: 4 },
     ]);
     setLastInsertId(88);
@@ -285,7 +285,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
 
   it('finaliza como continuacao e gera agendamento pendente quando ficar sem data', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, executor_id: 4 },
     ]);
     setLastInsertId(89);
@@ -329,7 +329,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
 
   it('preserva o item original mesmo quando o procedimento ja esta 100% pago', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, valor: 150, valor_pago: 150, status: 'pago', executor_id: 4 },
     ]);
     setLastInsertId(90);
@@ -373,7 +373,7 @@ describe('POST /api/atendimentos/[id]/selecionar-hoje', () => {
   it('rejeita finalizar como continuacao quando houver procedimento para hoje', async () => {
     mockQueryResponse('select id, cliente_id, unidade_id, categoria_id, status from atendimentos', ATENDIMENTO_AGUARDANDO_PGTO);
     mockQueryResponse('select id, role from usuarios where id', { id: 4, role: 'executor' });
-    mockQueryResponse('select * from itens_atendimento where atendimento_id', [
+    mockQueryResponse('select i.* from itens_atendimento i where i.atendimento_id', [
       { ...ITEM_LIMPEZA_PENDENTE, executor_id: 4 },
     ]);
 

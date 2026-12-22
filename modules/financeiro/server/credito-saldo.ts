@@ -1,6 +1,7 @@
 import 'server-only';
 import { query, queryOne } from '@/lib/db';
 import { buscarEtapasComValor } from './item-financeiro';
+import { procedimentoDisponivelParaCobranca } from './saldo-repository';
 import { obterValorEfetivoItem } from '../public';
 import { CreditoErro, CreditoTransacao, centavos, transacionarCredito } from './credito-transacao';
 
@@ -72,6 +73,9 @@ export function debitarRastreado(clienteId: number, unidadeId: number, itemId: n
   return transacionarCredito(clienteId, 'uso', { unidadeId, itemId, atendimentoId, observacoes }, chave, async tx => {
     const { item, caixa, creditos, pago } = await carregarCobertura(itemId, clienteId, unidadeId);
     if (item.atendimento_id !== atendimentoId) throw new CreditoErro('Item de atendimento não encontrado', 404);
+    if (!await procedimentoDisponivelParaCobranca(itemId, atendimentoId)) {
+      throw new CreditoErro('Só é possível aplicar saldo a procedimentos ativos em Aguardando Pagamento.', 400);
+    }
     const total = centavos(obterValorEfetivoItem(item)), restante = total - pago;
     if (restante <= 0) throw new CreditoErro('Item já está totalmente pago', 400);
     const etapas = await etapasDoItemCredito(item);

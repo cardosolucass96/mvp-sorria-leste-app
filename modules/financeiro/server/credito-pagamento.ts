@@ -1,4 +1,5 @@
 import 'server-only';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { queryOne } from '@/lib/db';
 import { nowUtcIso } from '@/lib/time';
 import { carregarCobertura, etapasDoItemCredito } from './credito-saldo';
@@ -14,7 +15,7 @@ export function receberComCredito(input: {
   const { clienteId, unidadeId, atendimentoId, recebidoPorId, observacoes, valorTotal, formas, alocacoes, chave } = input;
   return transacionarCredito(clienteId, 'recebimento', { unidadeId, atendimentoId, recebidoPorId, body: input.body }, chave, async tx => {
     const at = await queryOne<{ status: string }>('SELECT status FROM atendimentos WHERE id=? AND cliente_id=? AND unidade_id=?', [atendimentoId, clienteId, unidadeId]);
-    if (!at || !['aguardando_pagamento','em_execucao','finalizado','encerrado'].includes(at.status)) throw new CreditoErro('Atendimento indisponível para recebimento');
+    if (at?.status !== 'aguardando_pagamento') throw new CreditoErro('Só é possível registrar pagamento em Aguardando Pagamento.', 400);
     const total = centavos(valorTotal);
     if (!Number.isSafeInteger(total) || total <= 0 || formas.reduce((s,f)=>s+centavos(f.valor),0) !== total || alocacoes.reduce((s,a)=>s+centavos(a.valor),0) !== total) throw new CreditoErro('Formas e alocações devem corresponder ao valor recebido', 400);
     if (input.rastrear) await tx.conta(clienteId);
@@ -22,6 +23,10 @@ export function receberComCredito(input: {
     for (const itemId of new Set(alocacoes.map(a=>a.item_id))) {
       const cobertura = await carregarCobertura(itemId, clienteId, unidadeId);
       if (cobertura.item.atendimento_id !== atendimentoId) throw new CreditoErro('Item não pertence a este atendimento', 400);
+      const disponivel = await queryOne<{ id: number }>(
+        `SELECT i.id FROM itens_atendimento i WHERE i.id = ? AND NOT ${itemEmOrcamentoSql}`, [itemId]
+      );
+      if (!disponivel) throw new CreditoErro('Retome o procedimento do orçamento antes de receber o pagamento.', 409);
       itens.set(itemId, cobertura);
       const pedido = alocacoes.filter(a=>a.item_id === itemId);
       const soma = pedido.reduce((s,a)=>s+centavos(a.valor),0);

@@ -362,7 +362,7 @@ describe('Integração — Edge Cases e Fluxos de Erro', () => {
       }, ctx);
 
       expect(status).toBe(400);
-      expect(data.error).toContain('status');
+      expect(data.error).toContain('Aguardando Pagamento');
     });
   });
 
@@ -450,6 +450,7 @@ describe('Integração — Edge Cases e Fluxos de Erro', () => {
 
   describe('Revert em_execucao → aguardando_pagamento', () => {
     test('PUT status aguardando_pagamento quando em em_execucao é permitido', async () => {
+      mockQueryResponse('count(*) as count from itens_atendimento i where i.atendimento_id', { count: 1 });
       mockQueryResponse('from atendimentos where id', {
         ...ATENDIMENTO,
         status: 'em_execucao',
@@ -705,7 +706,7 @@ describe('Integração — Edge Cases e Fluxos de Erro', () => {
         ...ATENDIMENTO,
         status: 'em_execucao',
       });
-      mockQueryResponse('from itens_atendimento where id', {
+      mockQueryResponse('select i.* from itens_atendimento i where i.id', {
         id: 1,
         atendimento_id: 1,
         procedimento_id: 100,

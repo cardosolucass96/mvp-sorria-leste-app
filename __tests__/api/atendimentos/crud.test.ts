@@ -384,11 +384,11 @@ describe('GET /api/atendimentos/[id]', () => {
     // Atendimento
     mockQueryResponse('from atendimentos a', atendimentoDetalhe);
     // Itens
-    mockQueryResponse('from itens_atendimento i', [itemBase]);
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', [itemBase]);
     // Total valor
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: 150 });
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: 150 });
     // Total pago = soma de valor_pago dos itens
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 0 });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 0 });
 
     const ctx = createRouteContext({ id: '3' });
     const { status, data } = await callRoute<Record<string, unknown>>(getAtendimento, '/api/atendimentos/3', {}, ctx);
@@ -415,14 +415,14 @@ describe('GET /api/atendimentos/[id]', () => {
 
   it('normaliza valor legado do item com a mesma fonte usada pelo total', async () => {
     mockQueryResponse('from atendimentos a', atendimentoDetalhe);
-    mockQueryResponse('from itens_atendimento i', [{
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', [{
       ...itemBase,
       valor: 1500,
       valor_final: 2000,
       valor_pago: 0,
     }]);
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: 2000 });
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 0 });
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: 2000 });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 0 });
 
     const { status, data } = await callRoute<{
       total: number;
@@ -469,7 +469,7 @@ describe('GET /api/atendimentos/[id]', () => {
     ];
 
     mockQueryResponse('from atendimentos a', atendimentoDetalhe);
-    mockQueryResponse('from itens_atendimento i', itensImplante);
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', itensImplante);
     mockQueryResponse('select id, nome, valor from procedimento_etapas_modelo', [
       { id: 31, nome: 'Cirurgia', valor: 1000 },
       { id: 32, nome: 'Coroa', valor: 500 },
@@ -479,8 +479,8 @@ describe('GET /api/atendimentos/[id]', () => {
       { id: 32, nome: 'Coroa', ordem: 2 },
     ]);
     mockQueryResponse('coalesce(sum(pa.valor_alocado), 0) as total', { total: 0 });
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: 4000 });
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 0 });
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: 4000 });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 0 });
 
     const { status, data } = await callRoute<{
       total: number;
@@ -500,12 +500,12 @@ describe('GET /api/atendimentos/[id]', () => {
 
   it('retorna o indicador de agendamento ativo e o calcula na unidade atual', async () => {
     mockQueryResponse('from atendimentos a', atendimentoDetalhe);
-    mockQueryResponse('from itens_atendimento i', [{
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', [{
       ...itemBase,
       possui_agendamento_ativo: 1,
     }]);
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: 150 });
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 0 });
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: 150 });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 0 });
 
     const { status, data } = await callRoute<{
       itens: Array<{ possui_agendamento_ativo: number }>;
@@ -533,9 +533,9 @@ describe('GET /api/atendimentos/[id]', () => {
 
   it('retorna totais como 0 quando sem itens', async () => {
     mockQueryResponse('from atendimentos a', atendimentoDetalhe);
-    mockQueryResponse('from itens_atendimento i', []);
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: null });
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 0 });
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', []);
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: null });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 0 });
 
     const ctx = createRouteContext({ id: '3' });
     const { status, data } = await callRoute<Record<string, unknown>>(getAtendimento, '/api/atendimentos/3', {}, ctx);
@@ -556,11 +556,11 @@ describe('GET /api/atendimentos/[id]', () => {
       avaliador_nome: 'Dr. João Avaliador',
       liberado_por_nome: 'Admin Sistema',
     });
-    mockQueryResponse('from itens_atendimento i', [
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', [
       { ...ITEM_RESTAURACAO_PAGO, procedimento_nome: 'Restauração', executor_nome: 'Dr. Carlos Executor', criado_por_nome: 'Dr. João Avaliador' },
     ]);
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: 1200 });
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 800 });
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: 1200 });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 800 });
 
     const ctx = createRouteContext({ id: '4' });
     const { status, data } = await callRoute<Record<string, unknown>>(getAtendimento, '/api/atendimentos/4', {}, ctx);
@@ -580,11 +580,11 @@ describe('GET /api/atendimentos/[id]', () => {
       avaliador_nome: 'Dr. João Avaliador',
       liberado_por_nome: null,
     });
-    mockQueryResponse('from itens_atendimento i', [
+    mockQueryResponse('inner join procedimentos p on i.procedimento_id = p.id', [
       { ...ITEM_RESTAURACAO_PAGO, atendimento_id: 3, procedimento_nome: 'Restauração', executor_nome: 'Dr. Carlos Executor', criado_por_nome: 'Dr. João Avaliador' },
     ]);
-    mockQueryResponse('select sum(coalesce(valor_final, valor)) as total from itens_atendimento', { total: 400 });
-    mockQueryResponse('coalesce(sum(valor_pago), 0) as total from itens_atendimento', { total: 400 });
+    mockQueryResponse('select sum(coalesce(i.valor_final, i.valor)) as total from itens_atendimento', { total: 400 });
+    mockQueryResponse('coalesce(sum(i.valor_pago), 0) as total from itens_atendimento', { total: 400 });
 
     const ctx = createRouteContext({ id: '3' });
     const { status, data } = await callRoute<Record<string, unknown>>(getAtendimento, '/api/atendimentos/3', {}, ctx);

@@ -18,6 +18,7 @@ export function criarDescritoresDosItens(
     cliente_telefone: string | null;
     orcamento_em: string;
     item_id: number;
+    em_orcamento: boolean;
     procedimento_id: number;
     procedimento_nome: string;
     etapa_modelo_id: number | null;
@@ -34,6 +35,9 @@ export function criarDescritoresDosItens(
     if (current) {
       if (!current.item_ids.includes(payload.item_id)) {
         current.item_ids.push(payload.item_id);
+      }
+      if (payload.em_orcamento && !current.item_ids_para_retomar?.includes(payload.item_id)) {
+        (current.item_ids_para_retomar ??= []).push(payload.item_id);
       }
       adicionarValoresUnicos(current.dentes_labels, payload.dentes_labels);
       current.valor_total = roundMoney(current.valor_total + payload.valor_total);
@@ -54,6 +58,7 @@ export function criarDescritoresDosItens(
       cliente_telefone: payload.cliente_telefone,
       orcamento_em: payload.orcamento_em,
       item_ids: [payload.item_id],
+      item_ids_para_retomar: payload.em_orcamento ? [payload.item_id] : [],
       procedimento_id: payload.procedimento_id,
       procedimento_nome: payload.procedimento_nome,
       etapa_modelo_id: payload.etapa_modelo_id,
@@ -93,6 +98,7 @@ export function criarDescritoresDosItens(
           cliente_telefone: item.cliente_telefone,
           orcamento_em: item.orcamento_em,
           item_id: item.item_id,
+          em_orcamento: Boolean(item.em_orcamento),
           procedimento_id: item.procedimento_id,
           procedimento_nome: item.procedimento_nome,
           etapa_modelo_id: etapa.id,
@@ -126,6 +132,7 @@ export function criarDescritoresDosItens(
       cliente_telefone: item.cliente_telefone,
       orcamento_em: item.orcamento_em,
       item_id: item.item_id,
+      em_orcamento: Boolean(item.em_orcamento),
       procedimento_id: item.procedimento_id,
       procedimento_nome: item.procedimento_nome,
       etapa_modelo_id: null,

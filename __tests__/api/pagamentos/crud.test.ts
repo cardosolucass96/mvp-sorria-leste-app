@@ -168,7 +168,7 @@ describe('POST /api/atendimentos/[id]/pagamentos', () => {
     expect(data.metodo).toBe('pix');
   });
 
-  it('cria pagamento com sucesso em em_execucao', async () => {
+  it('rejeita pagamento em execução', async () => {
     setLastInsertId(2);
     mockPagamentoPadrao(ATENDIMENTO_EM_EXECUCAO);
     mockQueryResponse('from pagamentos where id', { ...PAGAMENTO_PIX, id: 2 });
@@ -179,7 +179,7 @@ describe('POST /api/atendimentos/[id]/pagamentos', () => {
       body: baseBody,
     }, ctx);
 
-    expect(status).toBe(201);
+    expect(status).toBe(400);
   });
 
   it('rejeita pagamento em triagem', async () => {
@@ -192,7 +192,7 @@ describe('POST /api/atendimentos/[id]/pagamentos', () => {
     }, ctx);
 
     expect(status).toBe(400);
-    expect(data.error).toBe('Não é possível registrar pagamento neste status');
+    expect(data.error).toBe('Só é possível registrar pagamento em Aguardando Pagamento.');
   });
 
   it('rejeita pagamento em avaliação', async () => {

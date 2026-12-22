@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { batch, query, queryOne } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { resolverExecutorDestinoId } from '@/lib/utils/destinoExecutor';
 import { clinicDateTimeInputToUtcIso, nowUtcIso } from '@/lib/time';
 
@@ -161,11 +162,12 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (historicoRastreado && acaoFinal === 'liberar_execucao') {
       const sessoes = await queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
         JOIN procedimento_etapas_modelo e ON e.procedimento_id=i.procedimento_id
-        WHERE i.atendimento_id=? LIMIT 1`, [atendimentoId]);
+        WHERE i.atendimento_id=? AND NOT ${itemEmOrcamentoSql} LIMIT 1`, [atendimentoId]);
       if (sessoes) return NextResponse.json({ error: 'Não é possível dividir um procedimento com histórico financeiro vinculado. Preserve o procedimento original.' }, { status: 409 });
     }
 
-    adicionar('DELETE FROM itens_atendimento_destinos WHERE atendimento_id = ?', [atendimentoId]);
+    adicionar(`DELETE FROM itens_atendimento_destinos
+      WHERE atendimento_id = ? AND (etapa_modelo_id IS NOT NULL OR destino_status <> 'nao_pago_sem_data')`, [atendimentoId]);
 
     for (const destino of destinosNormalizados) {
       adicionar(
@@ -184,7 +186,8 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     }
 
     const itens = await query<ItemRow>(
-      'SELECT * FROM itens_atendimento WHERE atendimento_id = ? ORDER BY id ASC',
+      `SELECT i.* FROM itens_atendimento i WHERE i.atendimento_id = ?
+        AND NOT ${itemEmOrcamentoSql} ORDER BY i.id ASC`,
       [atendimentoId]
     );
     if (destinosNormalizados.some(destino => !itens.some(item => item.id === destino.item_id))) {

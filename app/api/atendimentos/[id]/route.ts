@@ -1,8 +1,8 @@
-import { usarCreditoRastreavel } from '@/modules/financeiro/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, query, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, obterValorEfetivoItem, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { PROXIMOS_STATUS, STATUS_ANTERIOR } from '@/lib/constants/status';
 import { validarUsuarioPorRoles } from '../_helpers';
 import { garantirCamposEmpresaUnidades } from '@/lib/helpers/unidadesEmpresa';
@@ -190,6 +190,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     const itens = await query<ItemAtendimento>(
       `SELECT
         i.*,
+        ${itemEmOrcamentoSql} AS em_orcamento,
         i.group_id,
         CASE
           WHEN i.group_id IS NOT NULL
@@ -325,8 +326,9 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     }
 
     // Calcula totais
+    const filtroOrcamento = atendimento.status === 'aguardando_pagamento' ? `AND NOT ${itemEmOrcamentoSql}` : '';
     const totalResult = await queryOne<SumResult>(
-      'SELECT SUM(COALESCE(valor_final, valor)) as total FROM itens_atendimento WHERE atendimento_id = ?',
+      `SELECT SUM(COALESCE(i.valor_final, i.valor)) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
       [parseInt(id)]
     );
 
@@ -334,14 +336,14 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     // Usa valor_pago dos itens para cobrir sessões/agendamentos pré-pagos,
     // mesmo quando não houve novo registro em pagamentos neste atendimento.
     const totalPagoResult = await queryOne<SumResult>(
-      'SELECT COALESCE(SUM(valor_pago), 0) as total FROM itens_atendimento WHERE atendimento_id = ?',
+      `SELECT COALESCE(SUM(i.valor_pago), 0) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
       [parseInt(id)]
     );
     
     return NextResponse.json({
       ...redactPatientContactFields(atendimento, context.user),
       itens: itensComEtapas,
-      recebimento_pendente_habilitado: await usarCreditoRastreavel(atendimento.cliente_id, context.unidadeId),
+      recebimento_pendente_habilitado: atendimento.status === 'aguardando_pagamento',
       total: totalResult?.total || 0,
       total_pago: totalPagoResult?.total || 0,
     });
@@ -486,11 +488,17 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
     }
     
     updateParams.push(parseInt(id));
-    
-    await execute(
-      `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?`,
+    const precisaProcedimento = status === 'aguardando_pagamento';
+    const resultadoUpdate = await execute(
+      `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?
+        ${precisaProcedimento ? `AND EXISTS (
+          SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${itemEmOrcamentoSql}
+        )` : ''}`,
       updateParams
     );
+    if (precisaProcedimento && resultadoUpdate.changes === 0) {
+      return NextResponse.json({ error: 'É necessário adicionar pelo menos um procedimento' }, { status: 400 });
+    }
 
     if (status === 'aguardando_pagamento' && atendimento.status === 'em_execucao') {
       // Procedimentos "em andamento" voltam para "pago" quando o atendimento sai da execução.
@@ -635,10 +643,9 @@ async function validarTransicao(
   
   // Validações específicas por transição
   
-  // Avaliação → Aguardando Pagamento: precisa ter pelo menos 1 procedimento
-  if (statusAtual === 'avaliacao' && novoStatus === 'aguardando_pagamento') {
+  if (novoStatus === 'aguardando_pagamento') {
     const itens = await queryOne<CountResult>(
-      'SELECT COUNT(*) as count FROM itens_atendimento WHERE atendimento_id = ?',
+      `SELECT COUNT(*) as count FROM itens_atendimento i WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}`,
       [atendimentoId]
     );
     
@@ -654,7 +661,7 @@ async function validarTransicao(
   // precisam estar financeiramente cobertos (inclusive pré-pagos vindos da agenda).
   if (statusAtual === 'aguardando_pagamento' && novoStatus === 'em_execucao') {
     const itensRestantes = await queryOne<CountResult>(
-      'SELECT COUNT(*) as count FROM itens_atendimento WHERE atendimento_id = ?',
+      `SELECT COUNT(*) as count FROM itens_atendimento i WHERE i.atendimento_id = ? AND i.status <> 'concluido' AND NOT ${itemEmOrcamentoSql}`,
       [atendimentoId]
     );
     if (!itensRestantes || itensRestantes.count === 0) {
@@ -666,9 +673,9 @@ async function validarTransicao(
 
     const itensSemCobertura = await queryOne<CountResult>(
       `SELECT COUNT(*) as count
-       FROM itens_atendimento
-       WHERE atendimento_id = ?
-         AND valor_pago + 0.001 < COALESCE(valor_final, valor)`,
+       FROM itens_atendimento i
+       WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}
+         AND i.valor_pago + 0.001 < COALESCE(i.valor_final, i.valor)`,
       [atendimentoId]
     );
 

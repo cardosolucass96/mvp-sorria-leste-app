@@ -30,6 +30,7 @@ describe('POST /api/clientes/[id]/saldo/debitar', () => {
       valor_pago: 500,
       status: 'pendente',
     });
+    mockQueryResponse("and a.status = 'aguardando_pagamento'", { id: 1 });
     mockQueryResponse('select saldo from saldo_clientes', { saldo: 1800 });
 
     const { status, data } = await callRoute<{ saldo: number }>(

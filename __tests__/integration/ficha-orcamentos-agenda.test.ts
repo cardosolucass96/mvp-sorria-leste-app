@@ -7,6 +7,11 @@ jest.mock('@/lib/auth/jwt', () => ({
   verifyToken: jest.fn().mockResolvedValue({ sub: 1, role: 'admin', roles: ['admin'], unidade_ids: [1], unidade_atual: 1 }),
 }));
 import { GET } from '@/app/api/clientes/[id]/ficha/route';
+import { GET as listarOrcamentos } from '@/app/api/orcamentos-em-aberto/route';
+import { GET as consultarAtendimento, PUT as atualizarAtendimento } from '@/app/api/atendimentos/[id]/route';
+import { PATCH as retomar, POST as enviar } from '@/app/api/atendimentos/[id]/orcamento/route';
+import { POST as receber } from '@/app/api/atendimentos/[id]/pagamentos/route';
+import type { OrcamentosEmAbertoResponse } from '@/modules/orcamentos/contracts';
 
 let db: ReturnType<typeof createSqliteDb>;
 beforeEach(() => {
@@ -29,7 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => { __resetMocks(); db.sqlite.close(); });
 
-type Ficha = { procedimentos: { id: number }[]; procedimentos_agendados: { agendamento_id: number; valor: number; valor_pago: number; status: string; data_agendada: string | null }[] };
+type Ficha = { procedimentos: { id: number; em_orcamento: number }[]; procedimentos_agendados: { agendamento_id: number; valor: number; valor_pago: number; status: string; data_agendada: string | null }[] };
 const consultar = () => callRoute<Ficha>(GET, '/api/clientes/1/ficha', {}, createRouteContext({ id: '1' }));
 
 test('mantém orçamento sem pagamento na ficha, inclusive após cancelamento, sem incluir outro cliente', async () => {
@@ -51,4 +56,70 @@ test('não duplica item preservado nem item recriado quando cliente comparece', 
   expect(status).toBe(200);
   expect(data.procedimentos).toHaveLength(2);
   expect(data.procedimentos_agendados.map(item => item.agendamento_id)).toEqual([12,11]);
+});
+
+
+const atendimento4 = createRouteContext({ id: '4' });
+
+function criarAvaliacao(status: 'avaliacao' | 'aguardando_pagamento') {
+  db.sqlite.exec("UPDATE atendimentos SET status='finalizado' WHERE id=1");
+  db.sqlite.prepare('INSERT INTO atendimentos(id, cliente_id, unidade_id, status) VALUES (4,1,1,?)').run(status);
+}
+
+test('só entra em Aguardando Pagamento quando há procedimento ativo', async () => {
+  criarAvaliacao('avaliacao');
+  const avancar = () => callRoute(atualizarAtendimento, '/api/atendimentos/4',
+    { method: 'PUT', body: { status: 'aguardando_pagamento' } }, atendimento4);
+
+  expect((await avancar()).status).toBe(400);
+  db.sqlite.exec('INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor) VALUES (21,4,1,1,750)');
+  expect((await avancar()).status).toBe(200);
+});
+
+test('envia um item para as duas listas com o mesmo cliente, sem cobrar nem duplicar', async () => {
+  criarAvaliacao('aguardando_pagamento');
+  db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_pago)
+    VALUES (21,4,1,1,750,100),(22,4,1,1,500,0)`);
+  const resultado = await callRoute(enviar, '/api/atendimentos/4/orcamento',
+    { method: 'POST', body: { itens: [21] } }, atendimento4);
+  expect(resultado.data).toEqual({ enviados: 1, finalizado: false });
+
+  const ficha = await consultar();
+  expect(ficha.data.procedimentos).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 21, em_orcamento: 1, valor_pago: 100 }),
+    expect.objectContaining({ id: 22, em_orcamento: 0 }),
+  ]));
+  expect(ficha.data.procedimentos.filter(item => item.id === 21)).toHaveLength(1);
+
+  const { data: orcamentos } = await callRoute<OrcamentosEmAbertoResponse>(listarOrcamentos, '/api/orcamentos-em-aberto');
+  const orcamento = orcamentos.items.find(grupo => grupo.atendimento_id === 4);
+  expect(orcamento).toMatchObject({ cliente_id: 1, valor_total_aberto: 650 });
+  expect(orcamento?.procedimentos).toEqual([expect.objectContaining({ item_ids: [21], valor_pago: 100 })]);
+
+  const { data } = await callRoute(consultarAtendimento, '/api/atendimentos/4', {}, atendimento4);
+  expect(data).toMatchObject({ status: 'aguardando_pagamento', total: 500, total_pago: 0 });
+  const tentativa = await callRoute(receber, '/api/atendimentos/4/pagamentos',
+    { method: 'POST', body: { valor: 50, metodo: 'pix', alocacoes: [{ item_id: 21, valor: 50 }] } }, atendimento4);
+  expect(tentativa.status).toBe(400);
+  expect(db.sqlite.prepare('SELECT COUNT(*) AS n FROM pagamentos').get()).toEqual({ n: 0 });
+});
+
+test('envia todos, retira o atendimento da fila e retoma apenas o item escolhido', async () => {
+  criarAvaliacao('aguardando_pagamento');
+  db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor)
+    VALUES (21,4,1,1,750),(22,4,1,1,500)`);
+  const resultado = await callRoute(enviar, '/api/atendimentos/4/orcamento',
+    { method: 'POST', body: { todos: true } }, atendimento4);
+  expect(resultado.data).toEqual({ enviados: 2, finalizado: true });
+  expect(db.sqlite.prepare('SELECT status FROM atendimentos WHERE id=4').get()).toEqual({ status: 'finalizado' });
+
+  const retomado = await callRoute(retomar, '/api/atendimentos/4/orcamento',
+    { method: 'PATCH', body: { itens: [22] } }, atendimento4);
+  expect(retomado.data).toEqual({ retomados: 1 });
+  const { data } = await callRoute(consultarAtendimento, '/api/atendimentos/4', {}, atendimento4);
+  expect(data).toMatchObject({ status: 'aguardando_pagamento', total: 500 });
+  const { data: orcamentos } = await callRoute<OrcamentosEmAbertoResponse>(listarOrcamentos, '/api/orcamentos-em-aberto');
+  expect(orcamentos.items.find(grupo => grupo.atendimento_id === 4)).toMatchObject({
+    cliente_id: 1, procedimentos: [expect.objectContaining({ item_ids: [21] })],
+  });
 });

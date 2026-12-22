@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { query, queryOne, execute } from '@/lib/db';
+import { query, queryOne, execute, batch } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
 import { validarUsuarioPorRoles, validarExecutorClinico } from './_helpers';
 import { resolveAvaliadorPadraoDaUnidade } from '@/lib/helpers/atendimentoDefaults';
@@ -436,64 +436,46 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         });
       }
 
-      // Cria atendimento já em aguardando_pagamento
-      // NOTE: mantém `tipo='orto'` quando categoria for orto para compat com código legado que ainda lê tipo.
-      const tipoLegado = categoriaResolvida?.slug === 'orto' ? 'orto' : 'normal';
-      const result = await execute(
-        `INSERT INTO atendimentos (cliente_id, avaliador_id, status, observacoes, unidade_id, categoria_id, tipo)
-         VALUES (?, NULL, 'aguardando_pagamento', ?, ?, ?, ?)`,
-        [cliente_id, 'Atendimento Orto', context.unidadeId, categoriaIdFinal, tipoLegado]
-      );
-
-      const atendimentoId = result.lastInsertRowid;
-
-      for (const procedimento of procedimentosParaCriar) {
-        // Cria um item por dente para manter o vínculo explícito em todo o fluxo.
-        if (procedimento.por_dente) {
-          const groupId = randomUUID();
-          for (const dente of procedimento.dentes) {
-            await execute(
-              `INSERT INTO itens_atendimento (
-                atendimento_id, procedimento_id, executor_id, criado_por_id,
-                valor, valor_original, valor_final, desconto_valor, quantidade, status,
-                dentes, group_id, dente_unico
-              )
-               VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'pendente', ?, ?, ?)`,
-              [
-                atendimentoId,
-                procedimento.procedimento_id,
-                procedimento.executor_id,
-                criadoPorId,
-                procedimento.valor,
-                procedimento.valor,
-                procedimento.valor,
-                JSON.stringify([dente]),
-                groupId,
-                dente.dente,
-              ],
-            );
-          }
-        } else {
-          await execute(
-            `INSERT INTO itens_atendimento (
-              atendimento_id, procedimento_id, executor_id, criado_por_id,
-              valor, valor_original, valor_final, desconto_valor, quantidade, status,
-              dentes
-            )
-             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'pendente', NULL)`,
-            [
-              atendimentoId,
-              procedimento.procedimento_id,
-              procedimento.executor_id,
-              criadoPorId,
-              procedimento.valor,
-              procedimento.valor,
-              procedimento.valor,
-            ]
-          );
-        }
+      const itens = procedimentosParaCriar.flatMap(procedimento => {
+        const groupId = procedimento.por_dente ? randomUUID() : null;
+        const dentes = procedimento.por_dente ? procedimento.dentes : [null];
+        return dentes.map(dente => ({
+          procedimento_id: procedimento.procedimento_id,
+          executor_id: procedimento.executor_id,
+          valor: procedimento.valor,
+          dentes: dente ? [dente] : null,
+          group_id: groupId,
+          dente_unico: dente?.dente ?? null,
+        }));
+      });
+      if (!itens.length) {
+        return NextResponse.json({ error: 'É necessário adicionar pelo menos um procedimento' }, { status: 400 });
       }
-      
+
+      // Mantém o tipo legado da fila e registra atendimento e procedimentos juntos.
+      const tipoLegado = categoriaResolvida?.slug === 'orto' ? 'orto' : 'normal';
+      const [atendimentoCriado] = await batch([
+        {
+          sql: `INSERT INTO atendimentos (cliente_id, avaliador_id, status, observacoes, unidade_id, categoria_id, tipo)
+            VALUES (?, NULL, 'aguardando_pagamento', ?, ?, ?, ?)`,
+          params: [cliente_id, 'Atendimento Orto', context.unidadeId, categoriaIdFinal, tipoLegado],
+        },
+        {
+          sql: `WITH novo AS MATERIALIZED (SELECT last_insert_rowid() AS id)
+            INSERT INTO itens_atendimento (
+              atendimento_id, procedimento_id, executor_id, criado_por_id,
+              valor, valor_original, valor_final, desconto_valor, quantidade, status, dentes, group_id, dente_unico
+            )
+            SELECT novo.id, json_extract(item.value, '$.procedimento_id'), json_extract(item.value, '$.executor_id'),
+              ?, json_extract(item.value, '$.valor'), json_extract(item.value, '$.valor'), json_extract(item.value, '$.valor'),
+              0, 1, 'pendente', json_extract(item.value, '$.dentes'),
+              json_extract(item.value, '$.group_id'), json_extract(item.value, '$.dente_unico')
+            FROM novo CROSS JOIN json_each(?) item`,
+          params: [criadoPorId, JSON.stringify(itens)],
+        },
+      ]);
+      const atendimentoId = atendimentoCriado.meta?.last_row_id;
+
       // Busca atendimento criado
       const novoAtendimento = await queryOne<AtendimentoComCliente>(
         `SELECT 

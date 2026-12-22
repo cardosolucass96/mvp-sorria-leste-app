@@ -1,4 +1,5 @@
 import 'server-only';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { query } from '@/lib/db';
 import type { BaseItemRow, ActiveAgendamentoRow } from '../domain/dados';
 
@@ -12,6 +13,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
          c.telefone AS cliente_telefone,
          a.created_at AS orcamento_em,
          a.status AS atendimento_status,
+         ${itemEmOrcamentoSql} AS em_orcamento,
          p.id AS procedimento_id,
          p.nome AS procedimento_nome,
          p.tem_etapas AS tem_etapas,
@@ -29,8 +31,11 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
        INNER JOIN clientes c ON c.id = a.cliente_id
        INNER JOIN procedimentos p ON p.id = i.procedimento_id
        WHERE a.unidade_id = ?
-         AND COALESCE(a.tipo, 'normal') != 'sessao'
-         AND i.adicionado_em_execucao = 0
+         AND (
+           ${itemEmOrcamentoSql}
+           OR (COALESCE(a.tipo, 'normal') != 'sessao' AND i.adicionado_em_execucao = 0
+               AND a.status NOT IN ('triagem', 'avaliacao', 'aguardando_pagamento'))
+         )
          AND i.valor_pago + 0.001 < COALESCE(i.valor_final, i.valor)
        ORDER BY a.created_at DESC, i.created_at ASC`,
       [unidadeId]
@@ -62,6 +67,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
          p.por_dente AS item_origem_por_dente
        FROM agendamentos ag
        INNER JOIN atendimentos a ON a.id = ag.atendimento_origem_id
+         AND a.cliente_id = ag.cliente_id AND a.unidade_id = ag.unidade_id
        INNER JOIN clientes c ON c.id = ag.cliente_id
        LEFT JOIN itens_atendimento item_origem ON item_origem.id = ag.item_atendimento_origem_id
        LEFT JOIN procedimentos p ON p.id = COALESCE(ag.procedimento_id, item_origem.procedimento_id)

@@ -4,6 +4,7 @@ export interface ProcedimentoItem {
   key: string;
   item_id: number | null;
   item_ids: number[];
+  item_ids_para_retomar?: number[];
   procedimento_id: number;
   procedimento_nome: string;
   etapa_modelo_id: number | null;

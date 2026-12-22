@@ -1,3 +1,4 @@
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, execute, query } from '@/lib/db';
 import { gerarComissoesExecucaoItem } from '@/lib/helpers/gerarComissoes';
@@ -80,7 +81,7 @@ export const PUT = withUnit(async (
     
     // Verifica se item existe
     const item = await queryOne<ItemAtendimento>(
-      'SELECT * FROM itens_atendimento WHERE id = ? AND atendimento_id = ?',
+      `SELECT i.* FROM itens_atendimento i WHERE i.id = ? AND i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}`,
       [parseInt(itemId), parseInt(id)]
     );
     
@@ -448,7 +449,7 @@ export const PUT = withUnit(async (
                     AND COALESCE(valor_pago, 0) + 0.001 < COALESCE(valor_final, valor)
                   THEN 1 ELSE 0
                 END) as pendentes_pagamento
-         FROM itens_atendimento WHERE atendimento_id = ?`,
+         FROM itens_atendimento i WHERE i.atendimento_id = ? AND NOT ${itemEmOrcamentoSql}`,
         [parseInt(id)]
       );
       if (contagem && contagem.total > 0 && contagem.total === contagem.concluidos) {

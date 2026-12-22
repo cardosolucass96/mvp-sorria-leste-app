@@ -99,7 +99,7 @@ describe('Máquina de estados — transições válidas', () => {
   it('avaliacao → aguardando_pagamento (com itens)', async () => {
     mockAtendimentoAndReturn(ATENDIMENTO_AVALIACAO);
     // Tem itens
-    mockQueryResponse('select count(*) as count from itens_atendimento where atendimento_id', { count: 2 });
+    mockQueryResponse('select count(*) as count from itens_atendimento i where i.atendimento_id', { count: 2 });
 
     const ctx = createRouteContext({ id: '2' });
     const { status } = await callRoute(updateAtendimento, '/api/atendimentos/2', {
@@ -112,8 +112,8 @@ describe('Máquina de estados — transições válidas', () => {
 
   it('aguardando_pagamento → em_execucao (com itens cobertos)', async () => {
     mockAtendimentoAndReturn(ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('count(*) as count from itens_atendimento where atendimento_id', { count: 1 });
-    mockQueryResponse('and valor_pago + 0.001 < coalesce(valor_final, valor)', { count: 0 });
+    mockQueryResponse('count(*) as count from itens_atendimento i where i.atendimento_id', { count: 1 });
+    mockQueryResponse('and i.valor_pago + 0.001 < coalesce(i.valor_final, i.valor)', { count: 0 });
 
     const ctx = createRouteContext({ id: '3' });
     const { status } = await callRoute(updateAtendimento, '/api/atendimentos/3', {
@@ -132,6 +132,7 @@ describe('Máquina de estados — transições válidas', () => {
 
   it('em_execucao → aguardando_pagamento (volta permitida)', async () => {
     mockAtendimentoAndReturn(ATENDIMENTO_EM_EXECUCAO);
+    mockQueryResponse('count(*) as count from itens_atendimento i where i.atendimento_id', { count: 1 });
 
     const ctx = createRouteContext({ id: '4' });
     const { status } = await callRoute(updateAtendimento, '/api/atendimentos/4', {
@@ -334,7 +335,7 @@ describe('Máquina de estados — condições', () => {
     mockQueryResponse('select * from atendimentos where id', ATENDIMENTO_AVALIACAO);
     mockQueryResponse('from atendimentos a', ATENDIMENTO_AVALIACAO);
     // Sem itens
-    mockQueryResponse('select count(*) as count from itens_atendimento where atendimento_id', { count: 0 });
+    mockQueryResponse('select count(*) as count from itens_atendimento i where i.atendimento_id', { count: 0 });
 
     const ctx = createRouteContext({ id: '2' });
     const { status, data } = await callRoute<{ error: string }>(updateAtendimento, '/api/atendimentos/2', {
@@ -349,8 +350,8 @@ describe('Máquina de estados — condições', () => {
   it('aguardando_pagamento → em_execucao SEM cobertura financeira suficiente → erro', async () => {
     mockQueryResponse('select * from atendimentos where id', ATENDIMENTO_AGUARDANDO_PGTO);
     mockQueryResponse('from atendimentos a', ATENDIMENTO_AGUARDANDO_PGTO);
-    mockQueryResponse('count(*) as count from itens_atendimento where atendimento_id', { count: 1 });
-    mockQueryResponse('and valor_pago + 0.001 < coalesce(valor_final, valor)', { count: 1 });
+    mockQueryResponse('count(*) as count from itens_atendimento i where i.atendimento_id', { count: 1 });
+    mockQueryResponse('and i.valor_pago + 0.001 < coalesce(i.valor_final, i.valor)', { count: 1 });
 
     const ctx = createRouteContext({ id: '3' });
     const { status, data } = await callRoute<{ error: string }>(updateAtendimento, '/api/atendimentos/3', {

@@ -369,7 +369,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
             `DELETE FROM itens_atendimento_destinos
              WHERE atendimento_id = ?
                AND item_atendimento_id = ?
-               AND etapa_modelo_id = ?`,
+               AND (etapa_modelo_id = ? OR (etapa_modelo_id IS NULL AND destino_status = 'nao_pago_sem_data'))`,
             [atendimentoOrigemId, itemOrigem.id, ag.etapa_modelo_id]
           );
         } else {
@@ -484,7 +484,9 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
           [ag.procedimento_id]
         );
 
-        if (!procedimento) continue;
+        if (!procedimento) {
+          return NextResponse.json({ error: 'O agendamento precisa ter um procedimento válido para entrar em Aguardando Pagamento.' }, { status: 409 });
+        }
 
         const etapaModeloId: number | null = ag.etapa_modelo_id ?? null;
         let etapaLabel: string | null = null;

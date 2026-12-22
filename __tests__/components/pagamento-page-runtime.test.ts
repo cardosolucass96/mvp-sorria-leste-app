@@ -427,7 +427,7 @@ describe('PagamentoPage runtime', () => {
     });
   });
 
-  it('permite cobrar pendência encerrada somente quando o servidor habilita', async () => {
+  it('mantém a tela em modo histórico após o encerramento', async () => {
     const original = mockUnitFetch.getMockImplementation()!;
     mockUnitFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       const response = await original(url, init);
@@ -436,8 +436,8 @@ describe('PagamentoPage runtime', () => {
     });
     render(React.createElement(PagamentoPage, { params: Promise.resolve({ id: '14' }) }));
     await screen.findByText('Maria Souza');
-    expect(screen.getByRole('button', { name: 'Confirmar pagamento' })).toBeInTheDocument();
-    expect(screen.getByText('Você pode receber valores pendentes. O atendimento permanece encerrado.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirmar pagamento' })).not.toBeInTheDocument();
+    expect(screen.getByText('Consulte o histórico financeiro do atendimento.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Salvar destinos e liberar/ })).not.toBeInTheDocument();
   });
 

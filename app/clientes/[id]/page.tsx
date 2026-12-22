@@ -100,6 +100,7 @@ interface Atendimento {
 
 interface ItemProcedimento {
   id: number;
+  em_orcamento?: number;
   atendimento_id: number;
   procedimento_nome: string;
   etapa_label: string | null;
@@ -2250,6 +2251,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                       ? 'pago'
                       : 'pendente';
                 const grupoACobrar = grupo.itens.some(isAcrescimoEmExecucaoACobrar);
+                const grupoEmOrcamento = grupo.itens.some(item => item.em_orcamento);
                 const dentesGrupo = Array.from(new Set(
                   grupo.itens
                     .flatMap((item) => parseDentesLabels(item.dentes))
@@ -2267,13 +2269,14 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-base font-semibold">{grupo.grupo_label}</h3>
-                            <StatusBadge
+                            {grupoEmOrcamento && <Badge color="orange">Orçamento em aberto</Badge>}
+                            {!grupo.itens.every(item => item.em_orcamento) && <StatusBadge
                               type="item"
                               status={statusGrupo}
                               item={grupoACobrar && statusGrupo === 'pago'
                                 ? { status: 'pago', adicionado_em_execucao: 1, valor_pago: 0, valor_final: 1 }
                                 : itemPrincipal}
-                            />
+                            />}
                             <span className="rounded-full bg-muted/70 px-2.5 py-1 text-xs font-medium text-muted-foreground">
                               {grupo.itens.length} item(ns)
                             </span>
@@ -2368,7 +2371,11 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                                   <td className="px-4 py-3 text-sm">{item.executor_nome || '-'}</td>
                                   <td className="px-4 py-3 text-right font-medium">{formatarMoeda(item.valor)}</td>
                                   <td className="px-4 py-3 text-right font-medium">{formatarMoeda(item.valor_pago)}</td>
-                                  <td className="px-4 py-3 text-center"><StatusBadge type="item" status={item.status} item={item} /></td>
+                                  <td className="px-4 py-3 text-center">
+                                    {item.em_orcamento
+                                      ? <Badge color="orange">Orçamento em aberto</Badge>
+                                      : <StatusBadge type="item" status={item.status} item={item} />}
+                                  </td>
                                   <td className="px-4 py-3 text-sm text-muted">
                                     {formatarData(item.concluido_at || item.created_at)}
                                   </td>

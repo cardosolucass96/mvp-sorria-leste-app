@@ -245,6 +245,28 @@ export default function OrcamentosEmAbertoPage() {
     router.push(`/agenda?edit=${agendamentoId}`);
   }
 
+  async function retomarProcedimento(grupo: OrcamentoGrupo, procedimento: ProcedimentoItem) {
+    if (!procedimento.item_ids_para_retomar?.length) return;
+    setPreparandoPagamentoId(grupo.atendimento_id);
+    setError('');
+    try {
+      const res = await unitFetch(`/api/atendimentos/${grupo.atendimento_id}/orcamento`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itens: procedimento.item_ids_para_retomar }),
+      });
+      if (!res.ok) {
+        const data = await res.json() as ApiErrorResponse;
+        throw new Error(data.error || 'Erro ao retomar o procedimento.');
+      }
+      router.push(`/atendimentos/${grupo.atendimento_id}/pagamento`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao retomar o procedimento.');
+    } finally {
+      setPreparandoPagamentoId(null);
+    }
+  }
+
   async function abrirPagamento(grupo: OrcamentoGrupo) {
     const pagamentoUrl = `/atendimentos/${grupo.atendimento_id}/pagamento`;
 
@@ -403,14 +425,15 @@ export default function OrcamentosEmAbertoPage() {
                     <Button variant="outline" size="sm" onClick={() => abrirCliente(item.cliente_id)}>
                       Abrir cliente
                     </Button>
-                    <Button
+                    {item.procedimentos.some(procedimento => !procedimento.item_ids_para_retomar?.length) &&
+                    ['avaliacao', 'em_execucao', 'aguardando_pagamento'].includes(item.atendimento_status) && <Button
                       size="sm"
                       icon={<Wallet className="w-4 h-4" />}
                       loading={preparandoPagamentoId === item.atendimento_id}
                       onClick={() => void abrirPagamento(item)}
                     >
                       Ir para pagamento
-                    </Button>
+                    </Button>}
                     <Button
                       variant="outline"
                       size="sm"
@@ -464,6 +487,13 @@ export default function OrcamentosEmAbertoPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      {!!procedimento.item_ids_para_retomar?.length && (
+                        <Button size="sm" variant="outline" icon={<Wallet className="w-4 h-4" />}
+                          loading={preparandoPagamentoId === item.atendimento_id}
+                          onClick={() => void retomarProcedimento(item, procedimento)}>
+                          Retomar para pagamento
+                        </Button>
+                      )}
                       {procedimento.agendamento_id ? (
                         <Button
                           variant="outline"

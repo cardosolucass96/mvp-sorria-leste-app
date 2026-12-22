@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { itemEmOrcamentoSql } from '@/lib/helpers/itensOrcamento';
 import { query, queryOne } from '@/lib/db';
 import { withAuth } from '@/lib/auth/middleware';
 import { garantirEsquemaFormasPagamento } from '@/lib/helpers/formasPagamento';
@@ -81,6 +82,7 @@ export const GET = withAuth(async (_request, context) => {
         `SELECT i.id, i.atendimento_id, COALESCE(i.valor_final, i.valor) as valor, i.valor_final, i.valor_pago, i.adicionado_em_execucao, i.status,
               i.dentes, i.dente_unico, i.group_id, i.quantidade, i.observacoes, i.created_at, i.concluido_at,
               p.nome as procedimento_nome,
+              ${itemEmOrcamentoSql} AS em_orcamento,
               i.etapa_label,
               u.nome as executor_nome,
               c.nome as criado_por_nome
