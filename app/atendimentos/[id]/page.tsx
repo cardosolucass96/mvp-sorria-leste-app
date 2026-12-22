@@ -1495,6 +1495,30 @@ export default function AtendimentoDetalhePage({
       || (atendimento.status === 'triagem' && podeGerenciarEdicaoRecepcao)
     )
   );
+  const botaoOrcamentos = orcamento.botao(atendimento.itens, true, mudandoStatus, 'Orçamentos em aberto');
+  const mostrarAcoes = podRemover || Boolean(botaoOrcamentos);
+  const renderAcoesProcedimento = (itens: ItemAtendimento[], grupoId?: string, dente = false) => {
+    if (!mostrarAcoes) return null;
+    const titulo = grupoId ? 'Remover procedimento' : dente ? 'Remover dente' : 'Remover';
+    return (
+      <td className="px-3 py-2 text-center" onClick={event => event.stopPropagation()}>
+        <div className="inline-flex items-center gap-1">
+          {orcamento.botao(itens, false, mudandoStatus)}
+          {podRemover && (
+            <button
+              type="button"
+              title={titulo}
+              aria-label={titulo}
+              onClick={() => grupoId ? handleRemoverGrupo(grupoId) : handleRemoverItem(itens[0].id)}
+              className="inline-flex size-9 items-center justify-center rounded-lg text-error-500 hover:bg-error-50 hover:text-error-700"
+            >
+              {grupoId ? <Trash2 className="size-4" /> : <X className="size-4" />}
+            </button>
+          )}
+        </div>
+      </td>
+    );
+  };
   const podTrocarExecutor = Boolean(
     podeGerenciarEdicaoRecepcao
     && atendimento
@@ -2057,10 +2081,12 @@ export default function AtendimentoDetalhePage({
         {orcamento.dialogo}
         <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
           <h2 className="text-lg font-semibold">Procedimentos</h2>
-          {orcamento.botao(atendimento.itens, true, mudandoStatus)}
-          {(['triagem', 'avaliacao', 'em_execucao'].includes(atendimento.status)) && (
-            <Button variant="secondary" size="sm" onClick={abrirModalProcedimento}>+ Adicionar Procedimento</Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {['triagem', 'avaliacao', 'em_execucao'].includes(atendimento.status) && (
+              <Button variant="secondary" size="sm" onClick={abrirModalProcedimento}>+ Adicionar Procedimento</Button>
+            )}
+            {botaoOrcamentos}
+          </div>
         </div>
         
         {atendimento.itens.length === 0 ? (
@@ -2080,8 +2106,8 @@ export default function AtendimentoDetalhePage({
                   {podeConcluirAssistido && (
                     <th className="text-center">Ação clínica</th>
                   )}
-                  {podRemover && (
-                    <th className="w-20 text-center">Ações</th>
+                  {mostrarAcoes && (
+                    <th className="w-28 text-center">Ações</th>
                   )}
                 </tr>
               </thead>
@@ -2092,10 +2118,7 @@ export default function AtendimentoDetalhePage({
                     return (
                       <tr key={item.id}>
                         <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {nomeProcedimentoItem(item)}
-                            {orcamento.botao([item], false, mudandoStatus)}
-                          </div>
+                          <div>{nomeProcedimentoItem(item)}</div>
                           {item.observacoes && (
                             <p className="mt-1 text-xs text-muted-foreground">{item.observacoes}</p>
                           )}
@@ -2145,13 +2168,7 @@ export default function AtendimentoDetalhePage({
                         {podeConcluirAssistido && (
                           <td className="px-4 py-3 text-center">{renderAcaoClinica([item])}</td>
                         )}
-                        {podRemover && (
-                          <td className="px-4 py-3 text-center">
-                            <button onClick={() => handleRemoverItem(item.id)} className="text-error-500 hover:text-error-700 p-1" title="Remover">
-                              <X className="w-4 h-4" />
-                            </button>
-                          </td>
-                        )}
+                        {renderAcoesProcedimento([item])}
                       </tr>
                     );
                   }
@@ -2177,7 +2194,6 @@ export default function AtendimentoDetalhePage({
                             <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">
                               {grupoItens.length} {grupoItens.length === 1 ? 'dente' : 'dentes'}
                             </span>
-                            {orcamento.botao(grupoItens, false, mudandoStatus)}
                           </div>
                           {primeiro.observacoes && (
                             <p className="ml-6 mt-1 text-xs text-muted-foreground">{primeiro.observacoes}</p>
@@ -2246,13 +2262,7 @@ export default function AtendimentoDetalhePage({
                             {renderAcaoClinica(grupoItens, true)}
                           </td>
                         )}
-                        {podRemover && (
-                          <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                            <button onClick={() => handleRemoverGrupo(groupId)} className="text-error-500 hover:text-error-700 p-1" title="Remover procedimento">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        )}
+                        {renderAcoesProcedimento(grupoItens, groupId)}
                       </tr>
 
                       {/* Sub-linhas dos dentes */}
@@ -2264,7 +2274,6 @@ export default function AtendimentoDetalhePage({
                                 ? formatarDenteUnicoComFaces(item)
                                 : item.dente_unico ? `Dente ${item.dente_unico}` : '-'}
                             </span>
-                            {orcamento.botao([item], false, mudandoStatus)}
                           </td>
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2" />
@@ -2273,13 +2282,7 @@ export default function AtendimentoDetalhePage({
                           {podeConcluirAssistido && (
                             <td className="px-4 py-2 text-center">{renderAcaoClinica([item])}</td>
                           )}
-                          {podRemover && (
-                            <td className="px-4 py-2 text-center">
-                              <button onClick={() => handleRemoverItem(item.id)} className="text-error-400 hover:text-error-600 p-1" title="Remover dente">
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          )}
+                          {renderAcoesProcedimento([item], undefined, true)}
                         </tr>
                       ))}
                     </React.Fragment>
