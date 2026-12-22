@@ -316,7 +316,7 @@ describe('Integração — Fluxo Orto', () => {
         ...ATENDIMENTO_ORTO_BASE,
         status: 'em_execucao',
       });
-      mockQueryResponse('from itens_atendimento where id', {
+      mockQueryResponse('select i.* from itens_atendimento i where i.id', {
         id: 1,
         atendimento_id: ATENDIMENTO_ORTO_BASE.id,
         procedimento_id: PROC_ORTO.id,
@@ -347,7 +347,7 @@ describe('Integração — Fluxo Orto', () => {
         ...ATENDIMENTO_ORTO_BASE,
         status: 'em_execucao',
       });
-      mockQueryResponse('from itens_atendimento where id', {
+      mockQueryResponse('select i.* from itens_atendimento i where i.id', {
         id: 1,
         atendimento_id: ATENDIMENTO_ORTO_BASE.id,
         procedimento_id: PROC_ORTO.id,
@@ -491,7 +491,7 @@ describe('Integração — Fluxo Orto', () => {
       );
       expect(insertItem).toBeDefined();
       // Valor do item deve ser 400 (custom) ou o padrão do procedimento
-      expect(insertItem!.params).toContain(400);
+      expect(JSON.parse(String(insertItem!.params[1]))).toEqual([expect.objectContaining({ procedimento_id: 200, valor: 400 })]);
     });
 
     test('atendimento orto sem avaliador (avaliador_id é null)', async () => {

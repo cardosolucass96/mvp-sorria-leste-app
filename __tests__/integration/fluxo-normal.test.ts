@@ -497,7 +497,7 @@ describe('Integração — Fluxo Normal Completo', () => {
         status: 'em_execucao',
       });
       // Item existe
-      mockQueryResponse('select * from itens_atendimento where id', {
+      mockQueryResponse('select i.* from itens_atendimento i where i.id', {
         id: 1,
         atendimento_id: 1,
         procedimento_id: PROCEDIMENTO_1.id,
@@ -606,7 +606,7 @@ describe('Integração — Fluxo Normal Completo', () => {
         ...ATENDIMENTO_BASE,
         status: 'em_execucao',
       });
-      mockQueryResponse('select * from itens_atendimento where id', {
+      mockQueryResponse('select i.* from itens_atendimento i where i.id', {
         id: 1,
         atendimento_id: 1,
         procedimento_id: PROCEDIMENTO_1.id,

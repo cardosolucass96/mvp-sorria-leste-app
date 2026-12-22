@@ -433,8 +433,8 @@ describe('Segurança — Autorização & IDOR', () => {
         valor_total: 1000, valor_pago: 1000, created_at: '2025-01-01',
       });
       // Mock: validação de transição — pelo menos 1 item e cobertura financeira suficiente
-      mockQueryResponse('select count(*) as count from itens_atendimento where atendimento_id = ?', { count: 1 });
-      mockQueryResponse('and valor_pago + 0.001 < coalesce', { count: 0 });
+      mockQueryResponse('select count(*) as count from itens_atendimento i where i.atendimento_id = ?', { count: 1 });
+      mockQueryResponse('and i.valor_pago + 0.001 < coalesce', { count: 0 });
       // Mock: updated atendimento retornado
       mockQueryResponse('select a.*', {
         id: 1, status: 'em_execucao', cliente_id: 1, avaliador_id: 1,

@@ -969,7 +969,8 @@ describe('Transições de Status — Atendimento', () => {
   });
 
   test('triagem deve poder ir para avaliacao', () => {
-    expect(route).toMatch(/triagem.*avaliacao/s);
+    expect(route).toContain('PROXIMOS_STATUS[statusAtual');
+    expect(require('@/lib/constants/status').PROXIMOS_STATUS.triagem).toBe('avaliacao');
   });
 
   test('finalizado deve transicionar para encerrado', () => {
