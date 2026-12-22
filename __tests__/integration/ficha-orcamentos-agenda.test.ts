@@ -123,3 +123,29 @@ test('envia todos, retira o atendimento da fila e retoma apenas o item escolhido
     cliente_id: 1, procedimentos: [expect.objectContaining({ item_ids: [21] })],
   });
 });
+
+test.each(['finalizado', 'encerrado', 'em_execucao', 'triagem'])(
+  'envia procedimentos antigos de atendimento %s sem alterar dados da visita nem duplicar o saldo',
+  async status => {
+    criarAvaliacao('avaliacao');
+    db.sqlite.prepare("UPDATE atendimentos SET status=?, created_at='2023-01-01', finalizado_at='2023-01-02', motivo_saida='legado' WHERE id=4").run(status);
+    db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_pago,status) VALUES
+      (21,4,1,1,750,100,'pendente'),(22,4,1,1,500,500,'pago'),
+      (23,4,1,1,450,0,'concluido'),(24,4,1,1,350,0,'executando'),
+      (25,4,1,1,200,50,'pago'),(26,3,1,1,100,0,'pendente')`);
+    const enviarItens = (body: Record<string, unknown>) => callRoute(enviar, '/api/atendimentos/4/orcamento',
+      { method: 'POST', body }, atendimento4);
+    expect((await enviarItens({ itens: [21,26] })).status).toBe(409);
+    expect((await enviarItens({ itens: [21] })).status).toBe(200);
+    expect((await enviarItens({ todos: true })).data).toMatchObject({ enviados: 1 });
+    expect((await enviarItens({ todos: true })).status).toBe(409);
+    expect(db.sqlite.prepare('SELECT status,finalizado_at,motivo_saida FROM atendimentos WHERE id=4').get())
+      .toEqual({ status, finalizado_at: '2023-01-02', motivo_saida: 'legado' });
+    const ficha = await consultar();
+    expect(ficha.data.procedimentos.filter(item => item.em_orcamento).map(item => item.id).sort()).toEqual([21,25]);
+    const { data } = await callRoute<OrcamentosEmAbertoResponse>(listarOrcamentos, '/api/orcamentos-em-aberto');
+    const grupo = data.items.find(item => item.atendimento_id === 4);
+    expect(grupo?.cliente_id).toBe(1);
+    expect(grupo?.procedimentos.flatMap(item => item.item_ids_para_retomar ?? []).sort()).toEqual([21,25]);
+  }
+);

@@ -40,6 +40,7 @@ jest.mock('@/components/domain', () => ({
 }));
 
 jest.mock('@/components/ui', () => ({
+  useToast: () => ({ toast: { success: jest.fn(), error: jest.fn() } }),
   Alert: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
   LoadingState: ({ text }: { text?: string }) => <div>{text || 'Carregando...'}</div>,
   EmptyState: ({ title }: { title: string }) => <div>{title}</div>,
@@ -175,6 +176,7 @@ describe('ClienteDetalhePage', () => {
     });
 
     mockUseAuth.mockReturnValue({
+      currentUnidade: 1, hasRole: () => true,
       user: { id: 1, nome: 'Admin', role: 'admin', roles: ['admin'] },
     });
 
@@ -303,6 +305,30 @@ describe('ClienteDetalhePage', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('permite orçar apenas o procedimento com saldo de uma visita encerrada da unidade atual', async () => {
+    const original = global.fetch;
+    const item = { atendimento_id: 17, valor: 200, valor_pago: 50, status: 'pendente', created_at: '2023-01-01T12:00:00Z' };
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => String(input).endsWith('/api/clientes/10/ficha')
+      ? jsonResponse({
+        atendimentos: [{ id: 17, unidade_id: 1, status: 'encerrado' }, { id: 18, unidade_id: 2, status: 'finalizado' }],
+        procedimentos: [
+          { ...item, id: 21, procedimento_nome: 'Clareamento' },
+          { ...item, id: 22, procedimento_nome: 'Limpeza', valor_pago: 200 },
+          { ...item, id: 23, procedimento_nome: 'Extração', atendimento_id: 18 },
+        ],
+        pagamentos: [], historico: [], prontuarios: [], movimentacoes: [],
+      }) : original(input)) as typeof fetch;
+    render(<ClienteDetalhePage params={Promise.resolve({ id: '10' })} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Procedimentos/ }));
+    expect(await screen.findByRole('button', { name: 'Orçar todos (1)' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /Enviar para orçamento em aberto/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Enviar para orçamento em aberto — Clareamento/ }));
+    mockUnitFetch.mockResolvedValueOnce(jsonResponse({ enviados: 1 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar para orçamento' }));
+    await waitFor(() => expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/17/orcamento',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ itens: [21] }) })));
   });
 
   it('abre a ficha sem consultar anexos e termos, carregando-os ao abrir Anexos', async () => {

@@ -34,10 +34,6 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
   if (!atendimento) {
     return NextResponse.json({ error: 'Atendimento não encontrado.' }, { status: 404 });
   }
-  if (!['avaliacao', 'aguardando_pagamento'].includes(atendimento.status)) {
-    return NextResponse.json({ error: 'O atendimento precisa estar em Avaliação ou Aguardando Pagamento.' }, { status: 409 });
-  }
-
   // Atualizar o atendimento no mesmo lote também invalida cobranças concorrentes
   // que tenham sido preparadas antes do envio ao orçamento.
   const [enviados] = await batch([
@@ -46,7 +42,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
         SELECT i.id
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
         WHERE a.id = ? AND a.unidade_id = ? AND a.status = ?
-          AND i.status = 'pendente' AND ${temSaldo}
+          AND i.status IN ('pendente', 'pago') AND ${temSaldo}
           AND NOT ${itemEmOrcamentoSql}
           AND (? OR i.id IN (SELECT value FROM json_each(?)))
       )
@@ -65,7 +61,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
         status = CASE WHEN EXISTS (SELECT 1 FROM restantes) THEN status ELSE 'finalizado' END,
         motivo_saida = CASE WHEN EXISTS (SELECT 1 FROM restantes) THEN motivo_saida ELSE 'continuacao' END,
         finalizado_at = CASE WHEN EXISTS (SELECT 1 FROM restantes) THEN finalizado_at ELSE ? END
-      WHERE id = ? AND unidade_id = ? AND status = ? AND changes() > 0`,
+      WHERE id = ? AND unidade_id = ? AND status = ? AND status IN ('avaliacao','aguardando_pagamento') AND changes() > 0`,
       params: [atendimentoId, nowUtcIso(), atendimentoId, context.unidadeId, atendimento.status],
     },
   ]);
@@ -92,9 +88,9 @@ export const PATCH = withUnitRole(['admin', 'atendente'], async (request, contex
       sql: `WITH elegiveis AS MATERIALIZED (
         SELECT i.id
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
-        WHERE a.id = ? AND a.unidade_id = ? AND a.status IN ('avaliacao', 'aguardando_pagamento', 'finalizado', 'encerrado')
+        WHERE a.id = ? AND a.unidade_id = ? AND a.status IN ('triagem', 'avaliacao', 'aguardando_pagamento', 'finalizado', 'encerrado')
           AND i.id IN (SELECT value FROM json_each(?))
-          AND i.status = 'pendente' AND ${temSaldo}
+          AND i.status IN ('pendente', 'pago') AND ${temSaldo}
           AND ${itemEmOrcamentoSql} AND ${estaSemAgendamento}
           AND NOT EXISTS (
             SELECT 1 FROM atendimentos outro

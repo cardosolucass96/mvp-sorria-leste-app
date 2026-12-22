@@ -438,6 +438,8 @@ describe('PagamentoPage runtime', () => {
     await screen.findByText('Maria Souza');
     expect(screen.queryByRole('button', { name: 'Confirmar pagamento' })).not.toBeInTheDocument();
     expect(screen.getByText('Consulte o histórico financeiro do atendimento.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enviar para orçamento em aberto — Limpeza/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Orçar todos/ })).toBeVisible();
     expect(screen.queryByRole('button', { name: /Salvar destinos e liberar/ })).not.toBeInTheDocument();
   });
 

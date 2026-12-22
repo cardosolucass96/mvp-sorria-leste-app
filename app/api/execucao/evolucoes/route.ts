@@ -82,7 +82,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
        INNER JOIN atendimentos a ON a.id = i.atendimento_id
        INNER JOIN procedimentos p ON p.id = i.procedimento_id
        LEFT JOIN prontuario_evolucao_itens pei ON pei.item_atendimento_id = i.id
-       WHERE i.id IN (${idsSql})`,
+       WHERE i.id IN (${idsSql}) AND NOT ${itemEmOrcamentoSql}`,
       itemIds
     );
 

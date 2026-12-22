@@ -23,7 +23,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
          i.dentes,
          i.valor,
          i.valor_final,
-         i.valor_pago,
+         COALESCE(i.valor_pago, 0) AS valor_pago,
          i.etapas_valores,
          i.created_at AS item_created_at
        FROM itens_atendimento i
@@ -36,7 +36,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
            OR (COALESCE(a.tipo, 'normal') != 'sessao' AND i.adicionado_em_execucao = 0
                AND a.status NOT IN ('triagem', 'avaliacao', 'aguardando_pagamento'))
          )
-         AND i.valor_pago + 0.001 < COALESCE(i.valor_final, i.valor)
+         AND COALESCE(i.valor_pago, 0) + 0.001 < COALESCE(i.valor_final, i.valor)
        ORDER BY a.created_at DESC, i.created_at ASC`,
       [unidadeId]
     );

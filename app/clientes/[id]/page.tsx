@@ -1,5 +1,7 @@
 'use client';
 
+import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
+
 import ProcedimentosOrcadosAgenda, { type ProcedimentoOrcadoAgenda } from '@/components/domain/ProcedimentosOrcadosAgenda';
 import CancelarPagamentoDialog, { type PagamentoParaCancelar } from '@/components/domain/CancelarPagamentoDialog';
 import { useState, useEffect, use, useCallback, useRef } from 'react';
@@ -81,6 +83,7 @@ const TERMO_DIGITAL_STATUS_CLASSES: Record<string, string> = {
 };
 
 interface Atendimento {
+  unidade_id: number;
   id: number;
   status: string;
   avaliador_nome: string | null;
@@ -648,6 +651,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     setFicha(data);
     return true;
   }, [id]);
+
+  const orcamento = useOrcamentoAberto(carregarFicha);
 
   const abrirCancelamentoPagamento = (pagamento: Pagamento) => {
     const formas = pagamento.pagamento_grupo_id
@@ -1778,6 +1783,9 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
 
   const totalGasto = ficha?.pagamentos.filter(p => !p.cancelado).reduce((s, p) => s + p.valor, 0) ?? 0;
   const atendimentosPorId = new Map((ficha?.atendimentos ?? []).map((atendimento) => [atendimento.id, atendimento] as const));
+  const itensDaUnidade = (ficha?.procedimentos ?? []).filter(item =>
+    atendimentosPorId.get(item.atendimento_id)?.unidade_id === currentUnidade
+  );
   const procedimentosAgrupados: ProcedimentoGrupoFicha[] = (() => {
     const grupos = new Map<string, ProcedimentoGrupoFicha>();
 
@@ -1785,7 +1793,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       const dentesLabel = formatarDentes(item.dentes) || item.dente_unico || null;
       const grupoBase = item.group_id?.trim()
         || `${item.atendimento_id}:${item.procedimento_nome}:${item.etapa_label || 'sem-etapa'}`;
-      const key = `${grupoBase}:${dentesLabel ? 'dentes' : 'livre'}`;
+      const key = `${item.atendimento_id}:${grupoBase}:${dentesLabel ? 'dentes' : 'livre'}`;
       const grupoLabel = item.etapa_label
         ? `${item.procedimento_nome} — ${item.etapa_label}`
         : item.procedimento_nome;
@@ -2231,6 +2239,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-xs text-muted">
+              {orcamento.dialogo}
+              {orcamento.botao(itensDaUnidade, true)}
               <span>{procedimentosAgrupados.length} grupo(s)</span>
               <span>{(ficha?.procedimentos.length ?? 0) + (ficha?.procedimentos_agendados?.length ?? 0)} item(ns)</span>
             </div>
@@ -2302,6 +2312,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                             </div>
                           )}
                         </div>
+                        {atendimento?.unidade_id === currentUnidade && orcamento.botao(grupo.itens)}
                         {grupo.itens.length === 1 && (
                           <div className="flex items-center gap-3 xl:pl-6">
                             {itemPrincipal.valor_pago > 0 && itemPrincipal.status !== 'concluido' && (
@@ -2363,6 +2374,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                                 <tr key={item.id} className="hover:bg-surface-secondary">
                                   <td className="px-4 py-3">
                                     <div className="font-medium">{nomeItem}</div>
+                                    {grupo.itens.length > 1 && atendimento?.unidade_id === currentUnidade && orcamento.botao([item])}
                                     {item.observacoes && (
                                       <p className="mt-1 text-xs text-muted line-clamp-2">{item.observacoes}</p>
                                     )}
