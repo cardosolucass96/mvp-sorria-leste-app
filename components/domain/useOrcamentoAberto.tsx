@@ -68,7 +68,7 @@ export function useOrcamentoAberto(atualizar: () => Promise<unknown>, atendiment
     }
   }
 
-  function botao(itens: Item[], todos = false, bloqueado = false) {
+  function botao(itens: Item[], todos = false, bloqueado = false, rotuloLote?: string) {
     const elegiveis = itens.filter(podeOrcar);
     if (!hasRole(['admin', 'atendente']) || !elegiveis.length) return null;
     return (
@@ -84,7 +84,7 @@ export function useOrcamentoAberto(atualizar: () => Promise<unknown>, atendiment
           selecionar(elegiveis);
         }}>
         <ClipboardList className="size-4 shrink-0" aria-hidden />
-        {todos ? `Orçar todos (${elegiveis.length})` : (
+        {todos ? (rotuloLote ?? `Orçar todos (${elegiveis.length})`) : (
           <span className="sr-only">Enviar para orçamento em aberto — {elegiveis[0].procedimento_nome}</span>
         )}
       </Button>

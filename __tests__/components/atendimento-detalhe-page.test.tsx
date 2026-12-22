@@ -606,12 +606,22 @@ describe('AtendimentoDetalhePage triagem editável', () => {
 });
 
 describe('AtendimentoDetalhePage avaliação com editor compartilhado', () => {
+  test('mantém o orçamento disponível em atendimento antigo sem exibir exclusão', async () => {
+    await renderPage('encerrado');
+    const icone = screen.getByRole('button', { name: /Enviar para orçamento em aberto/ });
+    expect(icone.closest('td')).toBe(icone.closest('tr')?.lastElementChild);
+    expect(screen.queryByTitle('Remover')).not.toBeInTheDocument();
+  });
+
   test('em avaliacao renderiza editor de valor, vendedor, executor e remoção do item simples', async () => {
     await renderPage('avaliacao');
 
     expect(screen.getByLabelText(/Editar valor de Restauração Estética/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Vendedor do item 101' })).toBeInTheDocument();
     expect(screen.getByTitle('Clique para trocar executor')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Adicionar Procedimento/ }).nextElementSibling)
+      .toHaveTextContent('Orçamentos em aberto');
+    expect(screen.getByTitle('Remover').previousElementSibling).toHaveTextContent('Enviar para orçamento em aberto');
     expect(screen.getByTitle('Remover')).toBeInTheDocument();
   });
 
@@ -623,6 +633,9 @@ describe('AtendimentoDetalhePage avaliação com editor compartilhado', () => {
 
     fireEvent.click(screen.getByText('Restauração Estética'));
 
+    for (const botao of [screen.getByTitle('Remover procedimento'), ...screen.getAllByTitle('Remover dente')]) {
+      expect(botao.previousElementSibling).toHaveTextContent('Enviar para orçamento em aberto');
+    }
     expect(screen.getAllByLabelText(/Editar valor de Restauração Estética/i)).toHaveLength(2);
   });
 
