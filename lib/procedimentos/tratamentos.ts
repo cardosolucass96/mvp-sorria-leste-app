@@ -40,6 +40,7 @@ const sessoesVariaveis = new Set([
   'Retratamento + Canal Molar','Retratamento + Canal Pré-Molar','Tratamento Periodontal','RASPAGEM SUB',
   'Cirurgia Implante Guiada','Implante + Exo + Enxerto',
 ]);
+export const nomesComSessoes = [...Object.keys(protocolos), ...sessoesVariaveis, ...Object.keys(planosOrto)];
 export function modeloTratamento(nome?: string): Tratamento | null {
   const chave = nome?.trim() ?? '';
   if (sessoesVariaveis.has(chave)) return {tipo:'variavel', numero:1, etapas:['Sessão 1']};
@@ -50,7 +51,7 @@ export function modeloTratamento(nome?: string): Tratamento | null {
   return Object.hasOwn(protocolos, chave) ? { tipo: 'entrega', numero: 1, etapas: protocolos[chave] } : null;
 }
 export function rotulo(t: Tratamento) {
-  if (t.tipo==='variavel') return 'Sessão '+t.numero;
+  if (t.tipo==='variavel') return t.etapas[t.numero-1];
   if (t.ate && t.ate>t.numero) return t.numero+'–'+t.ate+'/'+t.etapas.length+' · '+t.etapas.slice(t.numero-1,t.ate).join(' + ');
   return t.numero + '/' + t.etapas.length + ' · ' + t.etapas[t.numero - 1];
 }
@@ -68,7 +69,7 @@ export function lerTratamento(json?: string | null): Tratamento | null {
 export function progressoClinico(t: Tratamento, concluido: boolean) {
   const feitas = concluido ? (t.ate ?? t.numero) : t.numero-1;
   return t.etapas.map((nome, i) => ({
-    nome: t.tipo === 'manutencao' ? nome + ' ' + (i+1) : nome,
+    nome: t.tipo === 'manutencao' && nome==='Manutenção' ? nome + ' ' + (i+1) : nome,
     status: i < feitas ? 'concluido' : 'pendente',
   }));
 }
