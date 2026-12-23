@@ -84,7 +84,7 @@ export const GET = withAuth(async (_request, context) => {
               i.dentes, i.dente_unico, i.group_id, i.quantidade, i.observacoes, i.created_at, i.concluido_at,
               p.nome as procedimento_nome,
               ${itemEmOrcamentoSql} AS em_orcamento,
-              i.etapa_label,
+              i.etapa_label, i.etapas_valores,
               u.nome as executor_nome,
               c.nome as criado_por_nome
        FROM itens_atendimento i

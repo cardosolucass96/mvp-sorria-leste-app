@@ -1,3 +1,4 @@
+import { listarPlanos } from './planos-orto';
 import { addDaysToClinicDateKey, getClinicDateKey } from '@/lib/time';
 import { obterFechamentoCaixaResponse } from '@/lib/helpers/fechamentoCaixa';
 import { listarVendasPorCategoria } from './vendas-por-categoria';
@@ -223,11 +224,12 @@ export function normalizarParametrosFinanceiro(params: ObterFinanceiroParams): {
 
 export async function obterFinanceiroResponse(params: ObterFinanceiroParams): Promise<FinanceiroResponse> {
   const normalized = normalizarParametrosFinanceiro(params);
-  const [diaResponse, vendasPorCategoria] = await Promise.all([
+  const [diaResponse, vendasPorCategoria, planos] = await Promise.all([
     obterFechamentoCaixaResponse(params.unidadeId, normalized.data),
     params.incluirCategorias
       ? listarVendasPorCategoria(params.unidadeId, normalized.dataInicio, normalized.dataFim)
       : undefined,
+    params.incluirCategorias ? listarPlanos(params.unidadeId, normalized.dataInicio, normalized.dataFim) : undefined,
   ]);
   const periodoDates = normalized.datasPeriodo.filter((date) => date !== normalized.data);
   const periodoResponsesCarregadas = await Promise.all(periodoDates.map(async (date) => ({
@@ -259,6 +261,7 @@ export async function obterFinanceiroResponse(params: ObterFinanceiroParams): Pr
     dias,
     receitas_periodo: receitasPeriodo,
     resumo_periodo: resumoPeriodo,
+    ...(planos ? { planos_orto: planos } : {}),
     ...(vendasPorCategoria ? { vendas_por_categoria: vendasPorCategoria } : {}),
     graficos: {
       faturamento_por_dia: dias.map((dia) => ({

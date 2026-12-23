@@ -1,3 +1,4 @@
+import { gravarTratamento, modeloTratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { itemTemCoberturaRastreada } from '@/modules/financeiro/server';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
@@ -248,6 +249,7 @@ export const POST = withUnit(async (
       atendimento.categoria_id = procedimento.categoria_id;
     }
 
+    const roteiro = gravarTratamento(modeloTratamento(procedimento.nome));
     const isAddDuringExecucao = atendimento.status === 'em_execucao';
     const usuarioAtualId = Number(context.user.sub);
     const executorSolicitado = Number.isInteger(Number(executor_id)) && Number(executor_id) > 0
@@ -307,8 +309,8 @@ export const POST = withUnit(async (
       for (const d of dentesArray) {
         const res = await execute(
           `INSERT INTO itens_atendimento
-            (atendimento_id, procedimento_id, executor_id, criado_por_id, valor, valor_original, valor_final, desconto_valor, dentes, quantidade, group_id, dente_unico, observacoes, status, adicionado_em_execucao)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?, ?, ?, ?, ?)`,
+            (atendimento_id, procedimento_id, executor_id, criado_por_id, valor, valor_original, valor_final, desconto_valor, dentes, quantidade, group_id, dente_unico, observacoes, status, adicionado_em_execucao, etapa_label, etapas_valores)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
           [
             parseInt(id as string),
             procedimento_id,
@@ -322,7 +324,7 @@ export const POST = withUnit(async (
             d.dente,
             observacoes || null,
             statusItemInicial,
-            adicionadoEmExecucaoFlag,
+            adicionadoEmExecucaoFlag, roteiro.etapa_label, roteiro.etapas_valores,
           ]
         );
         const itemId = res.lastInsertRowid as number;
@@ -335,8 +337,8 @@ export const POST = withUnit(async (
     // Fluxo original para procedimentos NÃO por_dente
     const insertResult = await execute(
       `INSERT INTO itens_atendimento
-        (atendimento_id, procedimento_id, executor_id, criado_por_id, valor, valor_original, valor_final, desconto_valor, dentes, quantidade, observacoes, status, adicionado_em_execucao)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+        (atendimento_id, procedimento_id, executor_id, criado_por_id, valor, valor_original, valor_final, desconto_valor, dentes, quantidade, observacoes, status, adicionado_em_execucao, etapa_label, etapas_valores)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       [
         parseInt(id as string),
         procedimento_id,
@@ -349,7 +351,7 @@ export const POST = withUnit(async (
         quantidadeFinal,
         observacoes || null,
         statusItemInicial,
-        adicionadoEmExecucaoFlag,
+        adicionadoEmExecucaoFlag, roteiro.etapa_label, roteiro.etapas_valores,
       ]
     );
 

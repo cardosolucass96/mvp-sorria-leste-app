@@ -76,6 +76,14 @@ const METODO_LABELS: Record<string, string> = {
   afins_sorria: 'Afins Sorria',
 };
 
+const PLANOS_COLUNAS: TableColumn<NonNullable<FinanceiroResponse['planos_orto']>[number]>[] = [
+  { key: 'nome', label: 'Plano' },
+  { key: 'vendidos', label: 'Planos vendidos', align: 'right' },
+  { key: 'contratado', label: 'Valor vendido', align: 'right', render: i => formatarMoeda(i.contratado) },
+  { key: 'recebido', label: 'Recebido no período', align: 'right', render: i => formatarMoeda(i.recebido) },
+  { key: 'realizadas', label: 'Manutenções realizadas', align: 'right' },
+];
+
 const VENDAS_CATEGORIA_COLUNAS: TableColumn<VendaCategoriaResumo>[] = [
   { key: 'categoria_catalogo', label: 'Categoria', render: (item) => nomeCategoriaCatalogo(item.categoria_catalogo) },
   { key: 'quantidade', label: 'Itens vendidos', align: 'right' },
@@ -549,6 +557,21 @@ export default function FinanceiroPage() {
               </div>
             </Card>
           </div>
+
+          {!!data?.planos_orto?.length && <Card>
+            <h2 className="text-base font-semibold">Planos de ortodontia</h2>
+            <p className="mt-1 mb-4 text-sm text-muted-foreground">A venda conta no primeiro pagamento válido. Cada manutenção conta na data da evolução, apenas para planos com controle de sessões.</p>
+            <Table columns={PLANOS_COLUNAS} data={data.planos_orto} keyExtractor={i => i.nome} caption="Planos e manutenções no período" />
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              {data.planos_orto.map(p=><div key={p.nome} className="rounded-xl border border-border p-4 text-sm">
+                <h3 className="font-semibold">{p.nome}</h3>
+                <p className="mt-2">{p.ativos} ativos · {p.restantes} sessões restantes</p>
+                <p className="text-muted-foreground">{p.ultima} com só uma sessão restante · {p.concluidos} concluídos no período</p>
+                {p.profissionais && <p className="mt-3 border-t pt-2">Manutenções por profissional · {p.profissionais}</p>}
+              </div>)}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Saldos ao final do período selecionado. Planos antigos sem controle de sessões entram apenas nas vendas e recebimentos.</p>
+          </Card>}
 
           <Card>
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">

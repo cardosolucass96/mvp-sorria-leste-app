@@ -1,4 +1,5 @@
 'use client';
+import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 
 import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
 
@@ -55,6 +56,7 @@ interface Etapa {
 }
 
 interface ItemAtendimento {
+  etapas_valores?: string | null;
   id: number;
   em_orcamento?: number;
   procedimento_id: number;
@@ -1106,7 +1108,7 @@ export default function PagamentoPage({
                             <TrocarProcedimento atendimento={atendimento} item={item} atualizar={carregarDados}
                               disabled={registrando || salvandoDestinos || enviandoOrcamento} />
                             {orcamento.botao([item], false, registrando || salvandoDestinos)}
-                            <Button
+                            {lerTratamento(item.etapas_valores)?.raiz ? <Badge color="green">Incluído no tratamento</Badge> : <Button
                               type="button"
                               variant="outline"
                               size="xs"
@@ -1114,7 +1116,7 @@ export default function PagamentoPage({
                               onClick={() => setDescontosAbertos((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
                             >
                               Desconto
-                            </Button>
+                            </Button>}
                             <p
                               className={cn(
                                 'text-xl font-semibold',

@@ -1,4 +1,5 @@
 'use client';
+import { modeloTratamento } from '@/lib/procedimentos/tratamentos';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -81,6 +82,7 @@ export default function ProcedimentosPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isDuplicating, setIsDuplicating] = useState(false);
   const [formData, setFormData] = useState<FormData>(initialFormData);
+  const modelo = modeloTratamento(formData.nome);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -256,13 +258,13 @@ export default function ProcedimentosPage() {
     setSaving(true);
     setError('');
 
-    if (formData.tem_etapas && formData.etapas.length === 0) {
+    if (!modelo && formData.tem_etapas && formData.etapas.length === 0) {
       setError('Adicione pelo menos uma etapa ou desmarque "Tem etapas"');
       setSaving(false);
       return;
     }
 
-    if (formData.tem_etapas && formData.etapas.some(e => !e.nome.trim())) {
+    if (!modelo && formData.tem_etapas && formData.etapas.some(e => !e.nome.trim())) {
       setError('Todas as etapas precisam ter um nome');
       setSaving(false);
       return;
@@ -277,10 +279,10 @@ export default function ProcedimentosPage() {
         comissao_execucao: parseFloat(formData.comissao_execucao) || 0,
         por_dente: formData.por_dente,
         tem_face: formData.por_dente && formData.tem_face,
-        tem_etapas: formData.tem_etapas,
+        tem_etapas: modelo ? undefined : formData.tem_etapas,
         categoria_id: formData.categoria_id ? parseInt(formData.categoria_id) : null,
         categoria_catalogo: formData.categoria_catalogo || null,
-        etapas: formData.tem_etapas
+        etapas: modelo ? undefined : formData.tem_etapas
           ? formData.etapas.map((e, idx) => ({
               nome: e.nome.trim(),
               valor: e.valor ? parseFloat(e.valor) : null,
@@ -392,7 +394,10 @@ export default function ProcedimentosPage() {
                 <span className={`font-medium ${!proc.ativo ? 'text-muted-foreground' : 'text-foreground'}`}>
                   {proc.nome}
                 </span>
-                {proc.tem_etapas === 1 && (
+                {modeloTratamento(proc.nome) ? <Badge color="purple" className="ml-2 text-xs">
+                  {modeloTratamento(proc.nome)?.tipo === 'variavel' ? 'Sessões variáveis' :
+                    modeloTratamento(proc.nome)?.etapas.length + (modeloTratamento(proc.nome)?.tipo === 'manutencao' ? ' manutenções' : ' etapas')}
+                </Badge> : proc.tem_etapas === 1 && (
                   <Badge color="purple" className="ml-2 text-xs">Multi-sessão</Badge>
                 )}
               </div>
@@ -528,7 +533,7 @@ export default function ProcedimentosPage() {
             required
             placeholder="0,00"
             disabled={saving}
-            hint={formData.tem_etapas ? 'Valor total do procedimento completo (soma de todas as sessões)' : undefined}
+            hint={!modelo && formData.tem_etapas ? 'Valor total do procedimento completo (soma de todas as sessões)' : undefined}
           />
 
           <Select
@@ -556,7 +561,7 @@ export default function ProcedimentosPage() {
             />
           )}
 
-          {podeVerComissoes && !formData.tem_etapas && (
+          {podeVerComissoes && (modelo || !formData.tem_etapas) && (
             <div className="grid grid-cols-3 gap-4">
               <Input
                 label="Comissão Avaliação (%)"
@@ -595,12 +600,12 @@ export default function ProcedimentosPage() {
               onChange={(v) => setFormData({ ...formData, por_dente: v, tem_face: v ? formData.tem_face : false })}
               hint="Valor multiplicado pela quantidade de dentes"
             />
-            <Checkbox
+            {!modelo && <Checkbox
               label="Tem etapas (multi-sessão)"
               checked={formData.tem_etapas}
               onChange={(v) => setFormData({ ...formData, tem_etapas: v, etapas: v ? [{ ...ETAPA_VAZIA }] : [] })}
               hint="Ex: aparelho, implante, canal"
-            />
+            />}
           </div>
 
           {formData.por_dente && (
@@ -613,7 +618,17 @@ export default function ProcedimentosPage() {
           )}
 
           {/* Etapas */}
-          {formData.tem_etapas && (
+          {modelo && <section className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
+            <h3 className="font-semibold">{modelo.tipo === 'manutencao' ? 'Plano sem vencimento' : 'Etapas clínicas'}</h3>
+            <p className="mt-1 text-muted-foreground">{modelo.tipo === 'manutencao'
+              ? modelo.etapas.length + ' manutenções. Comissão por sessão sobre a parte proporcional do plano.'
+              : modelo.tipo==='variavel' ? 'Na evolução, escolha se é necessário um retorno. Comissão integral na conclusão.'
+              : 'Uma venda. Comissão integral de execução para quem fizer a entrega.'}</p>
+            {modelo.tipo === 'entrega' && <ol className="mt-3 list-decimal space-y-1 pl-5">{modelo.etapas.map(e=><li key={e}>{e}</li>)}</ol>}
+            {modelo.limpezas && <p className="mt-2">{modelo.limpezas} limpezas completas{modelo.clareamento ? ' e 1 clareamento' : ''} incluídas.</p>}
+            <p className="mt-2 text-xs text-muted-foreground">Modelo associado ao nome do cadastro. Válido para novas contratações.</p>
+          </section>}
+          {!modelo && formData.tem_etapas && (
             <div className="border rounded-lg overflow-hidden">
               <div className="px-4 py-2 bg-surface-secondary flex items-center justify-between">
                 <span className="text-sm font-medium">Etapas / Sessões</span>

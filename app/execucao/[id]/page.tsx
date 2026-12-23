@@ -57,6 +57,7 @@ interface ItemAtendimento {
   cliente_id: number;
   etapas: Etapa[];
   etapa_label: string | null;
+  etapas_valores?: string | null;
   executor_habilitado?: number;
   possui_agendamento_vencido?: number;
   tem_etapas: number;
@@ -69,6 +70,7 @@ interface ItemElegivelEvolucao {
   atendimento_id: number;
   procedimento_nome: string;
   etapa_label: string | null;
+  etapas_valores?: string | null;
   status: string;
   concluido_at: string | null;
   possui_agendamento_ativo: number;
@@ -965,12 +967,12 @@ export default function ExecucaoProcedimentoPage() {
           id: item.id,
           atendimento_id: item.atendimento_id,
           procedimento_nome: item.procedimento_nome,
-          etapa_label: item.etapa_label,
+          etapa_label: item.etapa_label, etapas_valores: item.etapas_valores,
           status: item.status,
           concluido_at: item.concluido_at,
           possui_agendamento_ativo: item.possui_agendamento_ativo,
         }]).map((elegivel) => ({
-          id: elegivel.id,
+          id: elegivel.id, etapas_valores: elegivel.etapas_valores,
           label: elegivel.etapa_label
             ? `${elegivel.procedimento_nome} — ${elegivel.etapa_label}`
             : elegivel.procedimento_nome,

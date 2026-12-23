@@ -1,3 +1,4 @@
+import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { atendimentoTemCreditoRastreado } from '@/modules/financeiro/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -162,7 +163,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (historicoRastreado && acaoFinal === 'liberar_execucao') {
       const sessoes = await queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
         JOIN procedimento_etapas_modelo e ON e.procedimento_id=i.procedimento_id
-        WHERE i.atendimento_id=? AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId]);
+        WHERE i.atendimento_id=? AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId]);
       if (sessoes) return NextResponse.json({ error: 'Não é possível dividir um procedimento com histórico financeiro vinculado. Preserve o procedimento original.' }, { status: 409 });
     }
 
@@ -224,7 +225,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
 
       for (const item of itens) {
         const destinosItem = destinosPorItem.get(item.id) ?? [];
-        const temEtapas = !!(await queryOne<{ count: number }>(
+        const temEtapas = !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
           'SELECT COUNT(*) as count FROM procedimento_etapas_modelo WHERE procedimento_id = ?',
           [item.procedimento_id]
         ))?.count;
@@ -274,7 +275,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
 
     for (const item of itens) {
       const destinosItem = destinosPorItem.get(item.id) ?? [];
-      const temEtapas = !!(await queryOne<{ count: number }>(
+      const temEtapas = !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
         'SELECT COUNT(*) as count FROM procedimento_etapas_modelo WHERE procedimento_id = ?',
         [item.procedimento_id]
       ))?.count;
@@ -305,7 +306,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         }
 
         // Um agendamento sem vínculo perderia a marca de pago de um item com saldo divergente.
-        const preservarItemOrigem = preservarItensOriginais
+        const preservarItemOrigem = !!lerTratamento(item.etapas_valores) || preservarItensOriginais
           || (item.status === 'pago' && item.valor_pago < (item.valor_final ?? item.valor))
           || await itemTemDependenciasQueBloqueiamExclusao(item.id);
         comandos.push(prepararAgendamentoFuturo({

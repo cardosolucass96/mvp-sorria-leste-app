@@ -84,5 +84,6 @@ export interface FinanceiroResponse {
   receitas_periodo: FinanceiroReceitaPeriodo[];
   resumo_periodo: Omit<FinanceiroDiaResumo, 'data_referencia' | 'status' | 'fechado_por_nome' | 'fechado_em'>;
   graficos: FinanceiroGraficos;
+  planos_orto?: import('./planos-orto').ResumoPlano[];
   vendas_por_categoria?: VendaCategoriaResumo[];
 }

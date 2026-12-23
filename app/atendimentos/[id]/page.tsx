@@ -66,6 +66,7 @@ interface ProgressoEtapa {
 }
 
 interface ItemAtendimento {
+  etapas_valores?: string | null;
   procedimento_id: number;
   id: number;
   em_orcamento?: number;
@@ -2338,7 +2339,7 @@ export default function AtendimentoDetalhePage({
         registroAssistido
         itens={atendimento.itens.filter(item => !item.em_orcamento).map((item) => ({
           id: item.id,
-          label: nomeProcedimentoItem(item),
+          label: nomeProcedimentoItem(item), etapas_valores: item.etapas_valores,
           executor_id: item.executor_id,
           executor_nome: item.executor_nome,
           status: item.status,

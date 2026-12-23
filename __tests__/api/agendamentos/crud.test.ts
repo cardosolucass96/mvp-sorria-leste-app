@@ -782,7 +782,7 @@ describe('POST /api/agendamentos/[id]/chegou', () => {
       { ...AGENDAMENTO_PROCEDIMENTO, status: 'agendado' },
     ]);
     // Mock: procedimento
-    mockQueryResponse('select id, valor from procedimentos', { id: 1, valor: 150 });
+    mockQueryResponse('select id, valor, nome from procedimentos', { id: 1, valor: 150 });
     // Mock: insert atendimento
     setLastInsertId(100);
     // Mock: retorno do novo atendimento
@@ -836,7 +836,7 @@ describe('POST /api/agendamentos/[id]/chegou', () => {
       { ...segundoAgendamento, status: 'pendente' },
     ]);
     mockQueryResponse("status not in ('finalizado'", []);
-    mockQueryResponse('select id, valor from procedimentos', { id: 1, valor: 150 });
+    mockQueryResponse('select id, valor, nome from procedimentos', { id: 1, valor: 150 });
     setLastInsertId(110);
     mockQueryResponse('inner join clientes c', {
       id: 110,
@@ -997,7 +997,7 @@ describe('POST /api/agendamentos/[id]/chegou', () => {
     mockQueryResponse('select * from agendamentos where id', agPago);
     mockQueryResponse("status not in ('finalizado'", []);
     mockQueryResponse("status in ('pendente', 'agendado')", [agPago]);
-    mockQueryResponse('select id, valor from procedimentos', { id: 1, valor: 150 });
+    mockQueryResponse('select id, valor, nome from procedimentos', { id: 1, valor: 150 });
     setLastInsertId(300);
     mockQueryResponse('inner join clientes c', {
       id: 300,
@@ -1064,7 +1064,7 @@ describe('POST /api/agendamentos/[id]/chegou', () => {
     mockQueryResponse('select * from agendamentos where id', agPorDente);
     mockQueryResponse("status in ('pendente', 'agendado')", [agPorDente]);
     mockQueryResponse("status not in ('finalizado'", []);
-    mockQueryResponse('select id, valor from procedimentos', { id: 2, valor: 200 });
+    mockQueryResponse('select id, valor, nome from procedimentos', { id: 2, valor: 200 });
     setLastInsertId(410);
     mockQueryResponse('inner join clientes c', {
       id: 410,
@@ -1123,7 +1123,7 @@ describe('POST /api/agendamentos/[id]/chegou', () => {
     mockQueryResponse('select * from agendamentos where id', agendamentoEtapa);
     mockQueryResponse("status not in ('finalizado'", []);
     mockQueryResponse("status in ('pendente', 'agendado')", [agendamentoEtapa]);
-    mockQueryResponse('select id, valor from procedimentos', { id: 9, valor: 2000 });
+    mockQueryResponse('select id, valor, nome from procedimentos', { id: 9, valor: 2000 });
     mockQueryResponse('select id, nome, valor from procedimento_etapas_modelo where procedimento_id', [
       { id: 31, nome: 'Cirurgia', valor: 1000 },
       { id: 32, nome: 'Coroa', valor: 500 },

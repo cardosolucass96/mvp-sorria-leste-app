@@ -1,3 +1,4 @@
+import { gravarTratamento, modeloTratamento } from '@/lib/procedimentos/tratamentos';
 import { itemDesistidoSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
@@ -369,6 +370,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       }
 
       const procedimentosParaCriar: Array<{
+        nome: string;
         procedimento_id: number;
         executor_id: number | null;
         valor: number;
@@ -430,6 +432,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         }
 
         procedimentosParaCriar.push({
+          nome: procedimento.nome,
           procedimento_id: procedimento.id,
           executor_id: solicitado.executor_id,
           valor: valorFinal,
@@ -442,6 +445,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         const groupId = procedimento.por_dente ? randomUUID() : null;
         const dentes = procedimento.por_dente ? procedimento.dentes : [null];
         return dentes.map(dente => ({
+          ...gravarTratamento(modeloTratamento(procedimento.nome)),
           procedimento_id: procedimento.procedimento_id,
           executor_id: procedimento.executor_id,
           valor: procedimento.valor,
@@ -466,12 +470,13 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           sql: `WITH novo AS MATERIALIZED (SELECT last_insert_rowid() AS id)
             INSERT INTO itens_atendimento (
               atendimento_id, procedimento_id, executor_id, criado_por_id,
-              valor, valor_original, valor_final, desconto_valor, quantidade, status, dentes, group_id, dente_unico
+              valor, valor_original, valor_final, desconto_valor, quantidade, status, dentes, group_id, dente_unico, etapa_label, etapas_valores
             )
             SELECT novo.id, json_extract(item.value, '$.procedimento_id'), json_extract(item.value, '$.executor_id'),
               ?, json_extract(item.value, '$.valor'), json_extract(item.value, '$.valor'), json_extract(item.value, '$.valor'),
               0, 1, 'pendente', json_extract(item.value, '$.dentes'),
-              json_extract(item.value, '$.group_id'), json_extract(item.value, '$.dente_unico')
+              json_extract(item.value, '$.group_id'), json_extract(item.value, '$.dente_unico'),
+              json_extract(item.value, '$.etapa_label'), json_extract(item.value, '$.etapas_valores')
             FROM novo CROSS JOIN json_each(?) item`,
           params: [criadoPorId, JSON.stringify(itens)],
         },

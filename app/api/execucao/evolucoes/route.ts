@@ -1,3 +1,5 @@
+import { lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
 import { randomUUID } from 'crypto';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
@@ -17,6 +19,7 @@ interface ItemElegivelRow {
   executor_id: number | null;
   status: string;
   tem_etapas: number;
+  etapas_valores: string | null;
   evolucao_id: number | null;
   possui_agendamento_ativo: number;
 }
@@ -70,7 +73,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
          a.unidade_id,
          i.executor_id,
          i.status,
-         p.tem_etapas,
+         p.tem_etapas, i.etapas_valores,
          pei.evolucao_id,
          CASE WHEN EXISTS (
            SELECT 1
@@ -174,7 +177,8 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
               WHERE id IN (${updateIdsSql})`,
         params: [now, ...itemIds],
       },
-      ...itemIds.map((itemId) => ({
+      ...await concluirTratamentos(itens, now, body.beneficios, body.avancos),
+      ...itens.filter(i => !lerTratamento(i.etapas_valores)).map(({id: itemId}) => ({
         sql: `INSERT INTO comissoes
                 (atendimento_id, item_atendimento_id, usuario_id, tipo, origem, percentual, valor_base, valor_comissao, created_at)
               SELECT
@@ -255,6 +259,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
+    if (message === 'Benefício indisponível' || message === 'Avanço inválido') return NextResponse.json({error:message},{status:409});
     if (message.toLowerCase().includes('unique')) {
       return NextResponse.json(
         { error: 'Um ou mais procedimentos já estão vinculados a uma evolução' },
