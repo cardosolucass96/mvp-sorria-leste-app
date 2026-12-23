@@ -1,3 +1,5 @@
+import { gravarTratamento, modeloTratamento, lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { retornos } from '@/lib/helpers/retornosTratamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { query, queryOne, batch } from '@/lib/db';
@@ -168,10 +170,18 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     const soAvaliacao = agendamentosHoje.every(ag => ag.tipo === 'avaliacao' || !ag.procedimento_id);
     const agendamentosProcedimento = agendamentosHoje.filter(ag => ag.tipo !== 'avaliacao' && ag.procedimento_id);
     const agendamentosVinculados = agendamentosProcedimento.filter((ag) => ag.item_atendimento_origem_id != null);
+    const vinculos = await retornos(agendamentosHoje.map(a => a.id));
+    for (const ag of agendamentosHoje) {
+      const r = vinculos.get(ag.id);
+      if (r && (!r.valido || r.cliente_id !== agendamento.cliente_id || r.unidade_id !== unidadeId ||
+        r.procedimento_id !== ag.procedimento_id || ag.item_atendimento_origem_id || ag.tipo !== 'procedimento')) {
+        return NextResponse.json({error:'Retorno indisponível. Confira o pagamento e a sessão original.'},{status:409});
+      }
+    }
     const dentesValidados = new Map<number, DenteProcedimentoPayload[]>();
 
     for (const ag of agendamentosProcedimento) {
-      if (ag.item_atendimento_origem_id != null || ag.procedimento_por_dente !== 1) continue;
+      if (vinculos.has(ag.id) || ag.item_atendimento_origem_id != null || ag.procedimento_por_dente !== 1) continue;
 
       const validacao = validarDentesProcedimento(dentesInformados[String(ag.id)], {
         exigirFaces: ag.procedimento_tem_face === 1,
@@ -479,8 +489,9 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
 
       // Criar itens para cada agendamento de procedimento
       for (const ag of agendamentosProcedimento) {
-        const procedimento = await queryOne<{ id: number; valor: number }>(
-          'SELECT id, valor FROM procedimentos WHERE id = ?',
+        const retorno = vinculos.get(ag.id);
+        const procedimento = await queryOne<{ id: number; valor: number; nome: string }>(
+          'SELECT id, valor, nome FROM procedimentos WHERE id = ?',
           [ag.procedimento_id]
         );
 
@@ -503,14 +514,16 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
           }
         }
 
-        const itemValor = obterValorEfetivoAgendamento({
+        const roteiro = gravarTratamento(retorno ? lerTratamento(retorno.roteiro)
+          : !etapaModeloId && !ag.pago ? modeloTratamento(procedimento.nome) : null);
+        const itemValor = retorno ? 0 : obterValorEfetivoAgendamento({
           valor: ag.valor,
           valor_pago: ag.valor_pago,
           procedimento_valor: procedimento.valor,
           etapa_modelo_id: etapaModeloId,
           etapas_modelo: etapasModelo,
         });
-        const valorPagoSalvo = roundMoney(Math.max(0, Number(ag.valor_pago) || 0));
+        const valorPagoSalvo = retorno ? 0 : roundMoney(Math.max(0, Number(ag.valor_pago) || 0));
         const valorPagoTotal = valorPagoSalvo > 0
           ? valorPagoSalvo
           : ag.pago
@@ -539,8 +552,8 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
           const statusItem = valorPagoPorItem >= itemValor ? 'pago' : 'pendente';
           adicionar(
             `INSERT INTO itens_atendimento
-              (atendimento_id, procedimento_id, valor, valor_original, valor_final, desconto_valor, valor_pago, status, executor_id, criado_por_id, origem_agendamento_id, etapa_modelo_id, etapa_label, dentes, group_id, dente_unico)
-             VALUES ((SELECT id FROM atendimentos WHERE agendamento_id = ? ORDER BY id DESC LIMIT 1), ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              (atendimento_id, procedimento_id, valor, valor_original, valor_final, desconto_valor, valor_pago, status, executor_id, criado_por_id, origem_agendamento_id, etapa_modelo_id, etapa_label, dentes, group_id, dente_unico, etapas_valores)
+             VALUES ((SELECT id FROM atendimentos WHERE agendamento_id = ? ORDER BY id DESC LIMIT 1), ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               agendamentoId,
               ag.procedimento_id,
@@ -553,12 +566,18 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
               criadoPorId,
               ag.id,
               etapaModeloId,
-              etapaLabel,
-              dente ? JSON.stringify([dente]) : null,
+              roteiro.etapa_label ?? etapaLabel,
+              retorno?.dentes ?? (dente ? JSON.stringify([dente]) : null),
               groupId,
-              dente?.dente ?? null,
+              retorno?.dente_unico ?? dente?.dente ?? null,
+              roteiro.etapas_valores,
             ]
           );
+        }
+        if (retorno) {
+          adicionar(`UPDATE tratamento_retornos SET valido=(ativo=1 AND item_id IS NULL AND EXISTS (
+            SELECT 1 FROM agendamentos WHERE id=? AND status IN ('agendado','pendente'))),
+            item_id=last_insert_rowid() WHERE agendamento_id=?`, [ag.id,ag.id]);
         }
 
         adicionar(

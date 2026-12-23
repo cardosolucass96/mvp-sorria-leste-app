@@ -55,7 +55,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         i.procedimento_id,
         p.nome as procedimento_nome,
         i.etapa_label,
-        p.tem_etapas,
+        CASE WHEN COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%' THEN 0 ELSE p.tem_etapas END AS tem_etapas,
         i.executor_id,
         e.nome as executor_nome,
         c.id as cliente_id,

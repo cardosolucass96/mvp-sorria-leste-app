@@ -1,3 +1,4 @@
+import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import 'server-only';
 import { batch, execute, query, queryOne } from '@/lib/db';
 import { coberturaRastreada, comandosRecalcularCredito, itemTemCoberturaRastreada } from './credito-cobertura';
@@ -22,6 +23,7 @@ export async function buscarEtapasComValor(item: {
   valor?: number | null;
   valor_final?: number | null;
 }) {
+  if (lerTratamento(item.etapas_valores)) return [];
   const etapas = await buscarEtapasModelo(item.procedimento_id);
   const overrides = parseEtapasValores(item.etapas_valores);
   const etapasComValor = etapas.map((etapa) => ({

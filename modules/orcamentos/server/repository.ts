@@ -16,7 +16,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
          ${itemEmOrcamentoSql} AS em_orcamento,
          p.id AS procedimento_id,
          p.nome AS procedimento_nome,
-         p.tem_etapas AS tem_etapas,
+         CASE WHEN COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%' THEN 0 ELSE p.tem_etapas END AS tem_etapas,
          p.por_dente AS por_dente,
          i.group_id,
          i.dente_unico,

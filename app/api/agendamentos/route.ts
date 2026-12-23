@@ -1,3 +1,4 @@
+import { identificarRetornos } from '@/lib/helpers/retornosTratamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { duration } from '@/modules/google-calendar/server/mapping';
 import { query, queryOne, execute } from '@/lib/db';
@@ -160,7 +161,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     if (!paginated) {
       // Retrocompatibilidade: sem ?page → retorna array simples
       const agendamentos = await query<AgendamentoCompleto>(selectSql, params);
-      return NextResponse.json(redactPatientContactFieldsList(agendamentos, context.user));
+      return NextResponse.json(redactPatientContactFieldsList(await identificarRetornos(agendamentos), context.user));
     }
 
     // Com paginação: retorna { items, total, page, pages }
@@ -175,7 +176,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     );
 
     return NextResponse.json({
-      items: redactPatientContactFieldsList(items, context.user),
+      items: redactPatientContactFieldsList(await identificarRetornos(items), context.user),
       total,
       page,
       pages,

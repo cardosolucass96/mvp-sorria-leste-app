@@ -1,6 +1,9 @@
+import { lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
+import { garantirSchemaComissoesOrigem } from '@/lib/helpers/garantirComissaoSchema';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
-import { queryOne, execute, query } from '@/lib/db';
+import { batch, queryOne, execute, query } from '@/lib/db';
 import { gerarComissoesExecucaoItem } from '@/lib/helpers/gerarComissoes';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { validarUsuarioPorRoles, validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
@@ -92,6 +95,14 @@ export const PUT = withUnit(async (
       );
     }
     
+    const tratamento = lerTratamento(item.etapas_valores);
+    if (tratamento && (etapa_modelo_id !== undefined || etapa_valor !== undefined ||
+        (tratamento.raiz && [valor,valor_final,dentes,criado_por_id].some(v => v !== undefined)))) {
+      return NextResponse.json({error:'Etapa vinculada à compra original. Não há cobrança avulsa.'}, {status:409});
+    }
+    if (tratamento && status !== undefined && !['executando','concluido'].includes(status)) {
+      return NextResponse.json({error:'Use a evolução para concluir a sessão.'}, {status:409});
+    }
     // Status clínico nunca confia em IDs enviados pelo cliente: a identidade vem do JWT.
     if (status && ['executando', 'concluido'].includes(status)) {
       if (
@@ -376,7 +387,7 @@ export const PUT = withUnit(async (
         [item.procedimento_id]
       );
 
-      if (modelos.length > 0) {
+      if (!tratamento && modelos.length > 0) {
         let overrides: Record<string, number> = {};
         if (item.etapas_valores) {
           try {
@@ -427,16 +438,19 @@ export const PUT = withUnit(async (
     
     updateParams.push(parseInt(itemId));
     
-    await execute(
-      `UPDATE itens_atendimento SET ${updates.join(', ')} WHERE id = ?`,
-      updateParams
-    );
+    const sqlAtualizar = `UPDATE itens_atendimento SET ${updates.join(', ')} WHERE id = ?`;
+    if (tratamento && status === 'concluido') {
+      await garantirSchemaComissoesOrigem();
+      await batch([{sql:sqlAtualizar, params:updateParams}, ...await concluirTratamentos([item],nowUtcIso())]);
+    } else {
+      await execute(sqlAtualizar, updateParams);
+    }
 
     // Gera comissões quando item é marcado como concluído
     let atendimentoFinalizado = false;
     let atendimentoVoltouParaPagamento = false;
     if (status === 'concluido') {
-      await gerarComissoesExecucaoItem(parseInt(itemId));
+      if (!tratamento) await gerarComissoesExecucaoItem(parseInt(itemId));
 
       // Auto-transição: se todos os itens do atendimento estão concluídos →
       //   - Se há itens adicionados em execução ainda não pagos → volta para 'aguardando_pagamento'

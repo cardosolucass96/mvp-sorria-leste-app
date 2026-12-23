@@ -74,8 +74,8 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         i.created_at,
         i.concluido_at,
         i.etapa_modelo_id,
-        i.etapa_label,
-        p.tem_etapas,
+        i.etapa_label, i.etapas_valores,
+        CASE WHEN COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%' THEN 0 ELSE p.tem_etapas END AS tem_etapas,
         ${POSSUI_AGENDAMENTO_VENCIDO_SQL} as possui_agendamento_vencido,
         CASE WHEN EXISTS (
           SELECT 1
@@ -125,7 +125,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         i.id,
         i.atendimento_id,
         p.nome as procedimento_nome,
-        i.etapa_label,
+        i.etapa_label, i.etapas_valores,
         i.status,
         i.concluido_at,
         CASE WHEN EXISTS (
@@ -143,7 +143,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         AND a.unidade_id = ?
         AND i.executor_id = ?
         AND i.status IN ('pago', 'executando')
-        AND p.tem_etapas = 0
+        AND (p.tem_etapas = 0 OR COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%')
         AND pei.evolucao_id IS NULL
       ORDER BY
         CASE WHEN i.id = ? THEN 0 ELSE 1 END,

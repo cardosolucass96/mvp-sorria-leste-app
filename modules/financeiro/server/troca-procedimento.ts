@@ -1,3 +1,4 @@
+import { gravarTratamento, modeloTratamento } from '@/lib/procedimentos/tratamentos';
 import 'server-only';
 import { batch, queryOne } from '@/lib/db';
 import { validarDentesProcedimento } from '@/lib/helpers/dentesProcedimento';
@@ -77,14 +78,15 @@ export async function trocarProcedimento(atendimentoId: number, unidadeId: numbe
       if (selecao && !selecao.ok) throw new CreditoErro(selecao.error, 400);
       if (selecao && selecao.dentes.length !== 1) throw new CreditoErro('Selecione um dente para a troca.', 400);
       const id = await tx.proximoId('itens_atendimento');
+      const roteiro = gravarTratamento(modeloTratamento(proc.nome));
       const vendedor = item.criado_por_id || usuarioId;
-      tx.add(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_original,valor_final,dentes,dente_unico)
-        VALUES (?,?,?,?,?,?,?,?,?)`, [id, atendimentoId, proc.id, vendedor, proc.valor, proc.valor, proc.valor,
-        selecao ? JSON.stringify(selecao.dentes) : null, selecao?.dentes[0].dente ?? null]);
+      tx.add(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_original,valor_final,dentes,dente_unico,etapa_label,etapas_valores)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [id, atendimentoId, proc.id, vendedor, proc.valor, proc.valor, proc.valor,
+        selecao ? JSON.stringify(selecao.dentes) : null, selecao?.dentes[0].dente ?? null, roteiro.etapa_label, roteiro.etapas_valores]);
       destino = { caixa: [], creditos: [], pago: 0, item: {
         id, cliente_id: clienteId, unidade_id: unidadeId, atendimento_id: atendimentoId, procedimento_id: proc.id,
         criado_por_id: vendedor, valor: proc.valor, valor_final: proc.valor, valor_pago: 0, status: 'pendente',
-        etapa_modelo_id: null, etapas_valores: null, adicionado_em_execucao: 0,
+        etapa_modelo_id: null, etapas_valores: roteiro.etapas_valores, adicionado_em_execucao: 0,
         comissao_venda: proc.comissao_venda, comissao_acrescimo: proc.comissao_acrescimo,
       } };
     }

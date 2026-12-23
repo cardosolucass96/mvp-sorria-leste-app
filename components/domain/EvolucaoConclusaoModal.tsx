@@ -1,4 +1,5 @@
 'use client';
+import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 
 import { useEffect, useState } from 'react';
 import { FileCheck2 } from 'lucide-react';
@@ -19,6 +20,7 @@ const MIN_CARACTERES = 10;
 export interface EvolucaoConclusaoItem {
   id: number;
   label: string;
+  etapas_valores?: string | null;
   executor_id: number | null;
   executor_nome: string | null;
   status: string;
@@ -61,6 +63,8 @@ export default function EvolucaoConclusaoModal({
 }: EvolucaoConclusaoModalProps) {
   const unitFetch = useUnitFetch();
   const [selecionados, setSelecionados] = useState<number[]>([]);
+  const [avancos, avancar] = useState<Record<number,number>>({});
+  const [beneficios, selecionarBeneficios] = useState<Record<number,string[]>>({});
   const [descricao, setDescricao] = useState('');
   const [observacoes, setObservacoes] = useState('');
   const [erro, setErro] = useState('');
@@ -79,6 +83,8 @@ export default function EvolucaoConclusaoModal({
 
     const elegiveisIds = new Set(elegiveis.map((item) => item.id));
     setSelecionados(itemIdsIniciais.filter((id) => elegiveisIds.has(id)));
+    selecionarBeneficios({});
+    avancar({});
     setDescricao('');
     setObservacoes('');
     setErro('');
@@ -118,6 +124,8 @@ export default function EvolucaoConclusaoModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           item_ids: selecionados,
+          ...(Object.keys(avancos).length ? {avancos} : {}),
+          ...(Object.keys(beneficios).length ? {beneficios} : {}),
           descricao: descricao.trim(),
           observacoes: observacoes.trim(),
         }),
@@ -195,6 +203,30 @@ export default function EvolucaoConclusaoModal({
             ))}
           </fieldset>
 
+          {elegiveis.filter(i=>selecionados.includes(i.id)).map(i=>{
+            const t=lerTratamento(i.etapas_valores);
+            if (!t) return null;
+            return <div key={i.id} className="space-y-2 rounded-lg bg-muted/50 p-3 text-sm">
+              <strong>{i.label}</strong>
+              {t.tipo==='entrega' && t.numero<t.etapas.length && <label className="block">Última etapa realizada hoje
+                <select className="mt-1 block w-full rounded-md border bg-background p-2" value={avancos[i.id]??t.numero}
+                  disabled={salvando} onChange={e=>avancar({...avancos,[i.id]:Number(e.target.value)})}>
+                  {t.etapas.map((nome,idx)=>idx+1>=t.numero && <option key={idx} value={idx+1}>{idx+1}. {nome}</option>)}
+                </select></label>}
+              {t.tipo==='variavel' ? <Checkbox label="Continuar este tratamento em outra sessão" name={'continuar-'+i.id}
+                hint="Marque para liberar o retorno sem nova cobrança e deixar a comissão para a conclusão."
+                checked={avancos[i.id]===t.numero+1} disabled={salvando} onChange={v=>avancar({...avancos,[i.id]:t.numero+Number(v)})}/>
+              : <p>{(avancos[i.id]??t.numero)===t.etapas.length ? (t.tipo==='entrega'?'Entrega final. A comissão integral de execução será atribuída ao executor.':'Última manutenção do plano.')
+                : 'Após esta evolução, a próxima sessão ficará disponível na Agenda, sem nova cobrança.'}</p>}
+              {(['Limpeza','Clareamento'] as const).map(b=>{
+                const saldo=b==='Limpeza'?t.limpezas:t.clareamento;
+                if (!saldo) return null;
+                return <Checkbox key={b} label={b+' realizado no pacote ('+saldo+' disponível)'} name={'beneficio-'+i.id+b}
+                  checked={!!beneficios[i.id]?.includes(b)} disabled={salvando}
+                  onChange={v=>selecionarBeneficios(old=>({...old,[i.id]:v?[...(old[i.id]??[]),b]:(old[i.id]??[]).filter(x=>x!==b)}))}/>;
+              })}
+            </div>;
+          })}
           <Textarea
             label="Descrição clínica"
             name="descricao_evolucao"

@@ -1,3 +1,4 @@
+import { lerTratamento, progressoClinico } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, query, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
@@ -200,7 +201,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         END as dente_unico,
         p.nome as procedimento_nome,
         p.por_dente,
-        p.tem_etapas,
+        CASE WHEN COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%' THEN 0 ELSE p.tem_etapas END AS tem_etapas,
         u.nome as executor_nome,
         CASE WHEN u.ativo = 1 AND (u.role IN ('executor', 'ortodontista') OR EXISTS (
           SELECT 1 FROM usuario_roles ur WHERE ur.usuario_id = u.id AND ur.role IN ('executor', 'ortodontista')
@@ -305,6 +306,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       }
 
       itensComEtapas = itens.map(item => {
+        const tratamento = lerTratamento(item.etapas_valores);
         const destinoItem = destinoMap.get(`${item.id}:item`);
         const valorEfetivo = obterValorEfetivoItem(item);
         return {
@@ -312,12 +314,12 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
           valor: valorEfetivo,
           valor_final: valorEfetivo,
           etapas: item.tem_etapas ? (modeloEtapasMap.get(item.id) ?? []) : [],
-          progresso_etapas: progressoMap.get(item.id) ?? null,
+          progresso_etapas: tratamento ? progressoClinico(tratamento, item.status === 'concluido') : progressoMap.get(item.id) ?? null,
           destino_status: destinoItem?.destino_status ?? null,
           destino_data_agendada: destinoItem?.data_agendada ?? null,
           destino_executor_id: destinoItem?.executor_id ?? null,
           saldo: roundMoney(Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago)),
-          financeiro_status: item.valor_pago <= 0
+          financeiro_status: tratamento?.raiz ? 'pago' : item.valor_pago <= 0
             ? 'nao_pago'
             : item.valor_pago >= (item.valor_final ?? item.valor)
               ? 'pago'

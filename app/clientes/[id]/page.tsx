@@ -1,4 +1,5 @@
 'use client';
+import TratamentosCliente from '@/components/domain/TratamentosCliente';
 
 import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
 
@@ -102,6 +103,7 @@ interface Atendimento {
 }
 
 interface ItemProcedimento {
+  etapas_valores?: string | null;
   id: number;
   em_orcamento?: number;
   atendimento_id: number;
@@ -2245,6 +2247,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               <span>{(ficha?.procedimentos.length ?? 0) + (ficha?.procedimentos_agendados?.length ?? 0)} item(ns)</span>
             </div>
           </div>
+          <TratamentosCliente itens={itensDaUnidade} />
           <ProcedimentosOrcadosAgenda itens={ficha?.procedimentos_agendados ?? []} />
           {!ficha?.procedimentos.length ? (
             !ficha?.procedimentos_agendados?.length && <p className="text-center py-8 text-muted">Nenhum procedimento registrado</p>
