@@ -516,7 +516,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
         }
 
         const roteiro = gravarTratamento(retorno ? lerTratamento(retorno.roteiro)
-          : !etapaModeloId && !ag.pago ? await tratamentoDoCadastro(procedimento) : null);
+          : !etapaModeloId && (!ag.pago || !ag.atendimento_origem_id) ? await tratamentoDoCadastro(procedimento) : null);
         const itemValor = retorno ? 0 : obterValorEfetivoAgendamento({
           valor: ag.valor,
           valor_pago: ag.valor_pago,
