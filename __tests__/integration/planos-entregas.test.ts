@@ -31,8 +31,8 @@ beforeEach(() => {
     INSERT INTO categoria_roles(categoria_id,role) VALUES (1,'executor');
     INSERT INTO clientes(id,nome) VALUES (1,'Paciente');
     INSERT INTO procedimentos(id,nome,valor,categoria_id,comissao_execucao,tem_etapas) VALUES
-      (1,'Manutenção Semestral',300,1,10,0),(2,'Prótese Total',600,1,10,1),(3,'Pacote Orto Anual',500,1,10,0);
-    INSERT INTO procedimento_etapas_modelo(id,procedimento_id,nome,valor,ordem) VALUES (1,2,'Antiga',600,1);
+      (1,'Manutenção Semestral',300,1,10,0),(2,'Prótese Total',600,1,10,0),(3,'Pacote Orto Anual',500,1,10,0);
+
     INSERT INTO atendimentos(id,cliente_id,unidade_id,status,categoria_id) VALUES (1,1,1,'avaliacao',1);
   `);
 });
@@ -173,4 +173,23 @@ test('canal pode ter um retorno sem cobrança e só comissiona a conclusão',asy
   await chegar();
   await concluir(2,3);
   expect(one("SELECT usuario_id,valor_comissao FROM comissoes WHERE tipo='execucao'")).toEqual({usuario_id:3,valor_comissao:30});
+});
+
+test('editor mantém sessões existentes, inclui novas e respeita desativação',async()=>{
+  const {preencherSessoes,tratamentoDoCadastro}=await import('@/lib/helpers/sessoesCatalogo');
+  const {PUT}=await import('@/app/api/procedimentos/[id]/route');
+  db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1 WHERE id=2;
+    INSERT INTO procedimento_etapas_modelo(id,procedimento_id,nome,valor,ordem) VALUES(99,2,'Original',600,0);`);
+  await preencherSessoes();
+  const proc={id:2,nome:'Prótese Total'};
+  expect((await tratamentoDoCadastro(proc))?.etapas).toEqual(['Original']);
+  const salvar=(etapas:unknown[])=>callRoute(PUT,'/api/procedimentos/2',{method:'PUT',body:{tem_etapas:!!etapas.length,etapas}},ctx(2));
+  expect((await salvar([{id:99,nome:'Prova',valor:600},{nome:'Entrega'}])).status).toBe(200);
+  await preencherSessoes();
+  expect(one('SELECT nome FROM procedimento_etapas_modelo WHERE id=99').nome).toBe('Prova');
+  expect((await tratamentoDoCadastro(proc))?.etapas).toEqual(['Prova','Entrega']);
+  expect((await salvar([])).status).toBe(200);
+  expect(await tratamentoDoCadastro(proc)).toBeNull();
+  expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=1').n).toBe(6);
+  expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=3').n).toBe(12);
 });

@@ -1,4 +1,5 @@
-import { gravarTratamento, modeloTratamento, lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
+import { gravarTratamento, lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { retornos } from '@/lib/helpers/retornosTratamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
@@ -515,7 +516,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
         }
 
         const roteiro = gravarTratamento(retorno ? lerTratamento(retorno.roteiro)
-          : !etapaModeloId && !ag.pago ? modeloTratamento(procedimento.nome) : null);
+          : !etapaModeloId && !ag.pago ? await tratamentoDoCadastro(procedimento) : null);
         const itemValor = retorno ? 0 : obterValorEfetivoAgendamento({
           valor: ag.valor,
           valor_pago: ag.valor_pago,

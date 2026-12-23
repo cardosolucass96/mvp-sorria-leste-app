@@ -1,3 +1,4 @@
+import { preencherSessoes } from '@/lib/helpers/sessoesCatalogo';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute, batch } from '@/lib/db';
 import { garantirSchemaProcedimentosComissaoAcrescimo } from '@/lib/helpers/garantirComissaoSchema';
@@ -30,6 +31,7 @@ interface EtapaModelo {
 export async function GET(request: NextRequest) {
   try {
     await garantirSchemaProcedimentosComissaoAcrescimo();
+    await preencherSessoes();
 
     const { searchParams } = new URL(request.url);
     const busca = searchParams.get('busca') || '';

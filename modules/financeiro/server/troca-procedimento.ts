@@ -1,4 +1,5 @@
-import { gravarTratamento, modeloTratamento } from '@/lib/procedimentos/tratamentos';
+import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
+import { gravarTratamento } from '@/lib/procedimentos/tratamentos';
 import 'server-only';
 import { batch, queryOne } from '@/lib/db';
 import { validarDentesProcedimento } from '@/lib/helpers/dentesProcedimento';
@@ -78,7 +79,7 @@ export async function trocarProcedimento(atendimentoId: number, unidadeId: numbe
       if (selecao && !selecao.ok) throw new CreditoErro(selecao.error, 400);
       if (selecao && selecao.dentes.length !== 1) throw new CreditoErro('Selecione um dente para a troca.', 400);
       const id = await tx.proximoId('itens_atendimento');
-      const roteiro = gravarTratamento(modeloTratamento(proc.nome));
+      const roteiro = gravarTratamento(await tratamentoDoCadastro(proc));
       const vendedor = item.criado_por_id || usuarioId;
       tx.add(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_original,valor_final,dentes,dente_unico,etapa_label,etapas_valores)
         VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [id, atendimentoId, proc.id, vendedor, proc.valor, proc.valor, proc.valor,

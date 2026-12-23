@@ -134,24 +134,38 @@ export async function PUT(
       return NextResponse.json({ error: 'Nenhum campo para atualizar' }, { status: 400 });
     }
 
+    const comandos: Parameters<typeof batch>[0] = [];
     if (updates.length > 0) {
-      updateParams.push(procId);
-      await execute(`UPDATE procedimentos SET ${updates.join(', ')} WHERE id = ?`, updateParams);
+      comandos.push({sql: `UPDATE procedimentos SET ${updates.join(', ')} WHERE id = ?`, params:[...updateParams,procId]});
     }
 
-    // Atualiza etapas: apaga todas e reinserere (simples e sem risco de conflito de ordem)
     if (etapas !== undefined) {
-      await execute('DELETE FROM procedimento_etapas_modelo WHERE procedimento_id = ?', [procId]);
-
-      if (Array.isArray(etapas) && etapas.length > 0) {
-        await batch(
-          etapas.map((e: EtapaModelo, idx: number) => ({
-            sql: `INSERT INTO procedimento_etapas_modelo (procedimento_id, nome, valor, comissao_venda, comissao_acrescimo, comissao_execucao, ordem)
-                  VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            params: [procId, e.nome, e.valor ?? null, e.comissao_venda ?? 4, e.comissao_acrescimo ?? 10, e.comissao_execucao ?? 0, idx],
-          }))
-        );
+      if (!Array.isArray(etapas) || etapas.some(e => !e?.nome?.trim())) {
+        return NextResponse.json({error:'Informe o nome das sessões.'}, {status:400});
       }
+      const ids = etapas.flatMap(e=>e.id == null ? [] : [e.id]);
+      if (ids.length) {
+        const atuais = await query<{id:number}>('SELECT id FROM procedimento_etapas_modelo WHERE procedimento_id=?',[procId]);
+        if (new Set(ids).size!==ids.length || ids.some(id=>!atuais.some(e=>e.id===id))) {
+          return NextResponse.json({error:'Sessões inválidas. Reabra o procedimento.'},{status:409});
+        }
+      }
+      // Preservar os IDs utilizados em atendimentos, agendamentos e pagamentos.
+      comandos.push({sql:`DELETE FROM procedimento_etapas_modelo WHERE procedimento_id=?
+        AND id NOT IN (SELECT value FROM json_each(?))`, params:[procId, JSON.stringify(ids)]});
+      etapas.forEach((e:EtapaModelo,idx:number)=>{
+        const valores = [e.nome.trim(), e.valor ?? null, e.comissao_venda ?? 4, e.comissao_acrescimo ?? 10, e.comissao_execucao ?? 0, idx];
+        comandos.push(e.id == null ? {
+          sql:`INSERT INTO procedimento_etapas_modelo (procedimento_id,nome,valor,comissao_venda,comissao_acrescimo,comissao_execucao,ordem)
+            VALUES (?,?,?,?,?,?,?)`, params:[procId,...valores]
+        } : {
+          sql:`UPDATE procedimento_etapas_modelo SET nome=?,valor=?,comissao_venda=?,comissao_acrescimo=?,comissao_execucao=?,ordem=?
+            WHERE procedimento_id=? AND id=?`, params:[...valores,procId,e.id]
+        });
+      });
+      await batch(comandos);
+    } else {
+      await execute(comandos[0].sql, comandos[0].params);
     }
 
     const atualizado = await queryOne<Procedimento>(

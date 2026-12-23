@@ -1,4 +1,5 @@
-import { gravarTratamento, modeloTratamento } from '@/lib/procedimentos/tratamentos';
+import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
+import { gravarTratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { itemTemCoberturaRastreada } from '@/modules/financeiro/server';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
@@ -249,7 +250,7 @@ export const POST = withUnit(async (
       atendimento.categoria_id = procedimento.categoria_id;
     }
 
-    const roteiro = gravarTratamento(modeloTratamento(procedimento.nome));
+    const roteiro = gravarTratamento(await tratamentoDoCadastro(procedimento));
     const isAddDuringExecucao = atendimento.status === 'em_execucao';
     const usuarioAtualId = Number(context.user.sub);
     const executorSolicitado = Number.isInteger(Number(executor_id)) && Number(executor_id) > 0

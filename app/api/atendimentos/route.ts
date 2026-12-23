@@ -1,4 +1,5 @@
-import { gravarTratamento, modeloTratamento } from '@/lib/procedimentos/tratamentos';
+import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
+import { gravarTratamento } from '@/lib/procedimentos/tratamentos';
 import { itemDesistidoSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
@@ -370,6 +371,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       }
 
       const procedimentosParaCriar: Array<{
+        roteiro: ReturnType<typeof gravarTratamento>;
         nome: string;
         procedimento_id: number;
         executor_id: number | null;
@@ -432,6 +434,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         }
 
         procedimentosParaCriar.push({
+          roteiro: gravarTratamento(await tratamentoDoCadastro(procedimento)),
           nome: procedimento.nome,
           procedimento_id: procedimento.id,
           executor_id: solicitado.executor_id,
@@ -445,7 +448,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         const groupId = procedimento.por_dente ? randomUUID() : null;
         const dentes = procedimento.por_dente ? procedimento.dentes : [null];
         return dentes.map(dente => ({
-          ...gravarTratamento(modeloTratamento(procedimento.nome)),
+          ...procedimento.roteiro,
           procedimento_id: procedimento.procedimento_id,
           executor_id: procedimento.executor_id,
           valor: procedimento.valor,

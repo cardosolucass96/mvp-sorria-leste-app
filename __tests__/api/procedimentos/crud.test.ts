@@ -51,7 +51,7 @@ describe('GET /api/procedimentos', () => {
     expect(data).toEqual(PROCS_ATIVOS);
 
     // Verifica que filtrou por ativo = 1
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries.find(({ sql }) => sql.startsWith('SELECT * FROM procedimentos'))?.sql).toContain('ativo = 1');
   });
 
@@ -66,7 +66,7 @@ describe('GET /api/procedimentos', () => {
     expect(data).toEqual(TODOS_PROCEDIMENTOS);
 
     // Verifica que NÃO filtrou por ativo
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries[0].sql).not.toContain('ativo = 1');
   });
 
@@ -79,7 +79,7 @@ describe('GET /api/procedimentos', () => {
 
     expect(status).toBe(200);
     // Verifica que filtrou (false !== 'true')
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries[0].sql).toContain('ativo = 1');
   });
 
@@ -93,7 +93,7 @@ describe('GET /api/procedimentos', () => {
     expect(status).toBe(200);
     expect(data).toEqual([PROC_LIMPEZA]);
 
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries[0].sql).toContain('nome LIKE ?');
     expect(queries[0].params).toContain('%Limpeza%');
   });
@@ -122,7 +122,7 @@ describe('GET /api/procedimentos', () => {
     expect(status).toBe(200);
 
     // Deve ter AMBAS as condições: nome LIKE e ativo = 1
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries[0].sql).toContain('nome LIKE ?');
     expect(queries[0].sql).toContain('ativo = 1');
     expect(queries[0].sql).toContain('AND');
@@ -138,7 +138,7 @@ describe('GET /api/procedimentos', () => {
     expect(status).toBe(200);
 
     // Deve ter nome LIKE mas NÃO ativo = 1
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries[0].sql).toContain('nome LIKE ?');
     expect(queries[0].sql).not.toContain('ativo = 1');
   });
@@ -157,7 +157,7 @@ describe('GET /api/procedimentos', () => {
 
     await callRoute(listProcedimentos, '/api/procedimentos');
 
-    const queries = getExecutedQueries();
+    const queries = getExecutedQueries().filter(q=>q.sql.startsWith('SELECT * FROM procedimentos'));
     expect(queries[0].sql).toContain('ORDER BY nome ASC');
   });
 });
