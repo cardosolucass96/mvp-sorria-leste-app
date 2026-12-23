@@ -1,5 +1,5 @@
 import { batch, query, queryOne } from '@/lib/db';
-import { modeloTratamento, nomesComSessoes } from '@/lib/procedimentos/tratamentos';
+import { modeloTratamento, nomesComSessoes, type Tratamento } from '@/lib/procedimentos/tratamentos';
 
 // Uma única carga. Não recriar sessões que a equipe editar ou desativar.
 export async function preencherSessoes() {
@@ -29,14 +29,18 @@ export async function preencherSessoes() {
 }
 
 // A compra preserva as sessões vigentes no momento da inclusão.
-export async function tratamentoDoCadastro(proc: {id:number; nome:string}) {
-  const t = modeloTratamento(proc.nome);
-  if (!t) return null;
-  await preencherSessoes();
-  const etapas = await query<{nome:string}>(`SELECT e.nome FROM procedimento_etapas_modelo e
+export async function tratamentoDoCadastro(proc: {id:number; nome:string}): Promise<Tratamento | null> {
+  // O modelo só define as regras especiais de ortodontia e sessões variáveis.
+  // A existência da sequência, a ordem e os nomes vêm do cadastro.
+  const modelo = modeloTratamento(proc.nome);
+  if (modelo) await preencherSessoes();
+  const linhas = await query<{nome:string}>(`SELECT e.nome FROM procedimento_etapas_modelo e
     JOIN procedimentos p ON p.id=e.procedimento_id WHERE p.id=? AND p.tem_etapas=1 ORDER BY e.ordem,e.id`, [proc.id]);
-  if (!etapas.length) return null;
-  t.etapas = etapas.map(e=>e.nome);
-  if (t.tipo==='variavel' && t.etapas.length>1) t.tipo='entrega';
-  return t;
+  if (!linhas.length) return null;
+
+  const etapas = linhas.map(e => e.nome);
+  if (modelo?.tipo === 'manutencao' || (modelo?.tipo === 'variavel' && etapas.length === 1)) {
+    return { ...modelo, etapas };
+  }
+  return { tipo: 'entrega', numero: 1, etapas };
 }

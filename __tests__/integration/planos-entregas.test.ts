@@ -193,3 +193,51 @@ test('editor mantém sessões existentes, inclui novas e respeita desativação'
   expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=1').n).toBe(6);
   expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=3').n).toBe(12);
 });
+
+test('procedimento novo e renomeado leva as sessões do editor à evolução e aos retornos', async () => {
+  const {POST: criar} = await import('@/app/api/procedimentos/route');
+  const {PUT: editar} = await import('@/app/api/procedimentos/[id]/route');
+  const {GET: execucao} = await import('@/app/api/execucao/item/[id]/route');
+  const novo = await callRoute(criar, '/api/procedimentos', {method:'POST',body:{
+    nome:'Modelo personalizado', valor:360, categoria_id:1, tem_etapas:true, comissao_execucao:10,
+    etapas:[{nome:'Início'},{nome:'Fim'}],
+  }});
+  expect(novo.status).toBe(201);
+  const id = one("SELECT id FROM procedimentos WHERE nome='Modelo personalizado'").id;
+  const nomes = ['Primeira visita','Ajuste especial','Revisão final'];
+  const atualizar = (sessoes:string[]) => callRoute(editar, '/api/procedimentos/'+id, {method:'PUT',body:{
+    nome:'Nome escolhido pela clínica', tem_etapas:true, etapas:sessoes.map(nome=>({nome})),
+  }},ctx(id));
+  expect((await atualizar(nomes)).status).toBe(200);
+  await venda(id,360);
+  expect((await atualizar(['Novo roteiro'])).status).toBe(200);
+  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=1");
+  const detalhe = await callRoute(execucao,'/api/execucao/item/1',{method:'GET'},ctx(1));
+  expect(detalhe.status).toBe(200);
+  expect(detalhe.data).toMatchObject({itens_elegiveis_evolucao:[expect.objectContaining({
+    etapa_label:'1/3 · Primeira visita',
+    etapas_valores:JSON.stringify({tratamento:{tipo:'entrega',numero:1,etapas:nomes}}),
+  })]});
+  db.sqlite.exec('UPDATE itens_atendimento SET executor_id=2');
+  expect((await registrar(1)).status).toBe(201);
+  for (const i of [2,3]) {
+    await chegar();
+    expect(one('SELECT etapa_label FROM itens_atendimento WHERE id='+i).etapa_label).toBe(i+'/3 · '+nomes[i-1]);
+    await concluir(i,3);
+  }
+  expect(one("SELECT COUNT(*) n, SUM(valor_comissao) valor FROM comissoes WHERE tipo='execucao'")).toEqual({n:1,valor:36});
+  expect(one('SELECT COUNT(*) n FROM pagamentos').n).toBe(1);
+});
+
+test.each([0,1])('chegada avulsa com pago=%i usa a sessão única do catálogo', async pago=>{
+  db.sqlite.exec(`
+    UPDATE atendimentos SET status='finalizado' WHERE id=1;
+    INSERT INTO procedimentos(id,nome,valor,categoria_id,tem_etapas) VALUES(4,'Outro procedimento',125,1,1);
+    INSERT INTO procedimento_etapas_modelo(procedimento_id,nome,ordem) VALUES(4,'Visita única',0);
+    INSERT INTO agendamentos(id,cliente_id,unidade_id,procedimento_id,tipo,status,valor,pago)
+      VALUES(1,1,1,4,'procedimento','agendado',125,${pago});
+  `);
+  const res = await callRoute(chegou,'/api/agendamentos/1/chegou',{method:'POST',body:{}},ctx(1));
+  expect(res.status).toBe(201);
+  expect(one('SELECT etapa_label FROM itens_atendimento WHERE procedimento_id=4').etapa_label).toBe('1/1 · Visita única');
+});

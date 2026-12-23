@@ -208,6 +208,18 @@ export default function EvolucaoConclusaoModal({
             if (!t) return null;
             return <div key={i.id} className="space-y-2 rounded-lg bg-muted/50 p-3 text-sm">
               <strong>{i.label}</strong>
+              {t.etapas.length > 1 && (t.numero > 1 || t.tipo === 'manutencao') && (
+                <details>
+                  <summary className="cursor-pointer">Ver todas as sessões</summary>
+                  <ol className="ml-5 mt-1 list-decimal">
+                    {t.etapas.map((nome, idx) => (
+                      <li key={idx} className={idx + 1 === t.numero ? 'font-semibold' : undefined}>
+                        {nome}{idx + 1 < t.numero ? ' · Concluída' : idx + 1 === t.numero ? ' · Atual' : ''}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
               {t.tipo==='entrega' && t.numero<t.etapas.length && <label className="block">Última etapa realizada hoje
                 <select className="mt-1 block w-full rounded-md border bg-background p-2" value={avancos[i.id]??t.numero}
                   disabled={salvando} onChange={e=>avancar({...avancos,[i.id]:Number(e.target.value)})}>

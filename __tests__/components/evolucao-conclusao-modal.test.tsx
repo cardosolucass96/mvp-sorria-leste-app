@@ -209,3 +209,17 @@ describe('EvolucaoConclusaoModal', () => {
     expect(descricao).toHaveValue('Evolução clínica preenchida pela recepção.');
   });
 });
+
+test('o dentista escolhe a última sessão realizada na ordem configurada no cadastro', () => {
+  const etapas = ['Preparo especial', 'Prova A', 'Revisão B'];
+  const item = {...itens[0], label:'Procedimento criado pela clínica', etapas_valores:JSON.stringify({
+    tratamento:{tipo:'entrega',numero:2,etapas},
+  })};
+  render(<EvolucaoConclusaoModal open onClose={jest.fn()} itens={[item]} itemIdsIniciais={[10]}
+    registradorNome="Dra. Marina" onSuccess={jest.fn()} />);
+  expect(screen.getByText('Preparo especial · Concluída')).toBeInTheDocument();
+  const campo = screen.getByRole('combobox');
+  expect(screen.getAllByRole('option').map(o=>o.textContent)).toEqual(['2. Prova A','3. Revisão B']);
+  fireEvent.change(campo,{target:{value:'3'}});
+  expect(campo).toHaveValue('3');
+});
