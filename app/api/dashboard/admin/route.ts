@@ -115,6 +115,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
     const filtroAtendimento = buildUtcColumnFilter(atendimentoCreatedAtExpr, dataInicio, dataFim);
     const filtroItem = buildUtcColumnFilter(itemCreatedAtExpr, dataInicio, dataFim);
     const filtroPagamento = buildUtcColumnFilter(pagamentoCreatedAtExpr, dataInicio, dataFim);
+    const filtroRealizacao = buildUtcColumnFilter(getSqlUtcInstantExpression('i.concluido_at'), dataInicio, dataFim);
     const filtroQuitacao = buildUtcColumnFilter('pq.quitado_em', dataInicio, dataFim);
     const filtroComissao = buildUtcColumnFilter(comissaoCreatedAtExpr, dataInicio, dataFim);
 
@@ -133,6 +134,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
       topExecutores,
       atendimentosFinalizados,
       comissoesTotal,
+      producaoClinica,
     ] = await Promise.all([
       queryOne<MonetaryResult>(
         `
@@ -373,6 +375,16 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
         `,
         [unidadeId, ...filtroComissao.params]
       ),
+      query<{dia:string; procedimento:string; dentista:string; quantidade:number}>(
+        `/* producao_clinica:realizados */
+        SELECT date(i.concluido_at,'-3 hours') dia, pr.nome procedimento,
+          COALESCE(u.nome,'Sem dentista informado') dentista, COUNT(*) quantidade
+        FROM itens_atendimento i JOIN atendimentos a ON a.id=i.atendimento_id
+        JOIN procedimentos pr ON pr.id=i.procedimento_id LEFT JOIN usuarios u ON u.id=i.executor_id
+        WHERE a.unidade_id=? AND i.status='concluido' AND i.concluido_at IS NOT NULL${filtroRealizacao.sql}
+        GROUP BY dia,pr.id,i.executor_id ORDER BY dia DESC,pr.nome,u.nome,pr.id,i.executor_id`,
+        [unidadeId,...filtroRealizacao.params]
+      ),
     ]);
 
     const faturamentoMensalMap = new Map<string, { faturamento: number; atendimentoIds: Set<number> }>();
@@ -421,6 +433,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
         label: ORIGEM_LABELS[canal.origem] ?? canal.origem,
       })),
       topProcedimentos,
+      producaoClinica,
       faturamentoMensal,
       topVendedores,
       topExecutores,

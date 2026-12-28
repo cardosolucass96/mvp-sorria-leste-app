@@ -1,3 +1,4 @@
+import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
 import { garantirSchemaComissoesOrigem } from '@/lib/helpers/garantirComissaoSchema';
@@ -95,6 +96,15 @@ export const PUT = withUnit(async (
       );
     }
     
+    const anterior = (await anteriores([item.id])).get(item.id);
+    if (anterior && ((executor_id !== undefined && executor_id !== anterior.executor_id) ||
+      (status !== undefined && (!['executando','concluido'].includes(status) || anterior.executor_id!==context.user.sub)))) {
+      return NextResponse.json({error:'Execução anterior vinculada ao dentista responsável.'},{status:409});
+    }
+    if (body.realizado_em !== undefined && (status !== 'concluido' || anterior || !diaAnteriorValido(body.realizado_em))) {
+      return NextResponse.json({error:'Data da realização inválida ou já informada pela recepção.'},{status:400});
+    }
+    const realizado = instanteClinico(anterior?.dia ?? body.realizado_em,nowUtcIso());
     const tratamento = lerTratamento(item.etapas_valores);
     if (tratamento && (etapa_modelo_id !== undefined || etapa_valor !== undefined ||
         (tratamento.raiz && [valor,valor_final,dentes,criado_por_id].some(v => v !== undefined)))) {
@@ -147,8 +157,10 @@ export const PUT = withUnit(async (
         }
         await garantirProntuarioEvolucoesSchema();
         const evolucao = await queryOne<{ id: number }>(
-          'SELECT id FROM prontuario_evolucao_itens WHERE item_atendimento_id = ?',
-          [parseInt(itemId)]
+          `SELECT id FROM prontuario_evolucao_itens WHERE item_atendimento_id = ?
+           AND EXISTS(SELECT 1 FROM prontuario_evolucoes ev WHERE ev.id=prontuario_evolucao_itens.evolucao_id
+             AND ev.atendimento_id=? AND length(trim(ev.descricao))>0)`,
+          [parseInt(itemId),parseInt(id)]
         );
         if (!evolucao) {
           return NextResponse.json(
@@ -420,7 +432,7 @@ export const PUT = withUnit(async (
       // Se concluindo, marca a data
       if (status === 'concluido') {
         updates.push('concluido_at = ?');
-        updateParams.push(nowUtcIso());
+        updateParams.push(realizado);
       }
     }
     
@@ -441,7 +453,7 @@ export const PUT = withUnit(async (
     const sqlAtualizar = `UPDATE itens_atendimento SET ${updates.join(', ')} WHERE id = ?`;
     if (tratamento && status === 'concluido') {
       await garantirSchemaComissoesOrigem();
-      await batch([{sql:sqlAtualizar, params:updateParams}, ...await concluirTratamentos([item],nowUtcIso())]);
+      await batch([{sql:sqlAtualizar, params:updateParams}, ...await concluirTratamentos([item],realizado)]);
     } else {
       await execute(sqlAtualizar, updateParams);
     }
@@ -450,7 +462,7 @@ export const PUT = withUnit(async (
     let atendimentoFinalizado = false;
     let atendimentoVoltouParaPagamento = false;
     if (status === 'concluido') {
-      if (!tratamento) await gerarComissoesExecucaoItem(parseInt(itemId));
+      if (!tratamento) await gerarComissoesExecucaoItem(parseInt(itemId),realizado);
 
       // Auto-transição: se todos os itens do atendimento estão concluídos →
       //   - Se há itens adicionados em execução ainda não pagos → volta para 'aguardando_pagamento'
@@ -482,7 +494,7 @@ export const PUT = withUnit(async (
           const finalizadoAt = nowUtcIso();
           const res = await execute(
             `UPDATE atendimentos SET status = 'finalizado', finalizado_at = ?
-             WHERE id = ? AND status = 'em_execucao'`,
+             WHERE id = ? AND status = 'em_execucao' AND ${await semPendenciaClinicaSql()}`,
             [finalizadoAt, parseInt(id)]
           );
           atendimentoFinalizado = res.changes > 0;

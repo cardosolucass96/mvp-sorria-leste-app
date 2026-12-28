@@ -27,7 +27,7 @@ function normalizarIds(ids: number[]): number[] {
     .filter((value) => Number.isInteger(value) && value > 0))];
 }
 
-export async function gerarComissoesExecucaoItem(itemId: number): Promise<void> {
+export async function gerarComissoesExecucaoItem(itemId: number, realizado = nowUtcIso()): Promise<void> {
   await garantirSchemaProcedimentosComissaoAcrescimo();
   await garantirSchemaComissoesOrigem();
 
@@ -51,7 +51,7 @@ export async function gerarComissoesExecucaoItem(itemId: number): Promise<void> 
 
   const valorBase = Number(item.valor || 0);
   const valorComissao = Number((valorBase * (item.comissao_execucao / 100)).toFixed(2));
-  const createdAt = nowUtcIso();
+  const createdAt = realizado;
 
   await execute(
     `INSERT INTO comissoes

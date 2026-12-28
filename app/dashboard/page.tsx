@@ -32,6 +32,7 @@ interface DashboardData {
   };
   porStatus: { status: string; count: number }[];
   porCanal: { origem: string; label: string; total: number; count: number }[];
+  producaoClinica?: {dia:string; procedimento:string; dentista:string; quantidade:number}[];
   topProcedimentos: { nome: string; total: number; count: number }[];
   faturamentoMensal: { mes: string; faturamento: number; atendimentos: number }[];
   topVendedores: { nome: string; total: number }[];
@@ -287,6 +288,19 @@ export default function DashboardAdminPage() {
               </div>
             </Card>
           </div>
+
+          <Card>
+            <h3 className="font-semibold">Procedimentos realizados · {(data.producaoClinica ?? []).reduce((n,r)=>n+r.quantidade,0)}</h3>
+            <p className="mb-3 text-sm text-muted-foreground">Sessões concluídas por data de realização, inclusive as registradas depois.</p>
+            {data.producaoClinica?.length ? <div className="max-h-80 overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead><tr><th>Realização</th><th>Procedimento</th><th>Dentista</th><th className="text-right">Quantidade</th></tr></thead>
+                <tbody>{data.producaoClinica.map((r,i)=><tr key={i} className="border-t border-border">
+                  <td className="py-2 pr-3">{r.dia?.split('-').reverse().join('/')}</td><td>{r.procedimento}</td><td>{r.dentista}</td><td className="text-right">{r.quantidade}</td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <p className="text-sm text-muted-foreground">Nenhum procedimento realizado no período.</p>}
+          </Card>
 
           {/* Segunda linha de cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

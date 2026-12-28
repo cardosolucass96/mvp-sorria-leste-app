@@ -1,3 +1,4 @@
+import { anteriores } from '@/lib/helpers/execucaoAnterior';
 import { NextRequest, NextResponse } from 'next/server';
 import { execute, queryOne } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
@@ -157,6 +158,9 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     const acesso = await validarAcesso(context, clienteId, itemId);
     if (acesso instanceof NextResponse) return acesso;
 
+    if ((await anteriores([itemId])).has(itemId)) {
+      return NextResponse.json({error:'O prontuário da execução anterior deve ser preenchido pelo dentista na fila de execução.'},{status:403});
+    }
     const body = await request.json() as { descricao?: unknown; observacoes?: unknown };
     const descricao = typeof body.descricao === 'string' ? body.descricao.trim() : '';
     const observacoes = typeof body.observacoes === 'string' ? body.observacoes.trim() : '';

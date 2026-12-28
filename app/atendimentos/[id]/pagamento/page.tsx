@@ -1,4 +1,5 @@
 'use client';
+import { addDaysToClinicDateKey, getClinicDateKey } from '@/lib/time';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 
 import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
@@ -294,6 +295,7 @@ export default function PagamentoPage({
   const [atendimento, setAtendimento] = useState<Atendimento | null>(null);
   const [pagamentos, setPagamentos] = useState<PagamentoGrupo[]>([]);
   const [formasPagamentoDisponiveis, setFormasPagamentoDisponiveis] = useState<FormaPagamentoComTaxa[]>([]);
+  const [anteriores, setAnteriores] = useState<Record<number,{dia:string;dentista:string}>>({});
   const [executores, setExecutores] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -344,6 +346,7 @@ export default function PagamentoPage({
       const pagamentosData: PagamentoGrupo[] = await resPagamentos.json();
       const formasData: FormaPagamentoComTaxa[] = resFormas.ok ? await resFormas.json() : [];
       setAtendimento(atendimentoData);
+      setAnteriores({});
       setPagamentos(Array.isArray(pagamentosData) ? pagamentosData : []);
       setFormasPagamentoDisponiveis(Array.isArray(formasData) ? formasData : []);
 
@@ -364,7 +367,8 @@ export default function PagamentoPage({
           for (const etapa of item.etapas ?? []) {
             const etapaModeloId = getEtapaModeloId(etapa.id, item.id);
             const key = linhaKey(item.id, etapaModeloId);
-            const saldo = etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
+            const saldo = item.valor_pago + 0.001 >= (item.valor_final ?? item.valor)
+            ? 0 : etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
             novasSelecoes[key] = {
               selected: saldo > 0,
             };
@@ -446,7 +450,8 @@ export default function PagamentoPage({
         for (const etapa of item.etapas ?? []) {
           const etapaModeloId = getEtapaModeloId(etapa.id, item.id);
           const key = linhaKey(item.id, etapaModeloId);
-          const saldo = etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
+          const saldo = item.valor_pago + 0.001 >= (item.valor_final ?? item.valor)
+            ? 0 : etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
           resultado.push({
             key,
             marcadoPago: item.status === 'pago' && !item.valor_pago,
@@ -603,19 +608,23 @@ export default function PagamentoPage({
   const itensParaOrcamento = atendimento?.itens.filter(podeOrcar) ?? [];
 
   const resumoDestinos = useMemo(() => {
+    const contados = new Set<number>();
     return linhas.reduce((acc, linha) => {
-      const status = getDestinoStatusSeguro(
-        linha,
-        destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje')
-      );
+      if (anteriores[linha.itemId]) {
+        if (!contados.has(linha.itemId)) acc.anterior++;
+        contados.add(linha.itemId);
+        return acc;
+      }
+      const status = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
       acc[status] += 1;
       return acc;
     }, {
+      anterior: 0,
       fazer_hoje: 0,
       agendar: 0,
       deixar_data_em_aberto: 0,
     });
-  }, [destinos, linhas]);
+  }, [anteriores, destinos, linhas]);
 
   const executoresOptions = useMemo(() => {
     return executores.map((executor) => ({
@@ -851,6 +860,14 @@ export default function PagamentoPage({
   const handleSalvarDestinos = async () => {
     if (!atendimento || atendimento.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     for (const linha of linhas) {
+      const anterior = anteriores[linha.itemId];
+      if (anterior) {
+        if (!anterior.dia || anterior.dia >= getClinicDateKey() || !anterior.dentista) {
+          setError('Informe a data anterior a hoje e o dentista responsável.');
+          return;
+        }
+        continue;
+      }
       const statusAcao = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
       if (statusAcao === 'agendar' && !destinos[linha.key]?.data?.trim()) {
         setError('A data futura é obrigatória para itens agendados.');
@@ -858,7 +875,7 @@ export default function PagamentoPage({
       }
     }
 
-    const payload = linhas.map((linha) => ({
+    const payload = linhas.filter(l=>!anteriores[l.itemId]).map((linha) => ({
       item_id: linha.itemId,
       etapa_modelo_id: linha.etapaModeloId,
       destino_status: mapAcaoParaDestinoStatus(
@@ -868,7 +885,10 @@ export default function PagamentoPage({
       data_agendada: destinos[linha.key]?.data || null,
       executor_id: destinos[linha.key]?.executorId ? Number(destinos[linha.key].executorId) : null,
     }));
-    const acaoFinal = resumoDestinos.fazer_hoje > 0 ? 'liberar_execucao' : 'finalizar_continuacao';
+    const retroativos = Object.entries(anteriores).map(([id, registro])=>({
+      item_id:Number(id), destino_status:'fazer_hoje', realizado_em:registro.dia, executor_id:Number(registro.dentista),
+    }));
+    const acaoFinal = resumoDestinos.fazer_hoje + resumoDestinos.anterior > 0 ? 'liberar_execucao' : 'finalizar_continuacao';
 
     setSalvandoDestinos(true);
     setError('');
@@ -876,7 +896,7 @@ export default function PagamentoPage({
       const resSelecao = await unitFetch(`/api/atendimentos/${id}/selecionar-hoje`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ destinos: payload, acao_final: acaoFinal }),
+        body: JSON.stringify({ destinos: [...payload,...retroativos], acao_final: acaoFinal }),
       });
       const dataSelecao = await resSelecao.json() as SelecionarHojeResponse | ApiErrorResponse;
       if (!resSelecao.ok) {
@@ -885,7 +905,7 @@ export default function PagamentoPage({
       }
 
       const statusFinal = 'status_final' in dataSelecao ? dataSelecao.status_final : null;
-      if (acaoFinal === 'finalizar_continuacao' || statusFinal === 'finalizado') {
+      if (acaoFinal === 'finalizar_continuacao' || statusFinal === 'finalizado' || statusFinal === 'em_execucao') {
         router.push(`/atendimentos/${id}`);
         return;
       }
@@ -924,7 +944,7 @@ export default function PagamentoPage({
   const podeRegistrarCobranca = atendimento.status === 'aguardando_pagamento';
   const podeGerenciarDestinos = podeRegistrarCobranca;
   const modoSomenteHistorico = !podeRegistrarCobranca;
-  const temItensHojePlanejados = resumoDestinos.fazer_hoje > 0;
+  const temItensHojePlanejados = resumoDestinos.fazer_hoje + resumoDestinos.anterior > 0;
   const totalFinanceiro = roundMoney(atendimento.total);
   const pagoFinanceiro = roundMoney(atendimento.total_pago);
   const resumoFinanceiro = {
@@ -1484,7 +1504,9 @@ export default function PagamentoPage({
               <div key={`destino-${item.id}`} className="rounded-xl border border-border bg-background">
                 {(() => {
                   const itemLinhas = linhasPorItem.get(item.id) ?? [];
-                  const saldoItem = itemLinhas.reduce((sum, linha) => sum + linha.saldo, 0);
+                  const anterior = anteriores[item.id];
+                  const quitado = item.valor_pago + 0.001 >= (item.valor_final ?? item.valor);
+                  const saldoItem = quitado ? 0 : itemLinhas.reduce((sum, linha) => sum + linha.saldo, 0);
                   const quantidadeVisualLinhas = item.etapas?.length ?? itemLinhas.length;
                   const linhaUnica = itemLinhas.length === 1;
                   const financeiroItemBadge = getFinanceiroBadge(item.financeiro_status ?? 'nao_pago', saldoItem);
@@ -1514,7 +1536,24 @@ export default function PagamentoPage({
                       </div>
 
                       <div className="flex flex-col gap-3">
-                        {itemLinhas.map((linha) => {
+                        {quitado && ['pago','pendente'].includes(item.status) && hasRole(['admin','atendente']) && (
+                          <Checkbox label="Realizado anteriormente" name={'anterior-'+item.id} checked={!!anterior}
+                            onChange={marcar=>setAnteriores(prev=>{
+                              const next={...prev};
+                              if (marcar) next[item.id]={dia:'',dentista:item.executor_id ? String(item.executor_id) : ''};
+                              else delete next[item.id];
+                              return next;
+                            })} />
+                        )}
+                        {anterior ? <div className="grid gap-3 rounded-lg bg-muted/50 p-3">
+                          <Input type="date" name={'realizado-'+item.id} label="Data da realização" required
+                            max={addDaysToClinicDateKey(getClinicDateKey(),-1)} value={anterior.dia}
+                            onChange={dia=>setAnteriores(prev=>({...prev,[item.id]:{...anterior,dia}}))}/>
+                          <Select label="Dentista responsável" name={'dentista-'+item.id} required
+                            options={executoresOptions} value={anterior.dentista} placeholder="Selecione o dentista"
+                            onChange={dentista=>setAnteriores(prev=>({...prev,[item.id]:{...anterior,dentista}}))}/>
+                          <p className="text-sm text-muted-foreground">Segue para a fila do dentista. A conclusão exige prontuário e não gera nova cobrança.</p>
+                        </div> : itemLinhas.map((linha) => {
                           const statusSeguro = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
                           const mostrarData = statusSeguro === 'agendar';
                           const mostrarExecutor = ['fazer_hoje', 'agendar'].includes(statusSeguro);
@@ -1623,6 +1662,7 @@ export default function PagamentoPage({
               </div>
             </div>
 
+            {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
             <Button className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
