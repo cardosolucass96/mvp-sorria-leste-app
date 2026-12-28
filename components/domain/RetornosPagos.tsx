@@ -8,7 +8,7 @@ import SeletorDentes,{type DenteFaceInput} from '@/components/SeletorDentes';
 import { formatarDataHora,formatarDataAgendada } from '@/lib/utils/formatters';
 import AgendaPlanoCliente,{useAgendaPlanoCliente} from './AgendaPlanoCliente';
 
-type Linha={id:number;origem:number;nome:string;etapa?:string;dente?:string;por_dente:number;tem_face:number;data?:string;avulso?:number};
+type Linha={id:number;cortesia?:number;origem:number;nome:string;etapa?:string;dente?:string;por_dente:number;tem_face:number;data?:string;avulso?:number};
 type Documento={chave:string;nome:string;created_at:string};
 const grupo=(i:Linha)=>(i.avulso?'agenda':'compra')+i.origem;
 const chave=(i:Linha)=>grupo(i)+'-'+i.id;
@@ -78,7 +78,7 @@ export default function RetornosPagos({cliente,nome,planos=false}:{cliente:numbe
         <input type="checkbox" checked={selecao.some(j=>chave(j)===chave(i))} onChange={()=>alternar(i)}/>
         <span className="flex-1"><strong>{i.nome}</strong>{i.dente?' · Dente '+i.dente:''}{i.etapa?' · '+i.etapa:''}
           <span className="block text-muted-foreground">#{i.origem} · {i.data?formatarDataAgendada(i.data):'Sem data'}</span>
-        </span><span className="text-emerald-700 dark:text-emerald-300">Quitado</span>
+        </span><span className="text-emerald-700 dark:text-emerald-300">{i.cortesia?'Cortesia':'Quitado'}</span>
       </label>)}
       <Button disabled={!selecao.length||!!visita} onClick={()=>abrir(true)}>Chegou · {selecao.length} selecionado(s)</Button>
     </>}

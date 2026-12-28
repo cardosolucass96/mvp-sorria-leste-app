@@ -41,6 +41,7 @@ interface ItemRow {
   dente_unico: string | null;
   observacoes: string | null;
   status: string;
+  desconto_motivo?: string|null;
   etapa_modelo_id?: number | null;
   etapas_valores: string | null;
 }
@@ -440,7 +441,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         }
 
         // Um agendamento sem vínculo perderia a marca de pago de um item com saldo divergente.
-        const preservarItemOrigem = !!lerTratamento(item.etapas_valores) || preservarItensOriginais
+        const preservarItemOrigem = item.desconto_motivo==='Bônus do avaliador' || !!lerTratamento(item.etapas_valores) || preservarItensOriginais
           || (item.status === 'pago' && item.valor_pago < (item.valor_final ?? item.valor))
           || await itemTemDependenciasQueBloqueiamExclusao(item.id);
         comandos.push(prepararAgendamentoFuturo({

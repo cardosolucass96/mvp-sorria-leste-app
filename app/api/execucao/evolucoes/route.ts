@@ -221,7 +221,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
               INNER JOIN procedimentos p ON p.id = ia.procedimento_id
               WHERE ia.id = ?
                 AND ia.executor_id IS NOT NULL
-                AND p.comissao_execucao > 0
+                AND COALESCE(ia.valor_final, ia.valor)>0 AND p.comissao_execucao > 0
                 AND NOT EXISTS (
                   SELECT 1 FROM comissoes c
                   WHERE c.item_atendimento_id = ia.id AND c.tipo = 'execucao'
