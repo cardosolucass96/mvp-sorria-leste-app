@@ -1,3 +1,4 @@
+import { bonusDoAtendimento } from '@/lib/helpers/bonusAvaliador';
 import { temTermoOuDispensa, avisoTermo, prepararVinculos, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, semPendenciaClinicaSql, identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento, progressoClinico } from '@/lib/procedimentos/tratamentos';
@@ -225,6 +226,13 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       [context.unidadeId, parseInt(id)]
     );
     
+    if(itens.some(i=>i.desconto_motivo==='Bônus do avaliador')){
+      const bonus=await bonusDoAtendimento(parseInt(id));
+      for(const item of itens){
+        const b=bonus.find(v=>v.item_id===item.id);
+        if(b) Object.assign(item,{bonus:b});
+      }
+    }
     await identificarAnteriores(itens);
     // Busca etapas pendentes para os itens
     // - Procedimentos com tem_etapas=1: usa procedimento_etapas_modelo (sessões)

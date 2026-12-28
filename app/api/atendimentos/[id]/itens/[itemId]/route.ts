@@ -1,3 +1,4 @@
+import { alterarBonus, bonusDoAtendimento } from '@/lib/helpers/bonusAvaliador';
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
@@ -97,6 +98,14 @@ export const PUT = withUnit(async (
       );
     }
     
+    if(body.bonus_avaliador_id!==undefined){
+      if(!userHasAnyRole(context.user,['admin','atendente'])) return NextResponse.json({error:'Acesso não autorizado.'},{status:403});
+      if(atendimento.status!=='aguardando_pagamento') return NextResponse.json({error:'Registre o bônus em Aguardando Pagamento.'},{status:409});
+      return await alterarBonus(item,body.bonus_avaliador_id,context.unidadeId,context.user.sub);
+    }
+    if(item.desconto_motivo==='Bônus do avaliador' && [valor,valor_final,etapa_valor].some(v=>v!==undefined)
+      && (await bonusDoAtendimento(item.atendimento_id)).some(b=>b.item_id===item.id))
+      return NextResponse.json({error:'Remova o bônus antes de alterar o valor.'},{status:409});
     const anterior = (await anteriores([item.id])).get(item.id);
     if (anterior && ((executor_id !== undefined && executor_id !== anterior.executor_id) ||
       (status !== undefined && (!['executando','concluido'].includes(status) || anterior.executor_id!==context.user.sub)))) {

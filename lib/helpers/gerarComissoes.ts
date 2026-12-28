@@ -39,7 +39,7 @@ export async function gerarComissoesExecucaoItem(itemId: number): Promise<void> 
     [itemId]
   );
 
-  if (!item || !item.executor_id || !(item.comissao_execucao > 0)) {
+  if (!item || !item.executor_id || !(item.valor > 0) || !(item.comissao_execucao > 0)) {
     return;
   }
 

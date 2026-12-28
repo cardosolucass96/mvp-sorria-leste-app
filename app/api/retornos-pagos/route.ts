@@ -1,3 +1,4 @@
+import { temTabelaBonus } from '@/lib/helpers/bonusAvaliador';
 import { NextResponse } from 'next/server';
 import { withUnitRole } from '@/lib/auth/middleware';
 import { batch,query,queryOne } from '@/lib/db';
@@ -20,14 +21,16 @@ const args=(cliente:number,unidade:number)=>[cliente,unidade,JSON.stringify(Obje
 type Item={id:number;origem:number;procedimento_id:number;nome:string;por_dente:number;tem_face:number;dente:string|null;data:string|null};
 async function disponiveis(){
   const liberacoes=await queryOne("SELECT name FROM sqlite_master WHERE name='financeiro_liberacoes'");
-  return `SELECT i.id,a.id origem,i.procedimento_id,p.nome,i.etapa_label etapa,i.dente_unico dente,
+  const bonus=await temTabelaBonus()?`(i.status='pago' AND coalesce(i.valor_final,i.valor)=0 AND EXISTS(
+    SELECT 1 FROM bonus_procedimentos b WHERE b.item_id=i.id AND b.atendimento_id=a.id AND b.removido_em IS NULL))`:'0';
+  return `SELECT i.id,${bonus} cortesia,a.id origem,i.procedimento_id,p.nome,i.etapa_label etapa,i.dente_unico dente,
     CASE WHEN i.dente_unico IS NULL AND (i.dentes IS NULL OR i.dentes IN ('','[]')) THEN p.por_dente ELSE 0 END por_dente,p.tem_face,
     (SELECT min(g.data_agendada) FROM agendamentos g WHERE g.item_atendimento_origem_id=i.id AND ${ativo}) data
     FROM itens_atendimento i JOIN atendimentos a ON a.id=i.atendimento_id JOIN procedimentos p ON p.id=i.procedimento_id
     WHERE a.cliente_id=? AND a.unidade_id=? AND a.status IN ('aguardando_pagamento','finalizado','avaliacao','triagem')
       AND (a.status<>'finalizado' OR a.motivo_saida='continuacao' OR ${agendado} OR i.status='pago')
       AND (replace(replace(upper(trim(p.nome)),'ç','Ç'),'ã','Ã') NOT IN (SELECT value FROM json_each(?)) OR i.etapas_valores LIKE '{"tratamento":%')
-      AND i.status IN ('pago','pendente') AND i.concluido_at IS NULL AND ${pago}
+      AND i.status IN ('pago','pendente') AND i.concluido_at IS NULL AND ((${pago}) OR ${bonus})
       AND NOT ${await itemForaDaVisitaSql()}
       AND NOT EXISTS(SELECT 1 FROM prontuario_evolucao_itens WHERE item_atendimento_id=i.id)
       AND NOT EXISTS(SELECT 1 FROM prontuarios WHERE item_atendimento_id=i.id)

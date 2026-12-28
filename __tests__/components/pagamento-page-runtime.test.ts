@@ -67,11 +67,13 @@ jest.mock('@/components/ui', () => ({
     children,
     onClick,
     type = 'button',
+    disabled,
   }: {
     children: React.ReactNode;
     onClick?: () => void;
     type?: 'button' | 'submit' | 'reset';
-  }) => React.createElement('button', { type, onClick }, children),
+    disabled?: boolean;
+  }) => React.createElement('button', { type, onClick, disabled }, children),
   Card: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
   CardContent: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
   CardDescription: ({ children }: { children: React.ReactNode }) => React.createElement('p', null, children),
@@ -265,6 +267,25 @@ describe('PagamentoPage runtime', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('exige avaliador ativo para confirmar cortesia sem gerar pagamento',async()=>{
+    mockApiFetch.mockResolvedValue(mockJsonResponse([
+      {id:7,nome:'Avaliadora',role:'executor',roles:['executor','avaliador'],ativo:1},
+      {id:8,nome:'Inativo',role:'avaliador',ativo:0},
+      {id:9,nome:'Executor',role:'executor',ativo:1},
+    ]));
+    render(React.createElement(PagamentoPage,{params:Promise.resolve({id:'14'})}));
+    fireEvent.click(await screen.findByText('Bônus do avaliador'));
+    const seletor=screen.getByLabelText(/Avaliador que concedeu/) as HTMLSelectElement;
+    expect(Array.from(seletor.options,o=>o.text)).toEqual(['Selecione o avaliador','Avaliadora']);
+    expect(screen.getByText('Confirmar cortesia').closest('button')).toBeDisabled();
+    fireEvent.change(seletor,{target:{value:'7'}});
+    mockUnitFetch.mockResolvedValueOnce(mockJsonResponse({ok:true}));
+    fireEvent.click(screen.getByText('Confirmar cortesia'));
+    await waitFor(()=>expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/14/itens/101',
+      expect.objectContaining({method:'PUT',body:JSON.stringify({bonus_avaliador_id:7})})));
+    await waitFor(()=>expect(screen.queryByText('Confirmar cortesia')).toBeNull());
   });
 
   it('troca o destino e pede data e dentista em cada etapa anterior',async()=>{

@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import usePageTitle from '@/lib/utils/usePageTitle';
 import { apiFetch } from '@/lib/utils/apiFetch';
 import { getExecutorDestinoInicial } from '@/lib/utils/destinoExecutor';
-import { isExecutorDisponivel } from '@/lib/utils/usuariosProfissionais';
+import { getUsuarioRoles, isExecutorDisponivel } from '@/lib/utils/usuariosProfissionais';
 import { roundMoney, criarChavesOperacao } from '@/modules/financeiro/public';
 import { buildFormaPagamentoSelectOptions, getFormaPagamentoSnapshotLabel } from '@/lib/utils/formasPagamento';
 import type { FormaPagamentoComTaxa, Usuario } from '@/lib/types';
@@ -85,6 +85,7 @@ function etapasPendentes(item:ItemAtendimento){
   return t.numero===0 ? [t.montagem||'Montagem do aparelho',...t.etapas] : t.etapas.slice(t.numero-1);
 }
 interface ItemAtendimento {
+  bonus?: {avaliador_id:number;nome:string;valor:number};
   etapa_modelo_id?:number|null;
   etapas_valores?: string | null;
   id: number;
@@ -326,6 +327,10 @@ export default function PagamentoPage({
   const [pagamentos, setPagamentos] = useState<PagamentoGrupo[]>([]);
   const [formasPagamentoDisponiveis, setFormasPagamentoDisponiveis] = useState<FormaPagamentoComTaxa[]>([]);
   const [planos, setPlanos] = useState<Record<number,Escolha[]>>({});
+  const [bonusAberto, setBonusAberto]=useState<number|null>(null);
+  const [avaliadorBonus, setAvaliadorBonus]=useState('');
+  const [salvandoBonus,setSalvandoBonus]=useState(false);
+  const [avaliadores, setAvaliadores] = useState<Usuario[]>([]);
   const [executores, setExecutores] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -349,6 +354,7 @@ export default function PagamentoPage({
   const [errosSessao, setErrosSessao] = useState<Record<string, string>>({});
 
   const carregarExecutores = useCallback(async () => {
+    setAvaliadores([]);
     try {
       const params = new URLSearchParams();
       if (currentUnidade) {
@@ -359,6 +365,7 @@ export default function PagamentoPage({
       if (!res.ok) return;
       const data: Usuario[] = await res.json();
       setExecutores(data.filter(isExecutorDisponivel));
+      if (currentUnidade) setAvaliadores(data.filter(u=>u.ativo===1 && getUsuarioRoles(u).includes('avaliador')));
     } catch {
       setExecutores([]);
     }
@@ -677,6 +684,35 @@ export default function PagamentoPage({
     }));
   }, [executores]);
 
+  const salvarBonus=async(item:ItemAtendimento)=>{
+    if(salvandoBonus || (!item.bonus && !avaliadorBonus)) return;
+    setError('');
+    setSalvandoBonus(true);
+    try{
+      const res=await unitFetch(`/api/atendimentos/${id}/itens/${item.id}`,{
+        method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({bonus_avaliador_id:item.bonus?null:Number(avaliadorBonus)})
+      });
+      if(!res.ok) throw new Error((await res.json()).error || 'Não foi possível alterar o bônus.');
+      setBonusAberto(null);
+      setAvaliadorBonus('');
+      await carregarDados();
+      setPlanos(novos => {
+        const resultado = { ...novos };
+        for (const [key, etapas] of Object.entries(novos)) {
+          const anterior = planos[Number(key)];
+          if (Number(key) !== item.id && anterior?.length === etapas.length &&
+              etapas.every((etapa, i) => etapa.nome === anterior[i].nome)) {
+            resultado[Number(key)] = anterior;
+          }
+        }
+        return resultado;
+      });
+      toast.success(item.bonus?'Bônus removido.':'Cortesia registrada.');
+    }catch(e){setError(e instanceof Error?e.message:'Erro ao alterar o bônus.');}
+    finally{setSalvandoBonus(false);}
+  };
+
   const handleSalvarDesconto = async (itemId: number) => {
     const dados = descontoEditando[itemId];
     const desconto = parseValor(dados.valor);
@@ -794,6 +830,7 @@ export default function PagamentoPage({
 
   const handleRegistrarPagamento = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (salvandoBonus || bonusAberto !== null) return;
     if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     const alocacoes: Array<{ item_id: number; etapa_modelo_id: number | null; valor: number }> = [];
 
@@ -1050,6 +1087,20 @@ export default function PagamentoPage({
         </CardContent>
       </Card>
 
+      {atendimento.itens.some(i=>i.bonus) && <Card>
+        <h2 className="font-semibold">Bônus do avaliador</h2>
+        {atendimento.itens.map(item=>item.bonus && <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-3 text-sm">
+          <div><strong>{nomeProcedimentoItem(item)}</strong> · Cortesia de {formatarMoeda(item.bonus.valor)}
+            <p className="text-muted-foreground">Concedida por {item.bonus.nome}</p>
+          </div>
+          {podeRegistrarCobranca && hasRole(['admin','atendente']) && (bonusAberto===item.id ?
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" disabled={salvandoBonus} onClick={()=>setBonusAberto(null)}>Cancelar</Button>
+              <Button loading={salvandoBonus} onClick={()=>void salvarBonus(item)}>Restaurar {formatarMoeda(item.bonus.valor)}</Button>
+            </div> : <Button variant="outline" size="xs" disabled={salvandoBonus} onClick={()=>setBonusAberto(item.id)}>Remover bônus</Button>)}
+        </div>)}
+      </Card>}
+
       {modoSomenteHistorico && (
         <Alert type="info">{mensagemModoHistorico}</Alert>
       )}
@@ -1176,12 +1227,17 @@ export default function PagamentoPage({
                             <TrocarProcedimento atendimento={atendimento} item={item} atualizar={carregarDados}
                               disabled={registrando || salvandoDestinos || enviandoOrcamento} />
                             {orcamento.botao([item], false, registrando || salvandoDestinos)}
+                            {item.valor_pago===0 && ['pago','pendente'].includes(item.status) && !lerTratamento(item.etapas_valores)?.raiz && hasRole(['admin','atendente']) &&
+                              <Button type="button" variant="outline" size="xs" disabled={salvandoBonus||registrando||salvandoDestinos||enviandoOrcamento}
+                                onClick={()=>{setAvaliadorBonus('');setBonusAberto(bonusAberto===item.id?null:item.id);setDescontosAbertos(prev=>({...prev,[item.id]:false}));}}>
+                                Bônus do avaliador
+                              </Button>}
                             {lerTratamento(item.etapas_valores)?.raiz ? <Badge color="green">Incluído no tratamento</Badge> : <Button
                               type="button"
                               variant="outline"
                               size="xs"
                               className="h-7 flex-shrink-0 px-2 py-1"
-                              onClick={() => setDescontosAbertos((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                              onClick={() => {setBonusAberto(null);setDescontosAbertos((prev) => ({ ...prev, [item.id]: !prev[item.id] }));}}
                             >
                               Desconto
                             </Button>}
@@ -1211,6 +1267,17 @@ export default function PagamentoPage({
                         </div>
                       </div>
 
+                      {bonusAberto===item.id && <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                        <p className="text-sm">Cortesia integral de <strong>{formatarMoeda(item.valor_final??item.valor)}</strong>. O paciente não será cobrado por este procedimento.</p>
+                        <Select label="Avaliador que concedeu o bônus" name={'avaliador-bonus-'+item.id} required
+                          value={avaliadorBonus} onChange={setAvaliadorBonus} disabled={salvandoBonus}
+                          options={avaliadores.map(u=>({value:String(u.id),label:u.nome}))}
+                          placeholder={avaliadores.length?'Selecione o avaliador':'Nenhum avaliador disponível nesta unidade'}/>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button variant="outline" disabled={salvandoBonus} onClick={()=>setBonusAberto(null)}>Cancelar</Button>
+                          <Button disabled={!avaliadorBonus||registrando||salvandoDestinos} loading={salvandoBonus} onClick={()=>void salvarBonus(item)}>Confirmar cortesia</Button>
+                        </div>
+                      </div>}
                       {descontosAbertos[item.id] && (
                         <div className="grid gap-3 rounded-xl border border-border bg-background p-4 md:grid-cols-[1fr_1fr_180px]">
                           <Input
@@ -1526,7 +1593,7 @@ export default function PagamentoPage({
                   variant="secondary"
                   loading={registrando}
                   disabled={
-                    formasPagamentoDisponiveis.length === 0 ||
+                    salvandoBonus || bonusAberto !== null || formasPagamentoDisponiveis.length === 0 ||
                     totalSelecionado <= 0 ||
                     (multiplasFormas && Math.abs(totalFormasPagamento - totalSelecionado) > 0.01)
                   }
@@ -1566,7 +1633,7 @@ export default function PagamentoPage({
                       <div className="flex flex-col gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-semibold">{nomeProcedimentoItem(item)}</p>
-                          <Badge color={financeiroItemBadge.color} size="sm">{financeiroItemBadge.label}</Badge>
+                          {item.bonus?<Badge color="green" size="sm">Cortesia · {item.bonus.nome}</Badge>:<Badge color={financeiroItemBadge.color} size="sm">{financeiroItemBadge.label}</Badge>}
                           {operacaoItemBadge && (
                             <Badge color={operacaoItemBadge.color} size="sm">{operacaoItemBadge.label}</Badge>
                           )}
@@ -1706,7 +1773,7 @@ export default function PagamentoPage({
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
             {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
-            <Button disabled={(temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
+            <Button disabled={salvandoBonus || bonusAberto !== null || (temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
           </CardFooter>
