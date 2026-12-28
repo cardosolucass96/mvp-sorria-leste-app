@@ -5,6 +5,9 @@ import '@testing-library/jest-dom';
 import AtendimentosPage from '@/app/atendimentos/page';
 
 const mockUnitFetch = jest.fn();
+jest.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({hasRole: (roles:string[]) => roles.includes('atendente')}),
+}));
 
 jest.mock('next/link', () => {
   function MockNextLink({
@@ -206,6 +209,7 @@ beforeEach(() => {
 describe('AtendimentosPage', () => {
   test('carrega a tela com o período padrão de hoje ou em fluxo', async () => {
     render(<AtendimentosPage />);
+    expect(await screen.findByRole('link',{name:'Planos de Ortodontia'})).toHaveAttribute('href','/atendimentos/ortodontia');
 
     await waitFor(() => expect(mockUnitFetch).toHaveBeenCalled());
 
@@ -220,7 +224,7 @@ describe('AtendimentosPage', () => {
 
     await waitFor(() => expect(mockUnitFetch).toHaveBeenCalled());
 
-    fireEvent.change(screen.getByLabelText('Período'), {
+    fireEvent.change(await screen.findByLabelText('Período'), {
       target: { value: '7dias' },
     });
 
@@ -248,7 +252,7 @@ describe('AtendimentosPage', () => {
 
     expect(screen.queryByText('Miguel Cavalcante')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lista' }));
 
     expect(screen.getByText('Miguel Cavalcante')).toBeInTheDocument();
     expect(screen.getByText('encerrado')).toBeInTheDocument();
