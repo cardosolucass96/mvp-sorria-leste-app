@@ -269,6 +269,26 @@ describe('PagamentoPage runtime', () => {
     jest.restoreAllMocks();
   });
 
+  it('seleciona Cortesia pelo método e mostra o valor integral sem cobrar', async () => {
+    mockApiFetch.mockResolvedValue(mockJsonResponse([{id:7,nome:'Avaliadora',role:'avaliador',ativo:1}]));
+    render(React.createElement(PagamentoPage,{params:Promise.resolve({id:'14'})}));
+    const forma = await screen.findByLabelText(/Forma de pagamento/);
+    const item = screen.getByRole('checkbox', {name:'Limpeza'}) as HTMLInputElement;
+    if (!item.checked) fireEvent.click(item);
+    fireEvent.change(forma,{target:{value:'-1'}});
+    expect(screen.getByText(/Limpeza · .*450,00/)).toBeVisible();
+    expect(screen.getByText(/Valor a cobrar .*0,00/)).toBeVisible();
+    expect(screen.queryByText('Abrir divisão')).toBeNull();
+    expect(screen.getByText('Confirmar cortesia').closest('button')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Avaliador que concedeu/),{target:{value:'7'}});
+    mockUnitFetch.mockResolvedValueOnce(mockJsonResponse({ok:true}));
+    fireEvent.click(screen.getByText('Confirmar cortesia'));
+    await waitFor(()=>expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/14/itens/101',
+      expect.objectContaining({method:'PUT',body:JSON.stringify({bonus_avaliador_id:7})})));
+    expect(mockUnitFetch.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
+    await waitFor(()=>expect(screen.queryByText('Confirmar cortesia')).toBeNull());
+  });
+
   it('exige avaliador ativo para confirmar cortesia sem gerar pagamento',async()=>{
     mockApiFetch.mockResolvedValue(mockJsonResponse([
       {id:7,nome:'Avaliadora',role:'executor',roles:['executor','avaliador'],ativo:1},

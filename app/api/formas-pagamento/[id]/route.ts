@@ -1,3 +1,4 @@
+import { nomeCortesia } from '@/lib/utils/cortesia';
 import { NextRequest, NextResponse } from 'next/server';
 import { execute, queryOne } from '@/lib/db';
 import { withUnitRole } from '@/lib/auth/middleware';
@@ -58,6 +59,9 @@ export const PUT = withUnitRole(['admin'], async (request: NextRequest, context)
       return NextResponse.json({ error: 'Grupo é obrigatório' }, { status: 400 });
     }
 
+    if (nomeCortesia(grupo) || nomeCortesia(subgrupo) || metodoBase === 'cortesia') {
+      return NextResponse.json({ error: 'Cortesia já está disponível como forma fixa, sem taxas.' }, { status: 400 });
+    }
     if (!isMetodoPagamentoValido(metodoBase)) {
       return NextResponse.json({ error: 'Método base inválido' }, { status: 400 });
     }

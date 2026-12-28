@@ -17,7 +17,7 @@ export async function temTabelaBonus(){
 export async function bonusDoAtendimento(id:number){
   if(!await temTabelaBonus()) return [];
   return query<{item_id:number;avaliador_id:number;nome:string;valor:number}>(`
-    SELECT b.item_id,b.avaliador_id,u.nome,b.valor FROM bonus_procedimentos b
+    SELECT b.item_id,b.avaliador_id,u.nome,b.valor,'Cortesia' AS forma_pagamento,'cortesia' AS metodo_base FROM bonus_procedimentos b
     JOIN usuarios u ON u.id=b.avaliador_id WHERE b.atendimento_id=? AND b.removido_em IS NULL`,[id]);
 }
 

@@ -48,7 +48,7 @@ test('apenas recepção e administração podem registrar bônus no pagamento',a
 test('cortesia identifica o avaliador e o operador e preserva o desconto ao desfazer',async()=>{
   db.sqlite.exec("UPDATE itens_atendimento SET valor_original=120,desconto_valor=20,desconto_motivo='Ajuste'");
   expect((await salvar({bonus_avaliador_id:2})).status).toBe(200);
-  expect((await ficha()).data).toMatchObject({total:0,total_pago:0,itens:[{valor_final:0,valor_pago:0,status:'pago',bonus:{avaliador_id:2,nome:'Avaliador',valor:100}}]});
+  expect((await ficha()).data).toMatchObject({total:0,total_pago:0,itens:[{valor_final:0,valor_pago:0,status:'pago',bonus:{avaliador_id:2,nome:'Avaliador',valor:100,forma_pagamento:'Cortesia',metodo_base:'cortesia'}}]});
   expect(db.sqlite.prepare('SELECT registrado_por FROM bonus_procedimentos').get().registrado_por).toBe(1);
   expect(db.sqlite.prepare('SELECT count(*) n FROM pagamentos').get().n).toBe(0);
   expect((await salvar({valor_final:50})).status).toBe(409);

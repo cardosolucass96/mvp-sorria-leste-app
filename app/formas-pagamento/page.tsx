@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormaDisponivel } from '@/lib/utils/cortesia';
 import { CreditCard, History, Pencil, Plus } from 'lucide-react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import usePageTitle from '@/lib/utils/usePageTitle';
@@ -51,7 +52,7 @@ const metodoBaseOptions = Object.entries(METODO_PAGAMENTO_LABELS).map(([value, l
 export default function FormasPagamentoPage() {
   usePageTitle('Formas de Pagamento');
   const unitFetch = useUnitFetch();
-  const [formas, setFormas] = useState<FormaPagamentoComTaxa[]>([]);
+  const [formas, setFormas] = useState<FormaDisponivel[]>([]);
   const [loading, setLoading] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [mostrarInativas, setMostrarInativas] = useState(false);
@@ -196,7 +197,7 @@ export default function FormasPagamentoPage() {
     }
   };
 
-  const columns = useMemo<TableColumn<FormaPagamentoComTaxa>[]>(() => ([
+  const columns = useMemo<TableColumn<FormaDisponivel>[]>(() => ([
     {
       key: 'grupo',
       label: 'Forma',
@@ -210,7 +211,7 @@ export default function FormasPagamentoPage() {
     {
       key: 'metodo_base',
       label: 'Método base',
-      render: (item) => METODO_PAGAMENTO_LABELS[item.metodo_base] || item.metodo_base,
+      render: (item) => item.metodo_base === 'cortesia' ? 'Cortesia' : METODO_PAGAMENTO_LABELS[item.metodo_base] || item.metodo_base,
     },
     {
       key: 'taxa_percentual',
@@ -234,12 +235,12 @@ export default function FormasPagamentoPage() {
     {
       key: 'updated_at',
       label: 'Atualizada em',
-      render: (item) => formatarDataHora(item.updated_at),
+      render: (item) => item.metodo_base === 'cortesia' ? '—' : formatarDataHora(item.updated_at),
     },
     {
       key: 'acoes',
       label: 'Ações',
-      render: (item) => (
+      render: (item) => item.metodo_base === 'cortesia' ? <span className="text-xs text-muted-foreground">Fixa · sem cobrança</span> : (
         <div className="flex gap-2">
           <Button type="button" variant="secondary" onClick={() => void abrirEdicao(item.id)}>
             <Pencil className="h-4 w-4" />
