@@ -278,3 +278,51 @@ test('consulta pontual confirma somente a assinatura do paciente e ainda exige o
     expect((await enviar()).status).toBe(200);
   } finally { api.mockRestore(); }
 });
+
+describe('Sincronização automática de assinatura',()=>{
+  beforeEach(async()=>{
+    const {__setMockEnv} = await import('../../__mocks__/opennextjs-cloudflare');
+    __setMockEnv({AUTENTIQUE_API_TOKEN:'teste',AUTENTIQUE_WEBHOOK_SECRET:'teste-webhook'});
+    db.sqlite.exec(`DELETE FROM termos_atendimento;
+      INSERT INTO termos_digitais(id,cliente_id,unidade_id,termo_slug,termo_titulo,signatario_nome,
+        placeholders_json,html_renderizado,autentique_document_id,autentique_signature_public_id,autentique_short_link)
+        VALUES(1,1,1,'teste','Termo','Teste','{}','texto','doc','paciente','link')`);
+  });
+  test('notificação plana da Autentique atualiza a ficha uma vez e mantém o vínculo manual', async()=>{
+    const {POST} = await import('@/app/api/webhooks/autentique/route');
+    const {NextRequest} = await import('next/server');
+    const {createHmac} = await import('node:crypto');
+    const assinatura = '2026-12-28T14:07:15.000Z';
+    const notificar = async (public_id:string) => {
+      const body = JSON.stringify({event:{id:'evt-'+public_id,type:'signature.accepted',
+        data:{object:'signature',public_id,document:'doc',signed:assinatura}}});
+      const hmac = createHmac('sha256','teste-webhook').update(body).digest('hex');
+      return POST(new NextRequest('https://example.test/api/webhooks/autentique',{
+        method:'POST',headers:{'x-autentique-signature':hmac},body,
+      }));
+    };
+    expect((await notificar('outro')).status).toBe(200);
+    expect(one('SELECT status FROM termos_digitais').status).toBe('criado');
+    expect((await notificar('paciente')).status).toBe(200);
+    expect(one('SELECT status, signed_at FROM termos_digitais')).toEqual({status:'assinado',signed_at:assinatura});
+    expect(await (await notificar('paciente')).json()).toMatchObject({duplicate:true});
+    expect((await enviar()).status).toBe(409);
+  });
+  test('sem notificação, sincroniza o registro correto e evita repetir consultas entre abas',async()=>{
+    const {POST} = await import('@/app/api/clientes/[id]/termos-digitais/route');
+    const consultar=()=>callRoute(POST,'/api/clientes/1/termos-digitais',{method:'POST',body:{automatico:true}},ctx());
+    const api=jest.spyOn(global,'fetch');
+    const resposta=(signed:unknown)=>Response.json({data:{document:{id:'doc',signatures:[{public_id:'paciente',signed,rejected:null}]}}});
+    try {
+      api.mockResolvedValueOnce(resposta(null)).mockResolvedValueOnce(resposta({created_at:'2026-12-28T14:07:00Z'}));
+      await Promise.all([consultar(),consultar()]);
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(one('SELECT status FROM termos_digitais').status).toBe('criado');
+      db.sqlite.exec('UPDATE consultas_assinatura SET proxima=0');
+      expect((await consultar()).data).toMatchObject({status:'assinado'});
+      await consultar();
+      expect(api).toHaveBeenCalledTimes(2);
+      expect((await enviar()).status).toBe(409);
+    } finally { api.mockRestore(); }
+  });
+});

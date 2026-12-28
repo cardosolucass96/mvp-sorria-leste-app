@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 
-export function useAtualizarAssinaturas(ativo: boolean, atualizar: () => Promise<void>, intervalo = 4000) {
+export function useAtualizarAssinaturas(ativo: boolean, atualizar: () => Promise<void>, intervalo = 2000) {
   useEffect(() => {
     if (!ativo) return;
     let consultando = false;
@@ -21,6 +21,35 @@ export function useAtualizarAssinaturas(ativo: boolean, atualizar: () => Promise
       document.removeEventListener('visibilitychange', conferir);
     };
   }, [ativo, atualizar, intervalo]);
+}
+
+// O webhook continua sendo a via imediata. Se faltar, conferir a origem sem
+// interromper as leituras locais, inclusive quando a API externa está lenta.
+export function useSincronizarPendentes(cliente: number | string, ativo: boolean) {
+  const consultar = useUnitFetch();
+  useEffect(() => {
+    if (!ativo) return;
+    let executando = false;
+    const verificar = async () => {
+      if (document.hidden || executando) return;
+      executando = true;
+      try {
+        await consultar(`/api/clientes/${cliente}/termos-digitais`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({automatico:true}),
+        });
+      } catch { /* Uma indisponibilidade não libera a execução. Repetir no próximo ciclo. */ }
+      finally { executando = false; }
+    };
+    const inicio = window.setTimeout(verificar, 2500);
+    const timer = window.setInterval(verificar, 10000);
+    document.addEventListener('visibilitychange', verificar);
+    return () => {
+      window.clearTimeout(inicio);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', verificar);
+    };
+  }, [ativo, cliente, consultar]);
 }
 
 export default function VerificarAssinatura({cliente, termo, atualizar}: {

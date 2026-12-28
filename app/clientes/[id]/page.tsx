@@ -1,5 +1,5 @@
 'use client';
-import VerificarAssinatura, { useAtualizarAssinaturas } from '@/components/domain/VerificarAssinatura';
+import VerificarAssinatura, { useAtualizarAssinaturas, useSincronizarPendentes } from '@/components/domain/VerificarAssinatura';
 import TratamentosCliente from '@/components/domain/TratamentosCliente';
 
 import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
@@ -516,8 +516,10 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       }));
     } catch { /* Preservar a lista até a próxima consulta. */ }
   }, [id]);
-  useAtualizarAssinaturas((abaAtiva === 'anexos' || !!(modalTermoAberto && termoDigitalGerado))
-    && termosDigitais.some(t => ['criado','visualizado'].includes(t.status)), atualizarAssinaturas);
+  const acompanharTermos = (abaAtiva === 'anexos' || !!(modalTermoAberto && termoDigitalGerado))
+    && termosDigitais.some(t => ['criado','visualizado'].includes(t.status));
+  useSincronizarPendentes(id, acompanharTermos && hasRole(['admin','atendente']));
+  useAtualizarAssinaturas(acompanharTermos, atualizarAssinaturas);
 
   const carregarPreviewTermoDigital = useCallback(async (
     slug: string,
