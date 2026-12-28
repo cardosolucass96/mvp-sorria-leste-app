@@ -57,7 +57,8 @@ describe('GET /api/formas-pagamento', () => {
     const { status, data } = await callRoute<Array<{ grupo: string }>>(listFormas, '/api/formas-pagamento');
 
     expect(status).toBe(200);
-    expect(data).toHaveLength(1);
+    expect(data).toHaveLength(2);
+    expect(data[1]).toMatchObject({grupo:'Cortesia',metodo_base:'cortesia',taxa_fixa:0,taxa_percentual:0,ativo:1});
     expect(data[0].grupo).toBe('Cartão Crédito');
   });
 });

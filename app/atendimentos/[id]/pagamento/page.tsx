@@ -19,6 +19,7 @@ import { apiFetch } from '@/lib/utils/apiFetch';
 import { getExecutorDestinoInicial } from '@/lib/utils/destinoExecutor';
 import { getUsuarioRoles, isExecutorDisponivel } from '@/lib/utils/usuariosProfissionais';
 import { roundMoney, criarChavesOperacao } from '@/modules/financeiro/public';
+import { CORTESIA, nomeCortesia, type FormaDisponivel } from '@/lib/utils/cortesia';
 import { buildFormaPagamentoSelectOptions, getFormaPagamentoSnapshotLabel } from '@/lib/utils/formasPagamento';
 import type { FormaPagamentoComTaxa, Usuario } from '@/lib/types';
 import { useAuth } from '@/contexts/AuthContext';
@@ -382,7 +383,9 @@ export default function PagamentoPage({
       if (!resAtendimento.ok) throw new Error('Atendimento não encontrado');
       const atendimentoData: Atendimento = await resAtendimento.json();
       const pagamentosData: PagamentoGrupo[] = await resPagamentos.json();
-      const formasData: FormaPagamentoComTaxa[] = resFormas.ok ? await resFormas.json() : [];
+      const lista: FormaDisponivel[] = resFormas.ok ? await resFormas.json() : [];
+      const formasData = lista.filter((f): f is FormaPagamentoComTaxa =>
+        f.metodo_base !== 'cortesia' && !nomeCortesia(f.grupo) && !nomeCortesia(f.subgrupo || ''));
       setAtendimento(atendimentoData);
       const iniciais:Record<number,Escolha[]>={};
       setPagamentos(Array.isArray(pagamentosData) ? pagamentosData : []);
@@ -637,6 +640,17 @@ export default function PagamentoPage({
     return itemIdsSelecionados.size;
   }, [linhasMap, selecoesPagamento]);
 
+  const cortesia = !multiplasFormas && formaPagamentoId === String(CORTESIA.id);
+  const itemCortesia = cortesia && procedimentosSelecionadosCount === 1
+    ? atendimento?.itens.find(item => {
+        const linhasItem = linhasPorItem.get(item.id) ?? [];
+        return linhasItem.length > 0 && linhasItem.every(l => selecoesPagamento[l.key]?.selected)
+          && item.valor_pago === 0 && ['pendente','pago'].includes(item.status)
+          && !lerTratamento(item.etapas_valores)?.raiz
+          && Math.abs(totalSelecionado - (item.valor_final ?? item.valor)) < 0.005;
+      })
+    : undefined;
+
   const selecionouApenasSessoes = useMemo(() => {
     const linhasSelecionadas = Object.entries(selecoesPagamento)
       .filter(([, selecao]) => selecao.selected)
@@ -832,6 +846,10 @@ export default function PagamentoPage({
     event.preventDefault();
     if (salvandoBonus || bonusAberto !== null) return;
     if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
+    if (cortesia) {
+      if (itemCortesia && avaliadorBonus && !salvandoDestinos) await salvarBonus(itemCortesia);
+      return;
+    }
     const alocacoes: Array<{ item_id: number; etapa_modelo_id: number | null; valor: number }> = [];
 
     for (const [key, selecao] of Object.entries(selecoesPagamento)) {
@@ -1227,7 +1245,7 @@ export default function PagamentoPage({
                             <TrocarProcedimento atendimento={atendimento} item={item} atualizar={carregarDados}
                               disabled={registrando || salvandoDestinos || enviandoOrcamento} />
                             {orcamento.botao([item], false, registrando || salvandoDestinos)}
-                            {item.valor_pago===0 && ['pago','pendente'].includes(item.status) && !lerTratamento(item.etapas_valores)?.raiz && hasRole(['admin','atendente']) &&
+                            {!cortesia && item.valor_pago===0 && ['pago','pendente'].includes(item.status) && !lerTratamento(item.etapas_valores)?.raiz && hasRole(['admin','atendente']) &&
                               <Button type="button" variant="outline" size="xs" disabled={salvandoBonus||registrando||salvandoDestinos||enviandoOrcamento}
                                 onClick={()=>{setAvaliadorBonus('');setBonusAberto(bonusAberto===item.id?null:item.id);setDescontosAbertos(prev=>({...prev,[item.id]:false}));}}>
                                 Bônus do avaliador
@@ -1436,7 +1454,7 @@ export default function PagamentoPage({
             <form onSubmit={handleRegistrarPagamento} className="flex flex-col gap-4">
               {formasPagamentoDisponiveis.length === 0 && (
                 <Alert type="warning">
-                  Nenhuma forma de pagamento ativa foi configurada para esta unidade. Cadastre ao menos uma forma ativa para registrar a cobrança.
+                  Somente Cortesia está disponível. Cadastre uma forma ativa para receber pagamentos.
                 </Alert>
               )}
 
@@ -1445,11 +1463,24 @@ export default function PagamentoPage({
                   <Select
                     label="Forma de pagamento"
                     name="forma_pagamento_id"
-                    options={formasPagamentoOptions}
+                    options={[...formasPagamentoOptions, { value: String(CORTESIA.id), label: CORTESIA.grupo }]}
                     value={formaPagamentoId}
-                    onChange={setFormaPagamentoId}
-                    placeholder={formasPagamentoDisponiveis.length > 0 ? 'Selecione...' : 'Cadastre uma forma'}
+                    disabled={salvandoBonus || registrando}
+                    onChange={valor => { setFormaPagamentoId(valor); setBonusAberto(null); setAvaliadorBonus(''); }}
+                    placeholder="Selecione..."
                   />
+                  {cortesia ? <>
+                    <Select label="Avaliador que concedeu a cortesia" name="avaliador_cortesia" required
+                      value={avaliadorBonus} onChange={setAvaliadorBonus} disabled={salvandoBonus || !itemCortesia}
+                      options={avaliadores.map(u=>({value:String(u.id),label:u.nome}))}
+                      placeholder={avaliadores.length ? 'Selecione o avaliador' : 'Nenhum avaliador disponível nesta unidade'} />
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 text-sm md:col-span-2">
+                      {itemCortesia ? <div className="flex flex-wrap justify-between gap-3">
+                        <span>{nomeProcedimentoItem(itemCortesia)} · {formatarMoeda(totalSelecionado)}</span>
+                        <strong>Valor a cobrar {formatarMoeda(0)}</strong>
+                      </div> : 'Selecione um único procedimento inteiro, sem pagamentos anteriores, para conceder a cortesia.'}
+                    </div>
+                  </> : <>
                   <Input
                     label="Observações"
                     name="observacoes_pagamento"
@@ -1473,6 +1504,7 @@ export default function PagamentoPage({
                       </div>
                     </div>
                   </div>
+                  </>}
                 </div>
               ) : (
                 <div className="flex flex-col gap-4 rounded-xl border border-border bg-muted/20 p-4">
@@ -1569,6 +1601,13 @@ export default function PagamentoPage({
                 </div>
               )}
 
+              {cortesia ? <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">Cortesia integral, sem taxa ou entrada no caixa.</p>
+                <Button type="submit" loading={salvandoBonus}
+                  disabled={!itemCortesia || !avaliadorBonus || registrando || salvandoDestinos || enviandoOrcamento || bonusAberto !== null}>
+                  Confirmar cortesia
+                </Button>
+              </div> : <>
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <p className="text-sm text-muted-foreground">
                   Precisa dividir em mais de uma forma?
@@ -1601,6 +1640,7 @@ export default function PagamentoPage({
                   Confirmar pagamento
                 </Button>
               </div>
+              </>}
             </form>
           </CardFooter>
         </Card>

@@ -1,4 +1,5 @@
 import 'server-only';
+import { CORTESIA, nomeCortesia } from '@/lib/utils/cortesia';
 import { serviceResult, type ServiceResult } from '@/shared/result';
 import { roundMoney } from '@/shared/money';
 import { buscarFormaPagamentoDaUnidade, calcularValorLiquido, calcularValorTaxa, isMetodoPagamentoValido } from '@/lib/helpers/formasPagamento';
@@ -22,9 +23,12 @@ export async function normalizarFormasPagamento(
     }
 
     const formaPagamentoId = Number(forma.forma_pagamento_id ?? 0);
+    if (formaPagamentoId === CORTESIA.id || String(forma.metodo) === CORTESIA.metodo_base) {
+      return { error: serviceResult({ error: 'Cortesia não gera recebimento.' }, { status: 400 }) };
+    }
     if (Number.isFinite(formaPagamentoId) && formaPagamentoId > 0) {
       const configuracao = await buscarFormaPagamentoDaUnidade(formaPagamentoId, unidadeId);
-      if (!configuracao || !configuracao.ativo) {
+      if (!configuracao || !configuracao.ativo || nomeCortesia(configuracao.grupo) || nomeCortesia(configuracao.subgrupo || '')) {
         return {
           error: serviceResult(
             { error: 'Forma de pagamento inválida, inativa ou de outra unidade' },

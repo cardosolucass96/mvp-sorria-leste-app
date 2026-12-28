@@ -1,3 +1,4 @@
+import { CORTESIA, nomeCortesia } from '@/lib/utils/cortesia';
 import { NextRequest, NextResponse } from 'next/server';
 import { execute, queryOne } from '@/lib/db';
 import { withUnitRole } from '@/lib/auth/middleware';
@@ -20,7 +21,7 @@ export const GET = withUnitRole(['admin', 'atendente'], async (request, context)
     await garantirEsquemaFormasPagamento();
     const incluirInativas = request.nextUrl.searchParams.get('inativos') === 'true';
     const formas = await listarFormasPagamentoDaUnidade(context.unidadeId, { incluirInativas });
-    return NextResponse.json(formas);
+    return NextResponse.json([...formas, { ...CORTESIA, unidade_id: context.unidadeId }]);
   } catch (error) {
     console.error('Erro ao buscar formas de pagamento:', error);
     return NextResponse.json({ error: 'Erro ao buscar formas de pagamento' }, { status: 500 });
@@ -43,6 +44,9 @@ export const POST = withUnitRole(['admin'], async (request: NextRequest, context
       return NextResponse.json({ error: 'Grupo é obrigatório' }, { status: 400 });
     }
 
+    if (nomeCortesia(grupo) || nomeCortesia(subgrupo) || metodoBase === 'cortesia') {
+      return NextResponse.json({ error: 'Cortesia já está disponível como forma fixa, sem taxas.' }, { status: 400 });
+    }
     if (!isMetodoPagamentoValido(metodoBase)) {
       return NextResponse.json({ error: 'Método base inválido' }, { status: 400 });
     }
