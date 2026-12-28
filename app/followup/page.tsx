@@ -1,5 +1,6 @@
 'use client';
 
+import FollowupOrto from '@/components/domain/FollowupOrto';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -1024,6 +1025,7 @@ export default function FollowupPage() {
         }
       />
 
+      {hasRole(['admin','atendente']) && <FollowupOrto key={currentUnidade}/>}
       <div className="flex flex-wrap gap-2">
         {PERIODO_FOLLOWUP_OPTIONS.map((periodo) => (
           <Button

@@ -6,6 +6,8 @@ export type Tratamento = {
   etapas: string[];
   numero: number;
   raiz?: number;
+  legado?: boolean;
+  extras?: string[];
   limpezas?: number;
   clareamento?: number;
   realizados?: string[];

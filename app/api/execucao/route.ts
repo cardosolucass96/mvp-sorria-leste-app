@@ -1,3 +1,4 @@
+import { categoriaDaSessaoSql } from '@/lib/helpers/planosAntigos';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
@@ -79,10 +80,10 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       AND i.status IN ('pago', 'executando')
       AND NOT ${await itemForaDaVisitaSql()}
       AND (i.executor_id = ? OR i.executor_id IS NULL)
-      AND (COALESCE(p.categoria_id, a.categoria_id) IS NULL OR EXISTS (
+      AND (${categoriaDaSessaoSql} IS NULL OR EXISTS (
         SELECT 1 FROM categoria_roles cr
         INNER JOIN usuarios profissional ON profissional.id = ? AND profissional.ativo = 1
-        WHERE cr.categoria_id = COALESCE(p.categoria_id, a.categoria_id)
+        WHERE cr.categoria_id = ${categoriaDaSessaoSql}
           AND (cr.role = profissional.role OR EXISTS (
             SELECT 1 FROM usuario_roles ur
             WHERE ur.usuario_id = profissional.id AND ur.role = cr.role

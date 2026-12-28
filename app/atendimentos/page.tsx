@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
 import { useRef, useState, useEffect, useCallback } from 'react';
@@ -42,6 +43,7 @@ const OPCOES_PERIODO = [
 
 export default function AtendimentosPage() {
   usePageTitle('Atendimentos');
+  const {hasRole} = useAuth();
   const unitFetch = useUnitFetch();
   const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +118,7 @@ export default function AtendimentosPage() {
         icon={<ClipboardList className="w-7 h-7" />}
         description="Pipeline de atendimentos"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <ViewModeToggle
               options={[
                 { key: 'kanban', label: 'Kanban' },
@@ -125,6 +127,9 @@ export default function AtendimentosPage() {
               active={viewMode}
               onChange={(key) => setViewMode(key as 'kanban' | 'lista')}
             />
+            {hasRole(['admin','atendente']) && (
+              <Link href="/atendimentos/ortodontia" className="btn btn-secondary">Planos de Ortodontia</Link>
+            )}
             <Link href="/atendimentos/novo" className="btn btn-primary">
               + Novo Atendimento
             </Link>
