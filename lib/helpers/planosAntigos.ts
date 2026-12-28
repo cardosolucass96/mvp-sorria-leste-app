@@ -104,5 +104,5 @@ export function parametros(unidade:number) {
 // Para retornos legados, a venda preserva o procedimento original e a visita
 // usa a categoria de Ortodontia. Os demais itens seguem a regra do catálogo.
 export const categoriaDaSessaoSql = `CASE WHEN CASE WHEN json_valid(i.etapas_valores)
-  THEN json_extract(i.etapas_valores,'$.tratamento.legado') END=1
+  THEN (json_extract(i.etapas_valores,'$.tratamento.legado')=1 OR json_extract(i.etapas_valores,'$.tratamento.filaOrto')=1) END=1
   THEN a.categoria_id ELSE COALESCE(p.categoria_id, a.categoria_id) END`;

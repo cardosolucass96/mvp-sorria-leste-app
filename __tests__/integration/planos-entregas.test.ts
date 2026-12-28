@@ -300,6 +300,25 @@ describe('Planos de Ortodontia antigos',()=>{
     db.sqlite.exec('DELETE FROM anexos_cliente');
     expect((await operar({acao:'manutencao',saldo:1})).status).toBe(409);
   });
+  test('desfazer chegada arquiva só a visita livre e permite reabrir a mesma manutenção',async()=>{
+    await operar({acao:'saldo',saldo:7,referencia:'2020-07-21'});
+    expect((await operar({acao:'manutencao',saldo:7})).status).toBe(200);
+    const desfazer=(visita=2)=>operar({acao:'desfazer_chegada',visita});
+    expect((await desfazer(1)).status).toBe(409);
+    db.sqlite.exec('UPDATE itens_atendimento SET executor_id=2 WHERE id=2');
+    expect((await desfazer()).status).toBe(409);
+    db.sqlite.exec('UPDATE itens_atendimento SET executor_id=NULL WHERE id=2');
+    expect((await desfazer()).status).toBe(200);
+    expect((await desfazer()).status).toBe(409);
+    expect(one('SELECT status FROM atendimentos WHERE id=2').status).toBe('encerrado');
+    expect(one('SELECT count(*) n FROM itens_atendimento').n).toBe(1);
+    expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(600);
+    expect(one('SELECT plano_numero FROM orto_chegadas_arquivadas').plano_numero).toBe(6);
+    expect(await saldo()).toMatchObject({saldo:7,visita:null});
+    expect((await operar({acao:'manutencao',saldo:7})).status).toBe(200);
+    expect(await saldo()).toMatchObject({saldo:7,visita:3});
+  });
+
   test('sete sessões restantes sem gerar outra venda', async ()=>{
     db.sqlite.exec('DELETE FROM termos_atendimento');
     const inicio={acao:'saldo',saldo:7,referencia:'2020-07-21'};
@@ -382,4 +401,16 @@ test.each(['PLANO ANUAL','Pacote Anual Prime','PLANO SEMESTRAL'])('ficha prevê 
   expect(await ficha()).toMatchObject([{visita:2,saldo:total}]);
   await concluir(2,2);
   expect(await ficha()).toMatchObject([{saldo:total-1}]);
+});
+
+test('chegada pela ficha exige vínculo e encaminha somente a sessão para a fila orto',async()=>{
+  await venda(1,300);
+  await concluir(1,2);
+  db.sqlite.exec("INSERT INTO categorias(id,nome,slug) VALUES(2,'Ortodontia','orto')");
+  const abrir=(raiz:number)=>callRoute(chegou,'/api/agendamentos/1/chegou',{method:'POST',body:{
+    via_agenda:true,agendamento_ids:[1],plano_orto:raiz,cliente_id:1}},ctx(1));
+  expect((await abrir(2)).status).toBe(409);
+  expect((await abrir(1)).data).toMatchObject({categoria_id:2,status:'em_execucao'});
+  expect((await abrir(1)).status).not.toBe(201);
+  expect(one('SELECT count(*) n FROM pagamentos').n).toBe(1);
 });

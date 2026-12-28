@@ -77,6 +77,8 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     const hojeRange = getClinicDayUtcRange();
     const body = await request.json().catch(() => ({})) as {
       via_agenda?: boolean;
+      plano_orto?: number;
+      cliente_id?: number;
       termo?: string;
       agendamento_ids?: unknown;
       dentes_por_agendamento?: Record<string, unknown>;
@@ -206,6 +208,15 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     let montagemAnterior=false;
     let termoPlano:string|null=null;
     const unico=agendamentosHoje.length===1 ? vinculos.get(agendamentoId) : undefined;
+    let filaOrto:number|undefined;
+    if(body.plano_orto!==undefined){
+      if(!quitado || !unico || unico.raiz!==body.plano_orto || unico.cliente_id!==body.cliente_id ||
+        lerTratamento(unico.roteiro)?.tipo!=='manutencao'){
+        return NextResponse.json({error:'Plano ou sessão indisponível. Atualize a ficha.'},{status:409});
+      }
+      filaOrto=(await queryOne<{id:number}>("SELECT id FROM categorias WHERE slug='orto' AND ativo=1"))?.id;
+      if(!filaOrto) return NextResponse.json({error:'A fila de Ortodontia precisa estar ativa.'},{status:409});
+    }
     if (quitado && unico && lerTratamento(unico.roteiro)?.tipo==='manutencao') {
       await prepararVinculos();
       const origem=await queryOne<{montagem:string; documento:string|null}>(`
@@ -499,7 +510,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
         );
       }
 
-      const categoriaId = await resolverCategoriaAtendimentoAgenda(
+      const categoriaId = filaOrto ?? await resolverCategoriaAtendimentoAgenda(
         agendamentosProcedimento.map(ag => ag.procedimento_id!)
       );
       if (categoriaId === null) {
@@ -545,6 +556,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
         }
 
         const tratamentoRetorno=retorno ? lerTratamento(retorno.roteiro) : null;
+        if (tratamentoRetorno && filaOrto) tratamentoRetorno.filaOrto=true;
         if (tratamentoRetorno && montagemAnterior) tratamentoRetorno.montagemAnterior=true;
         const roteiro = gravarTratamento(retorno ? tratamentoRetorno
           : !etapaModeloId && (!ag.pago || !ag.atendimento_origem_id) ? await tratamentoDoCadastro(procedimento) : null);

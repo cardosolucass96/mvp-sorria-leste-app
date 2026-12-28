@@ -2610,7 +2610,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               <Plus className="w-4 h-4 mr-1.5" /> Novo Agendamento
             </Button>
           </div>
-          <AgendaPlanoCliente key={id+'-'+currentUnidade} {...agendaPlano}/>
+          <AgendaPlanoCliente key={id+'-'+currentUnidade} {...agendaPlano} admin={hasRole(['admin'])}
+            recarregar={()=>{void Promise.allSettled([carregarFicha(),carregarAgendamentos(),carregarFollowups()]);}}/>
           {!agendamentos.length ? agendaPlano.planos.length || agendaPlano.erro ? null : (
             <p className="text-center py-8 text-muted">Nenhum agendamento registrado</p>
           ) : (

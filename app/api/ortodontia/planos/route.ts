@@ -1,3 +1,4 @@
+import { desfazerChegadaOrto } from '@/lib/helpers/desfazerChegadaOrto';
 import { planosDaAgenda, prever } from '@/lib/helpers/agendaPlanos';
 import { beneficiosAnuais } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
@@ -43,6 +44,14 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
   if (!p) return erro('Plano quitado não encontrado na unidade.',404);
   if (leitura) {
     return resposta(await query(`SELECT chave,nome,created_at FROM (${documentosSql}) WHERE cliente_id=? ORDER BY created_at DESC,chave`,[p.cliente_id]));
+  }
+  if (dados?.acao==='desfazer_chegada') {
+    if (!userHasAnyRole(context.user,['admin'])) return erro('Apenas administradores podem desfazer a chegada.',403);
+    if (!p.visita || dados.visita!==p.visita) return erro('Confira o atendimento atual do plano.');
+    try {
+      if(await desfazerChegadaOrto(raiz,p.visita,unidade,usuario)) return resposta({ok:true});
+      return erro('A visita já foi assumida ou possui outros registros. Não é possível desfazer a chegada.');
+    } catch {return erro('Não foi possível arquivar a visita. Confira a fila antes de tentar novamente.');}
   }
   if (dados?.acao==='saldo') {
     if (p.inicial!==null) return erro('Saldo já confirmado.');

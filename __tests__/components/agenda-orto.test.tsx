@@ -21,3 +21,36 @@ test('sete previsões a cada 30 dias, sem reserva e com uma única chegada',asyn
   expect(await screen.findByText(/Termo dispensado/)).toBeVisible();
   expect(mockFetch).toHaveBeenCalledTimes(1);
 });
+
+import AgendaPlanoCliente from '@/components/domain/AgendaPlanoCliente';
+import type { PlanoAgenda } from '@/components/domain/AgendaOrto';
+
+const plano={
+  raiz:5,cliente_id:11,cliente:'Paciente',plano:'Anual',atendimento_id:1,total:12,saldo:2,
+  inicioPrevisao:'2026-12-28',dispensado:1,inicial:7,
+  previsoes:[{dia:'2026-12-28',numero:11,beneficios:[]},{dia:'2027-01-27',numero:12,beneficios:[]}]
+} as unknown as PlanoAgenda;
+
+test.each([undefined,42])('recepção abre uma única manutenção pela ficha, agendamento %s',async agendamento=>{
+  const atualizar=jest.fn();
+  mockFetch.mockReset().mockResolvedValue({ok:true,status:201,json:async()=>({status:'em_execucao'})});
+  render(<AgendaPlanoCliente planos={[{...plano,agendamento}]} atualizar={atualizar} erro={false}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Chegou'}));
+  expect(mockFetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Enviar à fila de Ortodontia'));
+  await screen.findByRole('button',{name:'Chegou'});
+  expect(atualizar).toHaveBeenCalledTimes(1);
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  const [url,init]=mockFetch.mock.calls[0];
+  expect(url).toBe(agendamento?'/api/agendamentos/42/chegou':'/api/ortodontia/planos');
+  expect(JSON.parse(init.body)).toMatchObject(agendamento?{agendamento_ids:[42],plano_orto:5,cliente_id:11}:
+    {acao:'manutencao',raiz:5,saldo:2});
+});
+
+test('ficha bloqueia chegada duplicada, falta e montagem pendente',()=>{
+  render(<AgendaPlanoCliente planos={[{...plano,visita:20},{...plano,raiz:6,status:'faltou'},
+    {...plano,raiz:7,montagem:1}]} atualizar={jest.fn()} erro={false}/>);
+  expect(screen.queryByText('Chegou')).not.toBeInTheDocument();
+  expect(screen.queryByText('Desfazer chegada')).not.toBeInTheDocument();
+  expect(screen.getByText('Em atendimento · #20')).toHaveAttribute('href','/atendimentos/20');
+});
