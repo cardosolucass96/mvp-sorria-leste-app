@@ -671,8 +671,12 @@ export default function AgendaPage() {
     if (novoProcedimentos.length === 0) {
       try {
         const res = await apiFetch('/api/procedimentos');
-        setNovoProcedimentos(await res.json() as Procedimento[]);
-      } catch {}
+        const lista = await res.json();
+        if (!res.ok || !Array.isArray(lista)) throw new Error('Resposta inválida');
+        setNovoProcedimentos(lista);
+      } catch {
+        mostrarNovoError('Não foi possível carregar os procedimentos. Tente abrir o agendamento novamente.');
+      }
     }
 
     if (options.clienteId) {

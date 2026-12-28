@@ -1,10 +1,12 @@
 'use client';
 
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
 import { useState, useEffect, useCallback } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import Link from 'next/link';
 import { CreditCard, Clock, Banknote } from 'lucide-react';
-import { PageHeader, Alert, StatCard, Table, LoadingState, Button } from '@/components/ui';
+import { PageHeader, StatCard, Table, LoadingState, Button } from '@/components/ui';
 import type { TableColumn } from '@/components/ui/Table';
 import { formatarMoeda, formatarData } from '@/lib/utils/formatters';
 import usePageTitle from '@/lib/utils/usePageTitle';
@@ -31,9 +33,10 @@ export default function PagamentosPage() {
 
   const carregarDados = useCallback(async () => {
     try {
-      // Carrega atendimentos
+      setLoading(true);
       const resAtend = await unitFetch('/api/atendimentos');
       const atendData = await resAtend.json();
+      if (!resAtend.ok || !Array.isArray(atendData)) throw new Error('Falha ao consultar atendimentos');
       
       // Filtra apenas aguardando_pagamento
       const aguardando = atendData.filter(
@@ -44,6 +47,7 @@ export default function PagamentosPage() {
       const atendimentosComTotais: AtendimentoComTotais[] = await Promise.all(
         aguardando.map(async (a: Atendimento) => {
           const resDetalhe = await unitFetch(`/api/atendimentos/${a.id}`);
+          if (!resDetalhe.ok) throw new Error('Falha ao consultar pagamento');
           const detalhe = await resDetalhe.json();
           return {
             ...a,
@@ -53,6 +57,7 @@ export default function PagamentosPage() {
         })
       );
       
+      setError('');
       setAtendimentos(atendimentosComTotais);
     } catch (error) {
       console.error('Erro ao carregar dados:', error);
@@ -67,6 +72,7 @@ export default function PagamentosPage() {
   }, [carregarDados]);
 
   if (loading) return <LoadingState />;
+  if (error) return <FalhaConsulta dados="os pagamentos" repetir={carregarDados} />;
 
   const atendColumns: TableColumn<AtendimentoComTotais>[] = [
     { key: 'cliente_nome', label: 'Cliente' },
@@ -79,7 +85,7 @@ export default function PagamentosPage() {
 
   return (
     <div className="space-y-6">
-      {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}
+
 
       <PageHeader title="Pagamentos" icon={<CreditCard className="w-7 h-7" />} description="Gerencie pagamentos pendentes" />
 

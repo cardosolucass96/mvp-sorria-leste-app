@@ -6,6 +6,7 @@ import { AlertTriangle } from 'lucide-react';
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   fallback?: React.ReactNode;
+  resetKey?: string;
 }
 
 interface ErrorBoundaryState {
@@ -31,6 +32,12 @@ export default class ErrorBoundary extends React.Component<ErrorBoundaryProps, E
     console.error('ErrorBoundary caught:', error, errorInfo);
   }
 
+  componentDidUpdate(prev: ErrorBoundaryProps) {
+    if (this.state.hasError && this.props.resetKey !== prev.resetKey) {
+      this.setState({ hasError: false, error: null });
+    }
+  }
+
   render() {
     if (this.state.hasError) {
       if (this.props.fallback) {
@@ -43,13 +50,16 @@ export default class ErrorBoundary extends React.Component<ErrorBoundaryProps, E
             <AlertTriangle className="w-12 h-12 text-warning-500" aria-hidden="true" />
             <h2 className="text-lg font-semibold text-foreground">Algo deu errado</h2>
             <p className="text-sm text-muted-foreground">
-              Ocorreu um erro inesperado. Tente recarregar a página.
+              Não foi possível exibir esta tela. Tente novamente ou abra outra opção no menu.
             </p>
               <button
                 onClick={() => this.setState({ hasError: false, error: null })}
                 className="inline-flex items-center justify-center font-medium rounded-lg px-4 py-2 text-sm bg-primary text-primary-foreground hover:bg-primary/95 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring"
               >
               Tentar novamente
+            </button>
+            <button type="button" onClick={() => window.location.reload()} className="text-sm underline">
+              Recarregar página
             </button>
           </div>
         </div>

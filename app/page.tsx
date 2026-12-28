@@ -1,5 +1,7 @@
 'use client';
 
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
 import Link from 'next/link';
 import { useEffect, useState, useCallback } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -98,8 +100,10 @@ export default function Home() {
         : (effectiveRole || user?.role);
       const response = await unitFetch(`/api/dashboard?usuario_id=${user?.id}&role=${roleParaAPI}`);
       const data = await response.json();
+      if (!response.ok || !data || data.error) throw new Error('Falha ao consultar painel');
       setStats(data);
     } catch (error) {
+      setStats(null);
       console.error('Erro ao carregar dashboard:', error);
     } finally {
       setLoading(false);
@@ -115,6 +119,8 @@ export default function Home() {
   if (loading) {
     return <LoadingState text="Carregando painel..." />;
   }
+
+  if (!stats) return <FalhaConsulta dados="o painel" repetir={carregarDados} />;
 
   // ===========================
   // TELA DO ADMIN

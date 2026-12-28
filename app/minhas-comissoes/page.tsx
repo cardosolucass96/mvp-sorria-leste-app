@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import { Banknote, DollarSign, Layers3, ListTree, ClipboardList, Users } from 'lucide-react';
-import { PageHeader, Alert, StatCard, Badge, LoadingState, Table, Button, Input } from '@/components/ui';
+import { PageHeader, StatCard, Badge, LoadingState, Table, Button, Input } from '@/components/ui';
 import type { TableColumn } from '@/components/ui/Table';
 import { formatarMoeda, formatarData } from '@/lib/utils/formatters';
 import { getClinicDateKey, getClinicMonthKey } from '@/lib/time';
@@ -53,6 +55,7 @@ export default function MinhasComissoesPage() {
   const unitFetch = useUnitFetch();
   const [dados, setDados] = useState<ComissoesData | null>(null);
   const [loading, setLoading] = useState(true);
+  const pedidoAtual = useRef(0);
   const [error, setError] = useState('');
   const [filtroDataInicio, setFiltroDataInicio] = useState<string>(() => getClinicDateKey());
   const [filtroDataFim, setFiltroDataFim] = useState<string>(() => getClinicDateKey());
@@ -84,6 +87,7 @@ export default function MinhasComissoesPage() {
 
   const carregarDados = useCallback(async () => {
     setLoading(true);
+    const pedido = ++pedidoAtual.current;
     try {
       const params = new URLSearchParams();
       params.append('usuario_id', user!.id.toString());
@@ -93,12 +97,16 @@ export default function MinhasComissoesPage() {
 
       const response = await unitFetch(`/api/comissoes?${params}`);
       const data = await response.json();
+      if (pedido !== pedidoAtual.current) return;
+      if (!response.ok || !(Array.isArray(data?.comissoes) && data?.totais)) throw new Error('Resposta inválida');
+      setError('');
       setDados(data);
     } catch (error) {
+      if (pedido !== pedidoAtual.current) return;
       console.error('Erro ao carregar comissões:', error);
       setError('Erro ao carregar comissões');
     } finally {
-      setLoading(false);
+      if (pedido === pedidoAtual.current) setLoading(false);
     }
   }, [filtroDataFim, filtroDataInicio, unitFetch, user]);
 
@@ -191,9 +199,10 @@ export default function MinhasComissoesPage() {
 
   if (loading) return <LoadingState />;
 
+  if (error) return <FalhaConsulta dados="as comissões" repetir={carregarDados} />;
+
   return (
     <div className="space-y-6">
-      {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}
 
       <PageHeader title="Minhas Comissões" icon={<Banknote className="w-7 h-7" />} />
 

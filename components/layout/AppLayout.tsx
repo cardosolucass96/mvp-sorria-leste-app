@@ -39,7 +39,7 @@ function getRequiredRoles(pathname: string): UserRole[] | null {
 }
 
 export default function AppLayout({ children }: AppLayoutProps) {
-  const { user, isLoading, hasRole } = useAuth();
+  const { user, isLoading, hasRole, currentUnidade } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -93,7 +93,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   if (isTvRoute) {
     return (
       <main className="min-h-screen" role="main">
-        <ErrorBoundary>
+        <ErrorBoundary resetKey={`${currentUnidade}:${pathname}`}>
           {children}
         </ErrorBoundary>
       </main>
@@ -119,7 +119,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           className="flex-1 flex flex-col min-w-0 min-h-0 bg-background p-4 md:p-6 pb-20 md:pb-6 overflow-hidden"
           role="main"
         >
-          <ErrorBoundary>
+          <ErrorBoundary resetKey={`${currentUnidade}:${pathname}`}>
             {children}
           </ErrorBoundary>
         </main>
