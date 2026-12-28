@@ -23,16 +23,21 @@ export const POST = withUnit(async (request: NextRequest, ctx) => {
       return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
     }
 
-    const body = (await request.json().catch(() => ({}))) as { placeholders?: Record<string, unknown> };
+    const body = (await request.json().catch(() => ({}))) as { placeholders?: Record<string, unknown>; responsavel?: unknown };
     const termoRenderizado = await carregarTermoRenderizadoParaCliente({
       clienteId: id,
       slug,
       unidadeId: ctx.unidadeId,
+      responsavel: body?.responsavel,
       placeholders: body.placeholders,
     });
 
     if (!termoRenderizado) {
       return NextResponse.json({ error: 'Termo não encontrado ou inativo.' }, { status: 404 });
+    }
+
+    if (termoRenderizado.erro) {
+      return NextResponse.json({error:termoRenderizado.erro}, {status:400});
     }
 
     return NextResponse.json({

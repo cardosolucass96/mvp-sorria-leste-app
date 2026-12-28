@@ -41,17 +41,22 @@ export const POST = withUnit(async (request: NextRequest, ctx) => {
       return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
     }
 
-    const body = await request.json().catch(() => ({})) as { placeholders?: Record<string, unknown> };
+    const body = await request.json().catch(() => ({})) as { placeholders?: Record<string, unknown>; responsavel?: unknown };
     const placeholders = normalizePlaceholderInput(body.placeholders);
     const termoRenderizado = await carregarTermoRenderizadoParaCliente({
       clienteId: id,
       slug,
       unidadeId: ctx.unidadeId,
+      responsavel: body?.responsavel,
       placeholders,
     });
 
     if (!termoRenderizado) {
       return NextResponse.json({ error: 'Termo não encontrado ou inativo.' }, { status: 404 });
+    }
+
+    if (termoRenderizado.erro) {
+      return NextResponse.json({error:termoRenderizado.erro}, {status:400});
     }
 
     if (termoRenderizado.termo.permite_autentique === 0) {
@@ -71,13 +76,15 @@ export const POST = withUnit(async (request: NextRequest, ctx) => {
     );
     const folderId = getAutentiqueFolderIdForUnit(termoRenderizado.unidade?.nome);
 
+    const { responsavel, cliente: paciente } = termoRenderizado;
+    const signatario = responsavel || paciente;
     const created = await createAutentiqueDocumentFromHtml({
       title: `${termoRenderizado.termo.titulo} - ${termoRenderizado.cliente.nome}`,
       html: htmlAutentique,
       folderId,
       signer: {
-        name: termoRenderizado.cliente.nome,
-        cpf: termoRenderizado.cliente.cpf,
+        name: signatario.nome,
+        cpf: signatario.cpf,
       },
     });
 
@@ -87,6 +94,10 @@ export const POST = withUnit(async (request: NextRequest, ctx) => {
       termoRenderizado.draft.campos.map((campo) => [campo.key, campo.value])
     );
 
+    if (responsavel) {
+      Object.assign(placeholdersSnapshot, {responsavel_nome:responsavel.nome, responsavel_cpf:responsavel.cpf,
+        responsavel_relacao:responsavel.relacao, cliente_nome:paciente.nome, cliente_data_nascimento_iso:paciente.data_nascimento});
+    }
     await execute(
       `INSERT INTO termos_digitais (
         cliente_id,
@@ -112,10 +123,10 @@ export const POST = withUnit(async (request: NextRequest, ctx) => {
         termoRenderizado.termo.id,
         termoRenderizado.termo.slug,
         termoRenderizado.termo.titulo,
-        termoRenderizado.cliente.nome,
-        termoRenderizado.cliente.cpf,
-        termoRenderizado.cliente.email,
-        termoRenderizado.cliente.telefone,
+        signatario.nome,
+        signatario.cpf,
+        responsavel ? null : paciente.email,
+        responsavel ? null : paciente.telefone,
         JSON.stringify(placeholdersSnapshot),
         htmlAutentique,
         created.documentId,

@@ -1,3 +1,5 @@
+import { idadeNoTermo, erroResponsavel, lerResponsavel, type ResponsavelTermo } from './responsavelTermo';
+import { formatarCPF } from '@/lib/utils/formatters';
 import { queryOne } from '@/lib/db';
 import { garantirCamposEmpresaUnidades, UNIDADE_EMPRESA_SELECT } from '@/lib/helpers/unidadesEmpresa';
 import { buildTermoContext, buildTermoDraft, normalizeLegacyTermoTemplateHtml, renderTermoTemplate } from '@/lib/helpers/termosPlaceholder';
@@ -6,6 +8,8 @@ import { Cliente, TermoDraft, TermoTemplate, Unidade } from '@/lib/types';
 
 export interface TermoClienteRenderizado {
   cliente: Cliente;
+  responsavel: ResponsavelTermo | null;
+  erro: string;
   termo: TermoTemplate;
   unidade: Unidade | null;
   context: Record<string, string>;
@@ -20,6 +24,7 @@ export async function carregarTermoRenderizadoParaCliente(params: {
   slug: string;
   unidadeId: number;
   placeholders?: Record<string, unknown>;
+  responsavel?: unknown;
 }): Promise<TermoClienteRenderizado | null> {
   const { clienteId, slug, unidadeId, placeholders } = params;
 
@@ -45,13 +50,29 @@ export async function carregarTermoRenderizadoParaCliente(params: {
     [unidadeId]
   );
 
+  const idade = idadeNoTermo(cliente.data_nascimento);
+  const dados = lerResponsavel(params.responsavel);
+  const erro = erroResponsavel(idade, dados, cliente.cpf);
+  const responsavel = idade !== null && idade < 18 ? dados : null;
   const context = buildTermoContext(cliente, placeholders, unidade);
+  if (responsavel) {
+    const cadastro = buildTermoContext(cliente, {}, unidade);
+    for (const chave of ['cliente_nome','cliente_cpf','cliente_cpf_raw','cliente_data_nascimento','cliente_data_nascimento_iso']) {
+      context[chave] = cadastro[chave];
+    }
+    context.responsavel_nome = dados.nome;
+    context.responsavel_cpf = formatarCPF(dados.cpf);
+    context.responsavel_relacao = dados.relacao;
+  }
   const templateNormalizado = normalizeLegacyTermoTemplateHtml(termo.conteudo_html);
-  const { html, placeholdersNaoEncontrados } = renderTermoTemplate(templateNormalizado, context);
+  const modelo = responsavel ? modeloParaMenor(templateNormalizado) : templateNormalizado;
+  const { html, placeholdersNaoEncontrados } = renderTermoTemplate(modelo, context);
   const draft = buildTermoDraft(templateNormalizado, context);
 
   return {
     cliente,
+    responsavel,
+    erro,
     termo,
     unidade,
     context,
@@ -60,4 +81,21 @@ export async function carregarTermoRenderizadoParaCliente(params: {
     placeholdersNaoEncontrados,
     templateNormalizado,
   };
+}
+
+// Adaptar apenas a identificação e a assinatura, preservando o conteúdo clínico.
+function modeloParaMenor(modelo: string) {
+  const cabecalho = '<p>Paciente menor de 18 anos — {{cliente_nome}} · Nascimento {{cliente_data_nascimento}}</p>'
+    + '<p>Responsável legal — {{responsavel_nome}} · CPF {{responsavel_cpf}} · Relação com o paciente — {{responsavel_relacao}}</p>';
+  let corpo = modelo
+    .replace(/\beu,?\s*{{\s*cliente_nome\s*}},\s*na qualidade de paciente ou responsável legal \(pai, mãe ou tutor\) pelo paciente/gi,
+      'eu, {{responsavel_nome}}, na qualidade de responsável legal pelo paciente')
+    .replace(/\beu,?\s*{{\s*cliente_nome\s*}}(?:, paciente \(ou responsável legal, quando aplicável\))?(, (?:portador\(a\) do )?CPF (?:nº )?{{\s*cliente_cpf\s*}})?/gi,
+      'Eu, {{responsavel_nome}}, CPF {{responsavel_cpf}}, representando o paciente {{cliente_nome}}')
+    .replace(/(Assinatura(?: e CPF)? (?:do\(a\)|do|da) )paciente(?:\/responsável)?/gi,'$1responsável legal')
+    .replace(/Assinatura do Requerente/gi,'Assinatura do responsável legal');
+  if (!/Assinatura(?: e CPF)? (?:do\(a\)|do|da) responsável legal/i.test(corpo)) {
+    corpo += '<p>________________________________</p><p>(Assinatura do responsável legal)</p>';
+  }
+  return cabecalho + corpo;
 }

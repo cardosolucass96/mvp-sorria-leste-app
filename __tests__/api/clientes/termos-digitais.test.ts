@@ -617,3 +617,55 @@ describe('webhook do Autentique', () => {
     expect(updateQuery?.params?.[0]).toBe('concluido');
   });
 });
+
+describe('Termos com responsável legal',()=>{
+  const responsavel = {nome:'Responsável Teste',cpf:'529.982.247-25',relacao:'Mãe'};
+  const enviar = (digital:boolean, dados?:unknown) => callRoute<{html:string;error:string}>(
+    digital ? gerarTermoDigitalRoute : renderTermoRoute,
+    '/api/clientes/1/termos/termo-consentimento/'+(digital?'autentique':'render'),
+    {method:'POST',body:{responsavel:dados,placeholders:{cliente_nome:'Outro',cliente_data_nascimento_iso:'1990-01-01'}}},
+    createRouteContext({id:'1',slug:'termo-consentimento'}));
+  beforeEach(()=>{
+    setupClienteTermoMocks('<p>Eu, {{cliente_nome}}, CPF {{cliente_cpf}}, declaro que recebi a prótese.</p><p>(Assinatura e CPF do(a) paciente/responsável)</p>');
+    mockQueryResponse('select * from clientes where id',{id:1,nome:'Menor Teste',data_nascimento:'2017-01-01',cpf:'11144477735'});
+  });
+  it('considera o aniversário de 18 anos na hora de Fortaleza',async()=>{
+    const {idadeNoTermo} = await import('@/lib/helpers/responsavelTermo');
+    expect(idadeNoTermo('2008-03-10',new Date('2026-03-10T02:59:59Z'))).toBe(17);
+    expect(idadeNoTermo('2008-03-10',new Date('2026-03-10T03:00:00Z'))).toBe(18);
+    expect(idadeNoTermo('2015-02-29')).toBeNull();
+    expect(idadeNoTermo(null)).toBeNull();
+  });
+  it('bloqueia impressão e assinatura sem responsável ou com CPF inválido ou igual ao do menor',async()=>{
+    const api=jest.spyOn(global,'fetch').mockRejectedValue(new Error('Não enviar'));
+    for(const dados of [undefined,{...responsavel,cpf:'00000000000'},{...responsavel,cpf:'11144477735'},{...responsavel,relacao:''}]){
+      for(const digital of [true,false]) expect((await enviar(digital,dados)).status).toBe(400);
+    }
+    expect(api).not.toHaveBeenCalled();
+  });
+  it('separa o paciente do responsável na impressão e protege a identificação',async()=>{
+    const {data,status}=await enviar(false,responsavel);
+    expect(status).toBe(200);
+    expect(data.html).toContain('Menor Teste');
+    expect(data.html).toContain('Responsável Teste');
+    expect(data.html).toContain('529.982.247-25');
+    expect(data.html).toContain('Mãe');
+    expect(data.html).not.toContain('Outro');
+    expect(data.html).toContain('Assinatura e CPF do(a) responsável legal');
+  });
+  it('envia somente o responsável à Autentique e preserva a ficha do menor',async()=>{
+    const api=jest.spyOn(global,'fetch').mockResolvedValueOnce(mockJsonResponse({data:{createDocument:{
+      id:'doc',signatures:[{public_id:'sig',action:{name:'SIGN'},link:{short_link:'https://example.test/link'}}],
+    }}}));
+    const resposta=await enviar(true,responsavel);
+    expect(resposta.status).toBe(201);
+    const form=api.mock.calls[0][1]?.body as FormData;
+    const {variables}=JSON.parse(String(form.get('operations')));
+    expect(variables.signers).toEqual([expect.objectContaining({name:responsavel.nome,configs:{cpf:'52998224725'}})]);
+    const params=getExecutedQueries().find(q=>q.sql.includes('INSERT INTO termos_digitais'))!.params;
+    expect(params[0]).toBe(1);
+    expect(params.slice(5,9)).toEqual([responsavel.nome,'52998224725',null,null]);
+    expect(JSON.parse(String(params[9]))).toMatchObject({responsavel_relacao:'Mãe',cliente_nome:'Menor Teste'});
+    expect(params[10]).toContain('Assinatura eletrônica do responsável legal');
+  });
+});

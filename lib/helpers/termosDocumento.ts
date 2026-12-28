@@ -324,6 +324,7 @@ function transformAutentiqueRawHtml(rawHtml: string, date: Date = new Date()) {
         return '<p>Assinatura interna da clínica registrada fora deste fluxo digital.</p>';
       }
 
+      if (/responsavel legal/.test(normalized)) return '<p>Assinatura eletrônica do responsável legal via Autentique.</p>';
       return '<p>Assinatura eletrônica do(a) paciente/responsável via Autentique.</p>';
     });
 }

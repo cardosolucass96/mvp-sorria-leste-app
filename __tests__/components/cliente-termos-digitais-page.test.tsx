@@ -156,12 +156,14 @@ function jsonResponse(data: unknown, init: { ok?: boolean; status?: number } = {
 }
 
 describe('ClienteDetalhePage', () => {
+  let nascimento: string;
   let termosDigitaisMock: Array<Record<string, unknown>>;
   let termosMock: Array<Record<string, unknown>>;
   let followupsMock: Array<Record<string, unknown>>;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    nascimento = '1990-01-20';
     termosDigitaisMock = [];
     followupsMock = [];
     termosMock = [
@@ -190,7 +192,7 @@ describe('ClienteDetalhePage', () => {
           cpf: '12345678910',
           telefone: '85999999999',
           email: 'maria@example.com',
-          data_nascimento: '1990-01-20',
+          data_nascimento: nascimento,
           endereco: 'Rua Exemplo, 10',
           origem: 'indicacao',
           sexo: 'feminino',
@@ -435,6 +437,22 @@ describe('ClienteDetalhePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Novo Followup' }));
     expect(mockPush).toHaveBeenCalledWith('/followup?open=1&cliente_id=10');
+  });
+
+  it('exige responsável para imprimir e mantém os dados ao mudar para digital', async()=>{
+    nascimento='2017-01-01';
+    render(<ClienteDetalhePage params={Promise.resolve({id:'10'})}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Gerar termo'}));
+    fireEvent.change(await screen.findByRole('combobox'),{target:{value:'termo-consentimento'}});
+    const imprimir=screen.getByRole('button',{name:'Gerar e abrir'});
+    expect(imprimir).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Nome completo do responsável'),{target:{value:'Responsável Teste'}});
+    fireEvent.change(screen.getByLabelText('CPF do responsável'),{target:{value:'52998224725'}});
+    fireEvent.change(screen.getByLabelText('Relação com o paciente'),{target:{value:'Mãe'}});
+    expect(imprimir).toBeEnabled();
+    fireEvent.click(screen.getByRole('button',{name:'Digital no Autentique'}));
+    expect(screen.getByLabelText('Nome completo do responsável')).toHaveValue('Responsável Teste');
+    await screen.findByLabelText('Nome do profissional');
   });
 
   it('alterna para digital, revisa os campos e mostra o link gerado', async () => {
