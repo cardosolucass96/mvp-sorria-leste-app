@@ -84,7 +84,9 @@ async function findTermoDigitalForEvent(eventType: string, eventObject: Record<s
       `SELECT * FROM termos_digitais WHERE autentique_signature_public_id = ?`,
       [signaturePublicId]
     );
-    if (termoPorAssinatura) return termoPorAssinatura;
+    const documento = inferDocumentId(eventType, eventObject);
+    if (termoPorAssinatura && (!documento || documento === termoPorAssinatura.autentique_document_id)) return termoPorAssinatura;
+    if (eventObject.public_id) return null;
   }
 
   const documentId = inferDocumentId(eventType, eventObject);
@@ -160,15 +162,18 @@ export async function POST(request: NextRequest) {
       const updatedState = buildUpdatedTermoDigitalState(termoDigital, eventType, eventObject, eventCreatedAt);
       await execute(
         `UPDATE termos_digitais
-            SET status = ?,
-                pdf_assinado_url = ?,
-                viewed_at = ?,
-                signed_at = ?,
-                rejected_at = ?,
-                finished_at = ?,
+            SET status = CASE
+                  WHEN status = 'concluido' OR (status IN ('assinado','recusado') AND ? <> 'concluido') THEN status
+                  ELSE ? END,
+                pdf_assinado_url = COALESCE(pdf_assinado_url, ?),
+                viewed_at = COALESCE(viewed_at, ?),
+                signed_at = COALESCE(signed_at, ?),
+                rejected_at = COALESCE(rejected_at, ?),
+                finished_at = COALESCE(finished_at, ?),
                 updated_at = COALESCE(?, updated_at)
           WHERE id = ?`,
         [
+          updatedState.status,
           updatedState.status,
           updatedState.pdf_assinado_url,
           updatedState.viewed_at,

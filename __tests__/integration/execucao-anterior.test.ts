@@ -250,3 +250,31 @@ describe('Termo por atendimento', () => {
     expect((await enviar()).status).toBe(409);
   });
 });
+
+test('consulta pontual confirma somente a assinatura do paciente e ainda exige o vínculo', async()=>{
+  const {POST} = await import('@/app/api/clientes/[id]/termos-digitais/route');
+  const {PUT} = await import('@/app/api/atendimentos/[id]/termo/route');
+  const {__setMockEnv} = await import('../../__mocks__/opennextjs-cloudflare');
+  __setMockEnv({AUTENTIQUE_API_TOKEN:'teste'});
+  db.sqlite.exec(`DELETE FROM termos_atendimento;
+    INSERT INTO termos_digitais(id,cliente_id,unidade_id,termo_slug,termo_titulo,signatario_nome,
+      placeholders_json,html_renderizado,autentique_document_id,autentique_signature_public_id,autentique_short_link)
+      VALUES(1,1,1,'teste','Termo','Teste','{}','texto','doc','paciente','link')`);
+  const consultar = () => callRoute(POST,'/api/clientes/1/termos-digitais',{method:'POST',body:{termo_id:1}},ctx());
+  const vincular = () => callRoute(PUT,'/api/atendimentos/1/termo',{method:'PUT',body:{chave:'digital:1'}},ctx());
+  const api = jest.spyOn(global,'fetch');
+  const assinado = {created_at:'2026-01-01T12:00:00Z'};
+  const resposta = (signed:typeof assinado|null) => Response.json({data:{document:{id:'doc',signatures:[
+    {public_id:'outro',signed:assinado},{public_id:'paciente',signed,rejected:null},
+  ]}}});
+  try {
+    api.mockResolvedValueOnce(resposta(null)).mockRejectedValueOnce(new Error('indisponível')).mockResolvedValueOnce(resposta(assinado));
+    expect((await consultar()).data).toMatchObject({status:'criado'});
+    expect((await consultar()).status).toBe(502);
+    expect((await vincular()).status).toBe(409);
+    expect((await consultar()).data).toMatchObject({status:'assinado'});
+    expect((await enviar()).status).toBe(409);
+    expect((await vincular()).status).toBe(200);
+    expect((await enviar()).status).toBe(200);
+  } finally { api.mockRestore(); }
+});

@@ -34,3 +34,15 @@ test('envia o arquivo para a ficha e vincula ao atendimento em andamento', async
   expect(mockFetch).toHaveBeenCalledWith('/api/clientes/9/anexos',expect.objectContaining({method:'POST'}));
   expect(mockFetch).toHaveBeenCalledWith('/api/atendimentos/46/termo',expect.objectContaining({method:'PUT'}));
 });
+
+test('ao voltar para a aba, mostra a assinatura confirmada sem liberar automaticamente', async () => {
+  const alterar = jest.fn();
+  mockFetch.mockResolvedValueOnce(resposta({documentos:[],pendentes:[{id:2,nome:'Termo',created_at:'2026-01-01T15:00:00Z'}]}))
+    .mockResolvedValueOnce(resposta({documentos:[{chave:'digital:2',nome:'Termo',created_at:'2026-01-01T15:00:00Z',vinculado:0}]}));
+  render(<TermoExecucao atendimentoId={48} clienteId={7} onChange={alterar}/>);
+  await screen.findByText('Verificar na Autentique');
+  fireEvent.focus(window);
+  await screen.findByText(/Digital · Termo/);
+  expect(alterar).toHaveBeenLastCalledWith(false);
+  expect(screen.queryByText('Verificar na Autentique')).toBeNull();
+});

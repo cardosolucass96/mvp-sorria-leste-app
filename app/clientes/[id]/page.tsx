@@ -1,4 +1,5 @@
 'use client';
+import VerificarAssinatura, { useAtualizarAssinaturas } from '@/components/domain/VerificarAssinatura';
 import TratamentosCliente from '@/components/domain/TratamentosCliente';
 
 import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
@@ -501,6 +502,22 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       setIsLoadingTermosDigitais(false);
     }
   }, [id]);
+
+  const assinaturaAtual = termosDigitais.find(t => t.autentique_document_id === termoDigitalGerado?.documentoId);
+  const atualizarAssinaturas = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/clientes/${id}/termos-digitais?resumo=1`, {cache:'no-store'});
+      if (!res.ok) return;
+      const lista = await res.json() as Partial<TermoDigital>[];
+      setTermosDigitais(atuais => atuais.map(t => {
+        const novo = lista.find(a => a.id === t.id);
+        if (!novo || (['assinado','concluido','recusado'].includes(t.status) && ['criado','visualizado'].includes(novo.status || ''))) return t;
+        return {...t, ...novo};
+      }));
+    } catch { /* Preservar a lista até a próxima consulta. */ }
+  }, [id]);
+  useAtualizarAssinaturas((abaAtiva === 'anexos' || !!(modalTermoAberto && termoDigitalGerado))
+    && termosDigitais.some(t => ['criado','visualizado'].includes(t.status)), atualizarAssinaturas);
 
   const carregarPreviewTermoDigital = useCallback(async (
     slug: string,
@@ -2809,6 +2826,9 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                           <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${TERMO_DIGITAL_STATUS_CLASSES[termoDigital.status] || 'bg-muted text-foreground border-border'}`}>
                             {TERMO_DIGITAL_STATUS_LABELS[termoDigital.status] || termoDigital.status}
                           </span>
+                          {['criado','visualizado'].includes(termoDigital.status) && hasRole(['admin','atendente']) && (
+                            <VerificarAssinatura cliente={id} termo={termoDigital.id} atualizar={atualizarAssinaturas}/>
+                          )}
                         </div>
                         <p className="text-sm text-muted">
                           Signatário: <span className="text-foreground">{termoDigital.signatario_nome}</span>
@@ -3444,6 +3464,12 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     <p className="text-sm break-all text-foreground">{termoDigitalGerado.shortLink}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">
+                    {assinaturaAtual && <span className="block font-medium" role="status">
+                      {TERMO_DIGITAL_STATUS_LABELS[assinaturaAtual.status]}
+                      {['criado','visualizado'].includes(assinaturaAtual.status) && hasRole(['admin','atendente']) && (
+                        <VerificarAssinatura cliente={id} termo={assinaturaAtual.id} atualizar={atualizarAssinaturas}/>
+                      )}
+                    </span>}
                     O acompanhamento desse termo ficará disponível na aba Anexos, na seção Termos digitais.
                   </p>
                 </div>

@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import VerificarAssinatura, { useAtualizarAssinaturas } from './VerificarAssinatura';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import { formatarDataHora } from '@/lib/utils/formatters';
 
+type Pendente = { id:number; nome:string; created_at:string };
+type Lista = { documentos:Documento[]; pendentes?:Pendente[] };
 type Documento = { chave: string; nome: string; created_at: string; vinculado: number };
 
 export default function TermoExecucao({ atendimentoId, clienteId, onChange }: {
@@ -14,11 +17,14 @@ export default function TermoExecucao({ atendimentoId, clienteId, onChange }: {
 }) {
   const fetchUnidade = useUnitFetch();
   const url = `/api/atendimentos/${atendimentoId}/termo`;
+  const versao = useRef(0);
+  const [pendentes, setPendentes] = useState<Pendente[]>([]);
   const [docs, setDocs] = useState<Documento[]>([]);
   const [chave, selecionar] = useState('');
   const [ocupado, setOcupado] = useState(true);
   const [erro, setErro] = useState('');
   const revisar = useCallback(async (salvar?: string, arquivo?: File) => {
+    const rodada = ++versao.current;
     setOcupado(true);
     onChange?.(false);
     setErro('');
@@ -38,22 +44,44 @@ export default function TermoExecucao({ atendimentoId, clienteId, onChange }: {
       }
       const res = await fetchUnidade(url);
       if (!res.ok) throw new Error('Não foi possível consultar os termos.');
-      const {documentos} = await res.json() as {documentos:Documento[]};
+      const {documentos, pendentes = []} = await res.json() as Lista;
+      if (versao.current !== rodada) return;
+      setPendentes(pendentes);
       const atual = documentos.find(d => d.vinculado);
       setDocs(documentos);
       selecionar(atual?.chave || '');
       onChange?.(!!atual);
     } catch (e) {
+      if (versao.current !== rodada) return;
       setDocs([]);
       selecionar('');
       setErro(e instanceof Error ? e.message : 'Atualize os documentos e tente novamente.');
     } finally {
-      setOcupado(false);
+      if (versao.current === rodada) setOcupado(false);
     }
   }, [atendimentoId, clienteId, fetchUnidade, onChange, url]);
 
   useEffect(() => { void revisar(); }, [revisar]);
   const vinculado = docs.some(d => d.chave === chave && d.vinculado);
+  const atualizar = useCallback(async () => {
+    const rodada = ++versao.current;
+    try {
+      const res = await fetchUnidade(url, {cache:'no-store'});
+      if (!res.ok) throw new Error();
+      const lista = await res.json() as Lista;
+      if (versao.current !== rodada) return;
+      setDocs(lista.documentos);
+      setPendentes(lista.pendentes || []);
+      setErro('');
+      // Não substituir a escolha da recepção durante a atualização em segundo plano.
+      const escolha = lista.documentos.find(d => d.chave === chave);
+      if (!escolha) selecionar('');
+      onChange?.(!!escolha?.vinculado);
+    } catch {
+      if (versao.current === rodada) setErro('Não foi possível atualizar os documentos. Tente novamente.');
+    }
+  }, [chave, fetchUnidade, url, onChange]);
+  useAtualizarAssinaturas(!ocupado && !vinculado, atualizar, pendentes.length ? 4000 : 15000);
   return (
     <section className="w-full rounded-xl border border-border bg-background p-4 space-y-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -63,6 +91,15 @@ export default function TermoExecucao({ atendimentoId, clienteId, onChange }: {
         </span>
       </div>
       <p>Confira se o documento corresponde a este atendimento. Selecione o termo digital assinado ou o anexo do termo assinado pelo paciente.</p>
+      {!ocupado && !vinculado && pendentes.length > 0 && (
+        <div className="max-h-40 space-y-2 overflow-auto rounded-lg bg-muted/40 p-3">
+          <p className="font-medium">Aguardando assinatura · atualização automática</p>
+          {pendentes.map(p => <div key={p.id} className="flex flex-wrap justify-between gap-2">
+            <span>{p.nome} · {formatarDataHora(p.created_at)}</span>
+            <VerificarAssinatura cliente={clienteId} termo={p.id} atualizar={atualizar}/>
+          </div>)}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <select aria-label="Termo do atendimento" className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2" value={chave}
           disabled={ocupado || !docs.length} onChange={e => {

@@ -455,7 +455,7 @@ describe('webhook do Autentique', () => {
 
     const updateQuery = getExecutedQueries().find((query) => query.sql.includes('UPDATE termos_digitais'));
     expect(updateQuery?.params?.[0]).toBe('assinado');
-    expect(updateQuery?.params?.[3]).toBe('2026-07-18T12:59:00.000Z');
+    expect(updateQuery?.params?.[4]).toBe('2026-07-18T12:59:00.000Z');
   });
 
   it('rejeita webhook com assinatura inválida', async () => {
@@ -561,7 +561,7 @@ describe('webhook do Autentique', () => {
     expect(response.status).toBe(200);
     const updateQuery = getExecutedQueries().find((query) => query.sql.includes('UPDATE termos_digitais'));
     expect(updateQuery?.params?.[0]).toBe('concluido');
-    expect(updateQuery?.params?.[1]).toBe('https://painel.autentique.com.br/documentos/doc-autentique-1/assinado.pdf');
+    expect(updateQuery?.params?.[2]).toBe('https://painel.autentique.com.br/documentos/doc-autentique-1/assinado.pdf');
   });
 
   it('não rebaixa status concluído quando eventos chegam fora de ordem', async () => {

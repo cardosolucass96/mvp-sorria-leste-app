@@ -88,7 +88,7 @@ async function parseAutentiqueResponse<T>(response: Response): Promise<T> {
   return data.data;
 }
 
-async function executeAutentiqueGraphql<T>(query: string, variables: Record<string, unknown>) {
+async function executeAutentiqueGraphql<T>(query: string, variables: Record<string, unknown>, signal?: AbortSignal) {
   assertExternalSideEffectsEnabled();
   const response = await fetch(AUTENTIQUE_GRAPHQL_URL, {
     method: 'POST',
@@ -96,6 +96,7 @@ async function executeAutentiqueGraphql<T>(query: string, variables: Record<stri
       'Content-Type': 'application/json',
       ...buildAuthorizationHeader(),
     },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({ query, variables }),
   });
 
@@ -249,4 +250,25 @@ export function verifyAutentiqueWebhookSignature(rawBody: string, signature: str
   } catch {
     return false;
   }
+}
+
+// Consulta pontual solicitada pela recepção quando o webhook ainda não chegou.
+export async function consultarAssinatura(documento: string, signatario: string) {
+  type Evento = { created_at?: string } | null;
+  type Resultado = { document: { id: string; signatures: {
+    public_id: string; signed: Evento; rejected: Evento;
+  }[] } | null };
+  const data = await executeAutentiqueGraphql<Resultado>(`
+    query VerificarTermo {
+      document(id: ${JSON.stringify(documento)}) {
+        id
+        signatures { public_id signed { created_at } rejected { created_at } }
+      }
+    }`, {}, AbortSignal.timeout(8000));
+  const assinatura = data.document?.signatures?.find(s => s.public_id === signatario);
+  if (!assinatura || data.document?.id !== documento) throw new Error('Assinatura não localizada.');
+  if (assinatura.rejected) return { status:'recusado', data:assinatura.rejected.created_at || new Date().toISOString() };
+  const dataAssinatura = assinatura.signed?.created_at;
+  if (!dataAssinatura || !Number.isFinite(Date.parse(dataAssinatura))) return null;
+  return { status:'assinado', data:dataAssinatura };
 }
