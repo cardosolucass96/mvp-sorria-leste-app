@@ -7,6 +7,7 @@ export type Tratamento = {
   numero: number;
   raiz?: number;
   legado?: boolean;
+  filaOrto?: boolean;
   montagemAnterior?: boolean;
   prime?: boolean;
   extras?: string[];

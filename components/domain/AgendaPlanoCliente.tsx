@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui';
+import { Alert, Button, Modal } from '@/components/ui';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import type { PlanoAgenda } from './AgendaOrto';
 import ManutencaoOrto from './ManutencaoOrto';
@@ -28,7 +28,30 @@ export function useAgendaPlanoCliente(id:string,habilitado:boolean) {
   return {planos:atual?.planos??[],erro:atual?.erro,atualizar:()=>setVersao(v=>v+1)};
 }
 
-export default function AgendaPlanoCliente({planos,erro,atualizar}:ReturnType<typeof useAgendaPlanoCliente>) {
+export default function AgendaPlanoCliente({planos,erro,atualizar,admin=false,recarregar}:ReturnType<typeof useAgendaPlanoCliente> & {
+  admin?:boolean; recarregar?:()=>void;
+}) {
+  const fetchUnidade=useUnitFetch();
+  const [cancelar,setCancelar]=useState<PlanoAgenda>();
+  const [ocupado,setOcupado]=useState(false);
+  const [mensagem,setMensagem]=useState('');
+  function concluir(){
+    setAtivo(undefined);
+    setCancelar(undefined);
+    atualizar();
+    recarregar?.();
+  }
+  async function desfazer(){
+    if(!cancelar || ocupado) return;
+    setOcupado(true);
+    try {
+      const res=await fetchUnidade('/api/ortodontia/planos',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({acao:'desfazer_chegada',raiz:cancelar.raiz,visita:cancelar.visita})});
+      if(!res.ok){setMensagem((await res.json()).error);return;}
+      concluir();
+    } catch {setMensagem('Confira a fila antes de tentar novamente.');}
+    finally {setOcupado(false);}
+  }
   const [ativo,setAtivo]=useState<PlanoAgenda>();
   if(erro) return <Button variant="secondary" onClick={atualizar}>Recarregar previsões de Ortodontia</Button>;
   return <>
@@ -48,10 +71,24 @@ export default function AgendaPlanoCliente({planos,erro,atualizar}:ReturnType<ty
           <span className="flex-1 min-w-48">Manutenção {numero}/{p.total}
             {beneficios.length>0 && <span className="block text-primary">{beneficios.join(' · ')}</span>}
           </span>
-          {idx===0 && p.visita ? <Link href={'/atendimentos/'+p.visita}>Em atendimento · #{p.visita}</Link> :
-            idx===0 && p.status==='agendado' ? 'Agendado' : idx===0 && p.status==='faltou' ? 'Reagendar' : 'Previsão'}
+          {idx!==0 ? 'Previsão' : p.visita ? <>
+            <Link className="text-primary underline" href={'/atendimentos/'+p.visita}>Em atendimento · #{p.visita}</Link>
+            {admin && !p.agendamento && <Button variant="ghost" size="sm" onClick={()=>{setMensagem('');setCancelar(p);}}>Desfazer chegada</Button>}
+          </> : p.montagem ? 'Aguardando montagem' : p.status==='faltou' ? 'Reagendar' :
+            p.aberto ? 'Atendimento aberto' : p.saldo && p.inicial!==null ? <>
+              {p.status==='agendado' && <span>Agendado</span>}
+              <Button size="sm" onClick={()=>setAtivo(p)}>Chegou</Button>
+            </> : 'Previsão'}
         </li>)}</ol>
     </section>)}
-    {ativo && <ManutencaoOrto p={ativo} fechar={()=>setAtivo(undefined)} salvo={()=>{setAtivo(undefined);atualizar();}}/>}
+    {ativo && <ManutencaoOrto p={ativo} fechar={()=>setAtivo(undefined)} salvo={concluir}/>}
+    {cancelar && <Modal isOpen title="Desfazer chegada" onClose={()=>{if(!ocupado)setCancelar(undefined);}}>
+      <div className="space-y-4">
+        <strong>{cancelar.cliente} · Atendimento #{cancelar.visita}</strong>
+        <p>Arquivar a visita e retirar a manutenção da fila? A compra, o saldo e as previsões serão mantidos.</p>
+        {mensagem && <Alert type="error">{mensagem}</Alert>}
+        <Button variant="danger" loading={ocupado} onClick={desfazer}>Arquivar visita e manter previsão</Button>
+      </div>
+    </Modal>}
   </>;
 }
