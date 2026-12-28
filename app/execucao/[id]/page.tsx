@@ -66,6 +66,7 @@ interface ItemAtendimento {
   possui_agendamento_vencido?: number;
   tem_etapas: number;
   possui_agendamento_ativo: number;
+  termo_pendente?: boolean;
   itens_elegiveis_evolucao?: ItemElegivelEvolucao[];
 }
 
@@ -463,9 +464,9 @@ export default function ExecucaoProcedimentoPage() {
   );
 
   const isMeu = item.executor_id === user?.id;
-  const podeExecutar = hasRole(['executor', 'ortodontista']);
+  const podeExecutar = !item?.termo_pendente && hasRole(['executor', 'ortodontista']);
   const prontuarioIndividual = item.tem_etapas === 1 || prontuario?.legacy_prontuario_id != null;
-  const bloqueioProntuario = carregandoProntuario || falhaProntuario;
+  const bloqueioProntuario = !!item?.termo_pendente || carregandoProntuario || falhaProntuario;
   const prontuarioAlterado = prontuario && (descricaoProntuario !== prontuario.descricao || observacoesProntuario !== (prontuario.observacoes || ''));
   const conclusaoBloqueada = !prontuario || bloqueioProntuario || alterandoItem || salvandoProntuario || Boolean(prontuarioAlterado);
   const isDisponivel = item.executor_id === null;
@@ -607,6 +608,12 @@ export default function ExecucaoProcedimentoPage() {
         breadcrumb={[{ label: 'Execução', href: '/execucao' }, { label: item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome }]}
       />
 
+      {item.termo_pendente && ['pago', 'executando'].includes(item.status) && (
+        <Alert type="warning" title="Termo pendente">
+          Peça à recepção para vincular o termo no atendimento antes de continuar.
+          <Button variant="secondary" onClick={() => void carregarItem()}>Verificar novamente</Button>
+        </Alert>
+      )}
       {falhaProcedimentos && <FalhaConsulta dados="os procedimentos" repetir={carregarProcedimentos} />}
       {falhaAnexos && <FalhaConsulta dados="os anexos" repetir={carregarAnexos} />}
       {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}

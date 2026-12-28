@@ -12,6 +12,7 @@ import { generateToken } from '@/lib/auth/jwt';
 
 beforeEach(() => {
   resetMockDb();
+  mockQueryResponse('SELECT 1 FROM termos_atendimento v', {id:1});
   setupCloudflareContextMock();
   jest.clearAllMocks();
 });

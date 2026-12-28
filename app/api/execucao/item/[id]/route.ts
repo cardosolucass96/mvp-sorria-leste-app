@@ -1,3 +1,4 @@
+import { temTermo } from '@/lib/helpers/termoExecucao';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
 import { NextRequest, NextResponse } from 'next/server';
@@ -153,7 +154,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     );
 
     await identificarAnteriores([item,...itensElegiveisEvolucao]);
-    return NextResponse.json({ ...item, etapas: [], itens_elegiveis_evolucao: itensElegiveisEvolucao });
+    return NextResponse.json({ ...item, termo_pendente: !await temTermo(item.atendimento_id), etapas: [], itens_elegiveis_evolucao: itensElegiveisEvolucao });
   } catch (error) {
     console.error('Erro ao buscar item:', error);
     return NextResponse.json(

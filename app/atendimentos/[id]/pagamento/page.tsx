@@ -1,4 +1,5 @@
 'use client';
+import TermoExecucao from '@/components/domain/TermoExecucao';
 import { addDaysToClinicDateKey, getClinicDateKey } from '@/lib/time';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 
@@ -300,6 +301,7 @@ export default function PagamentoPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [registrando, setRegistrando] = useState(false);
+  const [termoOk, setTermoOk] = useState(false);
   const [salvandoDestinos, setSalvandoDestinos] = useState(false);
   const [pagamentoParaCancelar, setPagamentoParaCancelar] = useState<PagamentoParaCancelar | null>(null);
   const [formaPagamentoId, setFormaPagamentoId] = useState('');
@@ -1663,7 +1665,8 @@ export default function PagamentoPage({
             </div>
 
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
-            <Button className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
+            {temItensHojePlanejados && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
+            <Button disabled={temItensHojePlanejados && !termoOk} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
           </CardFooter>

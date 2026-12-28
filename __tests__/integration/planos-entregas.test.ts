@@ -34,6 +34,9 @@ beforeEach(() => {
       (1,'Manutenção Semestral',300,1,10,0),(2,'Prótese Total',600,1,10,0),(3,'Pacote Orto Anual',500,1,10,0);
 
     INSERT INTO atendimentos(id,cliente_id,unidade_id,status,categoria_id) VALUES (1,1,1,'avaliacao',1);
+    INSERT INTO anexos_cliente(id,cliente_id,usuario_id,nome_arquivo,tipo_arquivo,caminho,tamanho)
+      VALUES(1,1,1,'Termo','application/pdf','termo.pdf',200);
+    INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id) VALUES(1,'anexo:1',1);
   `);
 });
 afterEach(() => { __resetMocks(); db.sqlite.close(); });
@@ -45,6 +48,7 @@ async function venda(proc:number,valor:number) {
   expect(pix.status).toBe(201);
 }
 async function concluir(id:number,executor:number) {
+  db.sqlite.prepare("INSERT OR IGNORE INTO termos_atendimento VALUES(?,'anexo:1',1,CURRENT_TIMESTAMP)").run(id);
   const selecao=await callRoute(selecionar,'/api/atendimentos/'+id+'/selecionar-hoje',{method:'POST',body:{
     acao_final:'liberar_execucao',destinos:[{item_id:id,destino_status:'fazer_hoje'}]}},ctx(id));
   expect(selecao.status).toBe(200);
@@ -142,7 +146,7 @@ test('abertura direta pela fila de orto vincula seis sessões à venda com desco
   expect(item.valor_final).toBe(240);
   const pix=await callRoute(receber,'/api/atendimentos/2/pagamentos',{method:'POST',body:{valor:240,metodo:'pix',alocacoes:[{item_id:1,valor:240}]}},ctx(2));
   expect(pix.status).toBe(201);
-  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao' WHERE id=2");
+  db.sqlite.exec("INSERT INTO termos_atendimento VALUES(2,'anexo:1',1,CURRENT_TIMESTAMP); UPDATE atendimentos SET status='em_execucao' WHERE id=2");
   const pular=await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[1],descricao:'Controle de sessão',avancos:{1:6}}});
   expect(pular.status).toBe(409);
   expect((await registrar(1)).status).toBe(201);
@@ -157,7 +161,7 @@ test('duas etapas na mesma visita e remuneração somente na entrega',async()=>{
   expect((await salvar(1,2)).status).toBe(201);
   expect(one("SELECT COUNT(*) n FROM comissoes WHERE tipo='execucao'").n).toBe(0);
   await chegar();
-  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao' WHERE id=2; UPDATE itens_atendimento SET executor_id=3 WHERE id=2");
+  db.sqlite.exec("INSERT OR IGNORE INTO termos_atendimento VALUES(2,'anexo:1',1,CURRENT_TIMESTAMP); UPDATE atendimentos SET status='em_execucao' WHERE id=2; UPDATE itens_atendimento SET executor_id=3 WHERE id=2");
   expect((await salvar(2,4)).status).toBe(201);
   expect(one("SELECT usuario_id,valor_comissao FROM comissoes WHERE tipo='execucao'")).toEqual({usuario_id:3,valor_comissao:60});
   expect(one("SELECT COUNT(*) n FROM agendamentos WHERE status='pendente'").n).toBe(0);

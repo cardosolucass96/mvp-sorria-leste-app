@@ -1,3 +1,4 @@
+import { temTermo, avisoTermo, termoValidoSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, diaAnteriorValido, prepararAnteriores, vincularAnterior, comProntuario } from '@/lib/helpers/execucaoAnterior';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
@@ -474,14 +475,20 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
+    if (acaoFinal === 'liberar_execucao' && (retro.length || itensHojeProjetados) && !await temTermo(atendimentoId)) {
+      return NextResponse.json({ error: avisoTermo }, { status: 409 });
+    }
+
     if (retro.length) {
       // Nunca liberar um item da visita com saldo. A restrição CHECK desfaz o lote inteiro.
       adicionar(`UPDATE execucoes_anteriores SET valido=NOT EXISTS (
         SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=? AND NOT ${await itemForaDaVisitaSql()}
         AND i.valor_pago+0.001 < COALESCE(i.valor_final,i.valor)
-      ) WHERE item_id=?`,[atendimentoId,retroIds[0]]);
+      ) AND EXISTS (SELECT 1 FROM atendimentos WHERE id=? AND unidade_id=?
+        AND status='aguardando_pagamento' AND ${termoValidoSql})
+        WHERE item_id=?`,[atendimentoId,atendimentoId,context.unidadeId,retroIds[0]]);
       adicionar(`UPDATE atendimentos SET status='em_execucao',liberado_por_id=?,liberado_em=?
-        WHERE id=? AND unidade_id=? AND status='aguardando_pagamento'`,[context.user.sub,nowUtcIso(),atendimentoId,context.unidadeId]);
+        WHERE id=? AND unidade_id=? AND status='aguardando_pagamento' AND ${termoValidoSql}`,[context.user.sub,nowUtcIso(),atendimentoId,context.unidadeId]);
     }
     await batch(comandos);
 

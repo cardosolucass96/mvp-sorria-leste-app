@@ -1,3 +1,4 @@
+import { temTermo, avisoTermo, prepararVinculos, termoValidoSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, semPendenciaClinicaSql, identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento, progressoClinico } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
@@ -499,14 +500,22 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
     updateParams.push(parseInt(id));
     const precisaProcedimento = status === 'aguardando_pagamento';
     const encerrar = status === 'finalizado' || status === 'encerrado';
+    const exigeTermo = status === 'em_execucao' || (encerrar && atendimento.status === 'em_execucao');
+    if (exigeTermo) await prepararVinculos();
     const resultadoUpdate = await execute(
       `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?
-        ${encerrar ? `AND unidade_id = ? AND ${await semPendenciaClinicaSql()}` : ''}
+        ${exigeTermo || encerrar ? 'AND unidade_id = ?' : ''}
+        ${exigeTermo ? `AND ${termoValidoSql}` : ''}
+        ${encerrar ? `AND ${await semPendenciaClinicaSql()}` : ''}
         ${precisaProcedimento ? `AND EXISTS (
           SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${await itemForaDaVisitaSql()}
         )` : ''}`,
-      encerrar ? [...updateParams, context.unidadeId] : updateParams
+      exigeTermo || encerrar ? [...updateParams, context.unidadeId] : updateParams
     );
+    if (exigeTermo && resultadoUpdate.changes === 0 && (!encerrar || !await temTermo(parseInt(id)))) {
+      return NextResponse.json({ error: avisoTermo }, { status: 409 });
+    }
+
     if (encerrar && resultadoUpdate.changes === 0) {
       return NextResponse.json({error:'Conclua os procedimentos pela fila de execução com prontuário preenchido.'},{status:409});
     }

@@ -1,3 +1,4 @@
+import { temTermo, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
@@ -169,6 +170,10 @@ export const PUT = withUnit(async (
           );
         }
       }
+    }
+
+    if (['executando', 'concluido'].includes(status) && !await temTermo(parseInt(id))) {
+      return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 
     // Validação: não permite trocar executor após iniciar execução

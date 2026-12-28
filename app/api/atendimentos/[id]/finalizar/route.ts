@@ -1,3 +1,4 @@
+import { prepararVinculos, termoValidoSql, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
@@ -82,13 +83,14 @@ export const POST = withUnit(async (
       );
     }
 
+    await prepararVinculos();
     const saida = await execute(
       `UPDATE atendimentos SET status = 'finalizado', finalizado_at = ?, motivo_saida = ? WHERE id = ?
-        AND status='em_execucao' AND NOT EXISTS (SELECT 1 FROM itens_atendimento WHERE atendimento_id=atendimentos.id)`,
+        AND status='em_execucao' AND ${termoValidoSql} AND NOT EXISTS (SELECT 1 FROM itens_atendimento WHERE atendimento_id=atendimentos.id)`,
       [nowUtcIso(), motivo_saida, atendimentoId]
     );
 
-    if (saida.changes === 0) return NextResponse.json({error:'Há procedimentos neste atendimento. Conclua pela evolução no prontuário.'},{status:409});
+    if (saida.changes === 0) return NextResponse.json({error:avisoTermo + ' Se houver procedimentos, conclua pela evolução no prontuário.'},{status:409});
     return NextResponse.json({
       success: true,
       message: 'Atendimento finalizado com sucesso',

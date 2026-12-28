@@ -1,3 +1,4 @@
+import { temTermo, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, execute } from '@/lib/db';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
@@ -21,6 +22,7 @@ interface ItemProntuarioContexto {
   id: number;
   executor_id: number | null;
   unidade_id: number;
+  atendimento_id: number;
   atendimento_status: string;
   item_status: string;
 }
@@ -31,6 +33,7 @@ async function buscarContextoItem(itemId: number): Promise<ItemProntuarioContext
        i.id,
        i.executor_id,
        a.unidade_id,
+       i.atendimento_id,
        a.status as atendimento_status,
        i.status as item_status
      FROM itens_atendimento i
@@ -155,6 +158,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         { error: 'Este procedimento já está vinculado a uma evolução em lote' },
         { status: 409 }
       );
+    }
+
+    if (!await temTermo(item.atendimento_id)) {
+      return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 
     // Verifica se já existe prontuário

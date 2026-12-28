@@ -24,6 +24,9 @@ beforeEach(() => {
     INSERT INTO clientes(id,nome) VALUES (1,'Cliente fictício');
     INSERT INTO procedimentos(id,nome,valor) VALUES (1,'Procedimento teste',100);
     INSERT INTO atendimentos(id,cliente_id,unidade_id,categoria_id,status) VALUES (1,1,1,1,'em_execucao'),(2,1,2,1,'em_execucao');
+    INSERT INTO anexos_cliente(id,cliente_id,usuario_id,nome_arquivo,tipo_arquivo,caminho,tamanho)
+      VALUES(1,1,2,'Termo','application/pdf','termo.pdf',200);
+    INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id) VALUES(1,'anexo:1',2);
     INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,executor_id,criado_por_id,valor,status) VALUES
       (1,1,1,1,1,100,'executando'),(2,1,1,1,1,100,'pago'),(3,1,1,1,1,100,'pago'),
       (4,1,1,1,1,100,'pago'),(5,2,1,1,1,100,'pago'),(6,1,1,1,1,100,'pago'),(7,1,1,1,1,100,'pago');
