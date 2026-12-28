@@ -16,7 +16,10 @@ async function termo(request: NextRequest, context: UnitAuthenticatedContext) {
     const documentos = await query(`SELECT d.chave, d.nome, d.created_at, v.atendimento_id IS NOT NULL AS vinculado
       FROM (${documentosSql}) d LEFT JOIN termos_atendimento v ON v.atendimento_id=? AND v.documento=d.chave
       WHERE d.cliente_id=? ORDER BY d.created_at DESC, d.chave`, [id, atendimento.cliente_id]);
-    return NextResponse.json({documentos});
+    const pendentes = await query(`SELECT id, termo_titulo AS nome, created_at
+      FROM termos_digitais WHERE cliente_id=? AND status IN ('criado','visualizado') AND rejected_at IS NULL
+      ORDER BY created_at DESC, id DESC`, [atendimento.cliente_id]);
+    return NextResponse.json({documentos, pendentes}, {headers:{'Cache-Control':'private, no-store'}});
   }
   const chave = (await request.json())?.chave;
   if (typeof chave !== 'string' || !/^(digital|anexo):[1-9]\d*$/.test(chave)) {
