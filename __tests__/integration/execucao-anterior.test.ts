@@ -91,8 +91,8 @@ test('data informada na fila quando o atendimento já estava em execução',asyn
   expect((await painel(data)).data).toMatchObject({producaoClinica:[{dia:data,quantidade:1}]});
 });
 
-test('procedimento antigo quitado antes da criação do modelo mantém o item e o pagamento',async()=>{
-  db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1;
+test.each([true,false])('procedimento antigo mantém item e pagamento, com etapas %s',async etapas=>{
+  if(etapas) db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1;
     INSERT INTO procedimento_etapas_modelo(procedimento_id,nome,ordem) VALUES (1,'A',0),(1,'B',1);`);
   expect((await enviar()).status).toBe(200);
   expect(one('SELECT COUNT(*) n FROM itens_atendimento').n).toBe(1);
@@ -107,7 +107,10 @@ test('procedimento antigo quitado antes da criação do modelo mantém o item e 
   expect(salvo.status).toBeLessThan(300);
   db.sqlite.exec("UPDATE prontuario_evolucoes SET created_at='2021-01-12T14:00:00Z'");
   expect((await alterar('concluido')).status).toBe(200);
-  expect(one("SELECT created_at FROM comissoes WHERE tipo='execucao'").created_at).toBe('2021-01-12T14:00:00Z');
+  if(etapas){
+    expect(one('SELECT COUNT(*) n FROM comissoes').n).toBe(0);
+    expect(one("SELECT observacoes FROM agendamentos WHERE status='pendente'").observacoes).toContain('2/2 · B');
+  } else expect(one("SELECT created_at FROM comissoes WHERE tipo='execucao'").created_at).toBe('2021-01-12T14:00:00Z');
   expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain(data);
 });
 
@@ -384,4 +387,24 @@ describe('Sincronização automática de assinatura',()=>{
       expect((await liberarHoje()).status).toBe(409);
     } finally { api.mockRestore(); }
   });
+});
+
+test.each([false,true])('etapas anteriores exigem uma evolução por data e preservam a entrega futura, roteiro salvo %s',async salvo=>{
+  db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1;
+    INSERT INTO procedimento_etapas_modelo(procedimento_id,nome,ordem) VALUES(1,'Moldagem',1),(1,'Prova',2),(1,'Entrega',3);`);
+  if(salvo) db.sqlite.prepare('UPDATE itens_atendimento SET etapas_valores=?').run(JSON.stringify({tratamento:{tipo:'entrega',numero:1,etapas:['Moldagem','Prova','Entrega']}}));
+  const liberar=(dia:string,executor_id=2)=>callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{acao_final:'liberar_execucao',destinos:[{
+    item_id:1,destino_status:'fazer_hoje',realizado_em:data,executor_id:2,etapa_atual:'Moldagem',seguintes:[{nome:'Prova',dia,executor_id}]}]}},ctx());
+  for(const dia of ['','2020-11-01','2020-02-31',getClinicDateKey()]) expect((await liberar(dia)).status).toBe(400);
+  expect((await liberar('2020-11-10',999)).status).toBe(400);
+  expect((await liberar('2020-11-10')).status).toBe(200);
+  mockDentista=true;
+  expect((await registrar()).status).toBe(201);
+  expect(one('SELECT status FROM atendimentos').status).toBe('em_execucao');
+  expect(one('SELECT dia FROM execucoes_anteriores WHERE item_id=2').dia).toBe('2020-11-10');
+  expect((await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[2],descricao:'Prova realizada',avancos:{2:3}}})).status).toBe(400);
+  expect((await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[2],descricao:'Prova realizada'}})).status).toBe(201);
+  expect(one("SELECT observacoes FROM agendamentos WHERE status='pendente'").observacoes).toContain('Entrega');
+  expect(one('SELECT count(*) n FROM comissoes').n).toBe(0);
+  expect(one('SELECT SUM(valor_pago) total FROM itens_atendimento').total).toBe(100);
 });

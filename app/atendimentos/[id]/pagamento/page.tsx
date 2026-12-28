@@ -58,7 +58,15 @@ interface Etapa {
   executor_destino_id?: number | null;
 }
 
+type Realizacao={dia:string;dentista:string};
+function etapasPendentes(item:ItemAtendimento){
+  const t=lerTratamento(item.etapas_valores);
+  if(!t) return item.etapa_modelo_id ? [] : (item.etapas??[]).map(e=>e.nome||'Sessão');
+  if(t.legado) return [t.etapas[t.numero-1]];
+  return t.numero===0 ? [t.montagem||'Montagem do aparelho',...t.etapas] : t.etapas.slice(t.numero-1);
+}
 interface ItemAtendimento {
+  etapa_modelo_id?:number|null;
   etapas_valores?: string | null;
   id: number;
   em_orcamento?: number;
@@ -298,7 +306,7 @@ export default function PagamentoPage({
   const [atendimento, setAtendimento] = useState<Atendimento | null>(null);
   const [pagamentos, setPagamentos] = useState<PagamentoGrupo[]>([]);
   const [formasPagamentoDisponiveis, setFormasPagamentoDisponiveis] = useState<FormaPagamentoComTaxa[]>([]);
-  const [anteriores, setAnteriores] = useState<Record<number,{dia:string;dentista:string}>>({});
+  const [anteriores, setAnteriores] = useState<Record<number,Realizacao[]>>({});
   const [executores, setExecutores] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -866,7 +874,7 @@ export default function PagamentoPage({
     for (const linha of linhas) {
       const anterior = anteriores[linha.itemId];
       if (anterior) {
-        if (!anterior.dia || anterior.dia >= getClinicDateKey() || !anterior.dentista) {
+        if (anterior.some((e,i)=>!e.dia || e.dia >= getClinicDateKey() || !e.dentista || (i>0 && e.dia<anterior[i-1].dia))) {
           setError('Informe a data anterior a hoje e o dentista responsável.');
           return;
         }
@@ -889,9 +897,12 @@ export default function PagamentoPage({
       data_agendada: destinos[linha.key]?.data || null,
       executor_id: destinos[linha.key]?.executorId ? Number(destinos[linha.key].executorId) : null,
     }));
-    const retroativos = Object.entries(anteriores).map(([id, registro])=>({
-      item_id:Number(id), destino_status:'fazer_hoje', realizado_em:registro.dia, executor_id:Number(registro.dentista),
-    }));
+    const retroativos = atendimento.itens.filter(i=>anteriores[i.id] && linhasPorItem.has(i.id)).map(item=>{
+      const [primeira,...demais]=anteriores[item.id];
+      const nomes=etapasPendentes(item);
+      return {item_id:item.id,destino_status:'fazer_hoje',realizado_em:primeira.dia,executor_id:Number(primeira.dentista),
+        etapa_atual:nomes[0],seguintes:demais.map((e,i)=>({nome:nomes[i+1],dia:e.dia,executor_id:Number(e.dentista)}))};
+    });
     const acaoFinal = resumoDestinos.fazer_hoje + resumoDestinos.anterior > 0 ? 'liberar_execucao' : 'finalizar_continuacao';
 
     setSalvandoDestinos(true);
@@ -1510,6 +1521,7 @@ export default function PagamentoPage({
                 {(() => {
                   const itemLinhas = linhasPorItem.get(item.id) ?? [];
                   const anterior = anteriores[item.id];
+                  const pendentes = etapasPendentes(item);
                   const quitado = item.valor_pago + 0.001 >= (item.valor_final ?? item.valor);
                   const saldoItem = quitado ? 0 : itemLinhas.reduce((sum, linha) => sum + linha.saldo, 0);
                   const quantidadeVisualLinhas = item.etapas?.length ?? itemLinhas.length;
@@ -1545,19 +1557,33 @@ export default function PagamentoPage({
                           <Checkbox label="Realizado anteriormente" name={'anterior-'+item.id} checked={!!anterior}
                             onChange={marcar=>setAnteriores(prev=>{
                               const next={...prev};
-                              if (marcar) next[item.id]={dia:'',dentista:item.executor_id ? String(item.executor_id) : ''};
+                              if (marcar) next[item.id]=[{dia:'',dentista:item.executor_id ? String(item.executor_id) : ''}];
                               else delete next[item.id];
                               return next;
                             })} />
                         )}
                         {anterior ? <div className="grid gap-3 rounded-lg bg-muted/50 p-3">
-                          <Input type="date" name={'realizado-'+item.id} label="Data da realização" required
-                            max={addDaysToClinicDateKey(getClinicDateKey(),-1)} value={anterior.dia}
-                            onChange={dia=>setAnteriores(prev=>({...prev,[item.id]:{...anterior,dia}}))}/>
-                          <Select label="Dentista responsável" name={'dentista-'+item.id} required
-                            options={executoresOptions} value={anterior.dentista} placeholder="Selecione o dentista"
-                            onChange={dentista=>setAnteriores(prev=>({...prev,[item.id]:{...anterior,dentista}}))}/>
-                          <p className="text-sm text-muted-foreground">Segue para a fila do dentista. A conclusão exige prontuário e não gera nova cobrança.</p>
+                          {Array.from({length:Math.max(1,pendentes.length)},(_,idx)=>{
+                            const etapa=anterior[idx];
+                            const nome=pendentes[idx];
+                            const chave=item.id+'-'+idx;
+                            const atualizar=(values:Partial<Realizacao>)=>setAnteriores(prev=>({...prev,[item.id]:prev[item.id].map((e,j)=>j===idx?{...e,...values}:e)}));
+                            return <div key={chave} className="space-y-2 border-b border-border pb-3">
+                              {nome && <p className="font-medium">{nome}{!etapa && ' · Pendente'}</p>}
+                              {idx>0 && idx<=anterior.length && <Checkbox name={'etapa-'+chave} label="Realizado anteriormente" checked={!!etapa} disabled={idx<anterior.length-1}
+                                onChange={marcar=>setAnteriores(prev=>({...prev,[item.id]:marcar?[...anterior,{dia:'',dentista:''}]:anterior.slice(0,idx)}))}/>}
+                              {etapa && <div className="grid gap-3 sm:grid-cols-2">
+                                <Input type="date" autoFocus name={'realizado-'+chave} label="Data da realização" required
+                                  min={anterior[idx-1]?.dia} max={addDaysToClinicDateKey(getClinicDateKey(),-1)} value={etapa.dia}
+                                  onChange={dia=>atualizar({dia})}/>
+                                <Select label="Dentista responsável" name={'dentista-'+chave} required
+                                  options={executoresOptions} value={etapa.dentista} placeholder="Selecione o dentista"
+                                  onChange={dentista=>atualizar({dentista})}/>
+                              </div>}
+                            </div>;
+                          })}
+                          {anterior.some((e,i)=>e.dia && (e.dia>=getClinicDateKey() || (i>0 && e.dia<anterior[i-1].dia))) && <p role="alert">Use datas anteriores a hoje, em ordem cronológica.</p>}
+                          <p className="text-sm text-muted-foreground">Registre as etapas em ordem. Cada etapa segue para seu dentista e exige prontuário. As demais ficam pendentes, sem nova cobrança.</p>
                         </div> : itemLinhas.map((linha) => {
                           const statusSeguro = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
                           const mostrarData = statusSeguro === 'agendar';
@@ -1670,7 +1696,7 @@ export default function PagamentoPage({
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
             {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
-            <Button disabled={temItensHojePlanejados && !dispensaTermo && !termoOk} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
+            <Button disabled={(temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(anteriores).some(lista=>lista.some((e,i)=>!e.dia || e.dia>=getClinicDateKey() || !e.dentista || (i>0 && e.dia<lista[i-1].dia)))} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
           </CardFooter>

@@ -1,7 +1,8 @@
 import { temTermoOuDispensa, avisoTermo, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, diaAnteriorValido, prepararAnteriores, vincularAnterior, comProntuario } from '@/lib/helpers/execucaoAnterior';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
-import { lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
+import { gravarTratamento, lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { atendimentoTemCreditoRastreado } from '@/modules/financeiro/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -39,11 +40,14 @@ interface ItemRow {
   dente_unico: string | null;
   observacoes: string | null;
   status: string;
+  etapa_modelo_id?: number | null;
   etapas_valores: string | null;
 }
 
 interface DestinoInput {
   realizado_em?: string;
+  seguintes?: {dia:string;executor_id:number;nome:string}[];
+  etapa_atual?:string;
   item_id: number;
   etapa_modelo_id?: number | null;
   destino_status: DestinoStatus;
@@ -163,6 +167,9 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       return NextResponse.json({ error: 'Atendimento não está em aguardando_pagamento' }, { status: 400 });
     }
 
+    if(destinosNormalizados.some(d=>d.seguintes!==undefined && (!Array.isArray(d.seguintes)||!d.realizado_em))) {
+      return NextResponse.json({error:'Confira as datas das etapas anteriores.'},{status:400});
+    }
     const retro = destinosNormalizados.filter(d=>d.realizado_em !== undefined);
     const retroIds = retro.map(d=>d.item_id);
     if (retro.length) {
@@ -219,6 +226,34 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         }
         const vinculo=await queryOne<{id:number}>('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[d.executor_id,context.unidadeId]);
         if (!vinculo) return NextResponse.json({error:'Selecione um dentista desta unidade.'},{status:400});
+        const seguintes=d.seguintes??[];
+        let t=lerTratamento(item.etapas_valores);
+        if(!t && !item.etapa_modelo_id){
+          const proc=await queryOne<{id:number;nome:string}>('SELECT id,nome FROM procedimentos WHERE id=?',[item.procedimento_id]);
+          if(proc) t=await tratamentoDoCadastro(proc);
+        }
+        const nomes=t ? (t.numero===0?[t.montagem||'Montagem do aparelho',...t.etapas]:t.etapas.slice(t.numero-1)) : [];
+        if((d.etapa_atual && d.etapa_atual!==nomes[0]) || (seguintes.length && (!t || t.legado || seguintes.length>=nomes.length))) {
+          return NextResponse.json({error:'As etapas mudaram. Atualize o atendimento.'},{status:409});
+        }
+        if(t){
+          const proc=await queryOne<{categoria_id:number|null}>('SELECT categoria_id FROM procedimentos WHERE id=?',[item.procedimento_id]);
+          const registro=nowUtcIso();
+          let dia=d.realizado_em!;
+          for(const [idx,e] of seguintes.entries()){
+            if(!e || e.nome!==nomes[idx+1] || !diaAnteriorValido(e.dia) || e.dia<dia || !Number.isSafeInteger(e.executor_id) ||
+              !await queryOne('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[e.executor_id,context.unidadeId]) ||
+              ['invalid','not_found'].includes(String(await validarExecutorClinico(e.executor_id,proc?.categoria_id??atendimento.categoria_id)))){
+              return NextResponse.json({error:'Confira a ordem, as datas e os dentistas de cada etapa.'},{status:400});
+            }
+            dia=e.dia;
+          }
+          const roteiro=gravarTratamento({...t,historico:seguintes.map(e=>({dia:e.dia,executor_id:e.executor_id,autor:context.user.sub,registro}))});
+          const salvo=item.etapas_valores && !lerTratamento(item.etapas_valores)
+            ? JSON.stringify({...JSON.parse(roteiro.etapas_valores!),valoresAnteriores:item.etapas_valores})
+            : roteiro.etapas_valores;
+          adicionar(`UPDATE itens_atendimento SET etapa_label=?,etapas_valores=? WHERE id=?`,[roteiro.etapa_label,salvo,item.id]);
+        }
         comandos.push(vincularAnterior(item.id,atendimentoId,context.unidadeId,d.realizado_em!,d.executor_id!,context.user.sub,nowUtcIso()));
         adicionar("UPDATE itens_atendimento SET status='pago' WHERE id=?",[item.id]);
       }

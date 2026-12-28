@@ -163,6 +163,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (historico.size && (!executorResponsavelLogado || [...historico.values()].some(h=>h.executor_id!==executorId))) {
       return NextResponse.json({error:'O dentista responsável deve preencher o prontuário da execução anterior.'},{status:403});
     }
+    if(itens.some(i=>{
+      const t=lerTratamento(i.etapas_valores);
+      return historico.has(i.id) && t?.tipo==='entrega' && (body.avancos?.[i.id]??t.numero)!==t.numero;
+    })) return NextResponse.json({error:'Registre um prontuário por etapa anterior.'},{status:400});
     const dias = new Set(itemIds.map(id=>historico.get(id)?.dia));
     if (dias.size>1) return NextResponse.json({error:'Registre uma evolução separada para cada data de realização.'},{status:400});
     if (body.realizado_em !== undefined && (!executorResponsavelLogado || historico.size || !diaAnteriorValido(body.realizado_em))) {

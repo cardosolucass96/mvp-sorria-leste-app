@@ -126,7 +126,27 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
         WHERE taxa>0 AND valor>0`,params:[item.id,item.executor_id,parte,divisor,parte-1,divisor,parte,divisor,parte-1,divisor,item.id,raiz]});
     }
     if (n===total || t.legado) continue;
-    const prox = {...t, ate:undefined, numero:n+1, raiz};
+    const [anterior,...restantes]=t.historico??[];
+    const prox = {...t, historico:anterior?restantes:undefined, ate:undefined, numero:n+1, raiz};
+    if(anterior){
+      // A evolução da etapa anterior cria apenas a próxima pendência clínica na mesma visita.
+      const roteiro=gravarTratamento(prox);
+      comandos.push(
+        {sql:`INSERT INTO agendamentos(cliente_id,unidade_id,atendimento_origem_id,atendimento_sessao_id,procedimento_id,observacoes,pago,valor,valor_pago,status)
+          SELECT a.cliente_id,a.unidade_id,origem.atendimento_id,a.id,i.procedimento_id,?,1,0,0,'realizado'
+          FROM itens_atendimento i JOIN atendimentos a ON a.id=i.atendimento_id JOIN itens_atendimento origem ON origem.id=? WHERE i.id=?`,
+          params:[rotulo(prox)+' · Histórico do tratamento #'+raiz,raiz,item.id]},
+        {sql:`INSERT INTO tratamento_retornos(agendamento_id,raiz,numero,roteiro) VALUES(last_insert_rowid(),?,?,?)`,
+          params:[raiz,n+1,roteiro.etapas_valores]},
+        {sql:`INSERT INTO itens_atendimento(atendimento_id,procedimento_id,executor_id,criado_por_id,valor,valor_final,valor_pago,dentes,dente_unico,status,etapa_label,etapas_valores,origem_agendamento_id)
+          SELECT atendimento_id,procedimento_id,?,?,0,0,0,dentes,dente_unico,'pago',?,?,last_insert_rowid() FROM itens_atendimento WHERE id=?`,
+          params:[anterior.executor_id,anterior.autor,roteiro.etapa_label,roteiro.etapas_valores,item.id]},
+        {sql:`UPDATE tratamento_retornos SET item_id=last_insert_rowid() WHERE raiz=? AND numero=? AND ativo=1 AND item_id IS NULL`,params:[raiz,n+1]},
+        {sql:`INSERT INTO execucoes_anteriores(item_id,dia,executor_id,registrado_por,registrado_em,valido)
+          VALUES(last_insert_rowid(),?,?,?,?,1)`,params:[anterior.dia,anterior.executor_id,anterior.autor,anterior.registro]}
+      );
+      continue;
+    }
     comandos.push({sql:`INSERT INTO agendamentos(cliente_id,unidade_id,atendimento_origem_id,procedimento_id,observacoes,pago,valor,valor_pago,status)
       SELECT a.cliente_id,a.unidade_id,a.id,i.procedimento_id,?,1,0,0,'pendente'
       FROM itens_atendimento i JOIN atendimentos a ON a.id=i.atendimento_id WHERE i.id=?`,
