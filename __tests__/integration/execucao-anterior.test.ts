@@ -177,3 +177,22 @@ test('busca parcial por nome, telefone e CPF ignora máscaras e respeita a priva
   mockDentista = true;
   expect(await buscar('85')).toMatchObject({total: 0});
 });
+
+test('Clientes encontra nomes sem estourar o limite de 50 bytes dos padrões do D1', async () => {
+  const { GET } = await import('@/app/api/clientes/route');
+  const { buscaCliente } = await import('@/lib/helpers/buscaCliente');
+  const completo = 'ÁNA MARÍA DA CONCEIÇÃO DE SOUZA E SILVA DOS SANTOS JUNIOR';
+  db.sqlite.prepare('UPDATE clientes SET nome = ?').run(completo);
+  for (const termo of ['Ana', 'Maria', 'Conceicao', 'ANA MARIA', completo, 'Ana Maria da Conceicao de Souza e Silva dos Santos Junior']) {
+    for (const prefixo of ['', 'c.'] as const) {
+      const { sql, params } = buscaCliente(termo, false, prefixo);
+      const partes = sql.split('?');
+      params.forEach((valor, i) => {
+        if (/\b(LIKE|GLOB)\s*$/i.test(partes[i])) expect(Buffer.byteLength(valor)).toBeLessThanOrEqual(50);
+      });
+      expect(db.sqlite.prepare('SELECT id FROM clientes c WHERE (' + sql + ')').all(...params)).toHaveLength(1);
+    }
+    const resposta = await callRoute(GET, '/api/clientes', { searchParams: { busca: termo } });
+    expect(resposta.data).toMatchObject({ total: 1, clientes: [{ id: 1 }] });
+  }
+});
