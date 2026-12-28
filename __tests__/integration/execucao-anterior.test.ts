@@ -408,3 +408,69 @@ test.each([false,true])('etapas anteriores exigem uma evolução por data e pres
   expect(one('SELECT count(*) n FROM comissoes').n).toBe(0);
   expect(one('SELECT SUM(valor_pago) total FROM itens_atendimento').total).toBe(100);
 });
+
+function preverSemData() {
+  db.sqlite.exec(`INSERT INTO agendamentos(cliente_id,unidade_id,atendimento_origem_id,item_atendimento_origem_id,procedimento_id,status,pago,valor,valor_pago)
+    VALUES(1,1,1,1,1,'pendente',1,100,100),(1,1,1,1,1,'pendente',1,100,100),(1,1,1,NULL,1,'pendente',1,100,100);`);
+}
+test('execução anterior substitui apenas previsões sem data do mesmo item e mantém etapas futuras',async()=>{
+  preverSemData();
+  db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1;
+    INSERT INTO procedimento_etapas_modelo(id,procedimento_id,nome,ordem) VALUES(1,1,'Moldagem',1),(2,1,'Entrega',2);
+    UPDATE agendamentos SET etapa_modelo_id=id WHERE id<=2;`);
+  const result=await enviar();
+  expect(result.status).toBe(200);
+  expect(one("SELECT count(*) n FROM agendamentos WHERE status='cancelado' AND item_atendimento_origem_id=1").n).toBe(2);
+  expect(one('SELECT status FROM agendamentos WHERE id=3').status).toBe('pendente');
+  expect(one("SELECT count(*) n FROM prontuario_evolucoes").n).toBe(0);
+  expect(one("SELECT count(*) n FROM pagamentos").n).toBe(1);
+  mockDentista=true;
+  expect((await registrar()).status).toBe(201);
+  expect(one("SELECT observacoes FROM agendamentos WHERE id>3 AND status='pendente'").observacoes).toContain('Entrega');
+  expect(one('SELECT count(*) n FROM comissoes').n).toBe(0);
+});
+test.each(["status='agendado',data_agendada='2030-05-01T12:00:00Z'","atendimento_sessao_id=1","unidade_id=NULL"])('impede conflito de agenda sem alterar nenhuma previsão (%s)',async alteracao=>{
+  preverSemData();
+  db.sqlite.exec('UPDATE agendamentos SET '+alteracao+' WHERE id=2');
+  expect((await enviar()).status).toBe(409);
+  expect(one('SELECT status FROM agendamentos WHERE id=1').status).toBe('pendente');
+  expect(one('SELECT status FROM atendimentos WHERE id=1').status).toBe('aguardando_pagamento');
+});
+
+test('um menu por etapa preserva histórico, hoje, agendamento e entrega sem data',async()=>{
+  const {retornos}=await import('@/lib/helpers/retornosTratamento');
+  db.sqlite.prepare('UPDATE itens_atendimento SET etapas_valores=?').run(JSON.stringify({tratamento:{
+    tipo:'entrega',numero:1,etapas:['Moldagem','Prova','Ajuste','Entrega']}}));
+  const fases=[
+    {nome:'Prova',acao:'fazer_hoje',dia:null,executor_id:2},
+    {nome:'Ajuste',acao:'agendar',dia:'2099-02-12T09:30',executor_id:2},
+    {nome:'Entrega',acao:'deixar_data_em_aberto',dia:null,executor_id:null}];
+  const liberar=()=>callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{acao_final:'liberar_execucao',destinos:[{
+    item_id:1,destino_status:'fazer_hoje',realizado_em:data,executor_id:2,etapa_atual:'Moldagem',fases}]}},ctx());
+  fases[2].acao='fazer_hoje';
+  expect((await liberar()).status).toBe(400);
+  fases[2].acao='deixar_data_em_aberto';
+  expect((await liberar()).status).toBe(200);
+  expect(one('SELECT data_agendada FROM agendamentos').data_agendada).toContain('2099-02-12T12:30');
+  mockDentista=true;
+  expect((await registrar()).status).toBe(201);
+  expect(one('SELECT count(*) n FROM execucoes_anteriores').n).toBe(1);
+  expect((await retornos([1])).get(1)?.valido).toBe(0);
+  expect((await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[2],descricao:'Prova realizada hoje'}})).status).toBe(201);
+  expect((await retornos([1])).get(1)?.valido).toBe(1);
+  expect(one("SELECT count(*) n FROM agendamentos WHERE status='agendado'").n).toBe(1);
+  expect(one("SELECT count(*) n FROM comissoes").n).toBe(0);
+  expect(JSON.parse(one('SELECT roteiro FROM tratamento_retornos WHERE numero=3').roteiro).tratamento.etapas[3]).toBe('Entrega');
+});
+
+test('agendar a primeira etapa e manter a segunda sem data conserva a compra original',async()=>{
+  db.sqlite.prepare('UPDATE itens_atendimento SET etapas_valores=?').run(JSON.stringify({tratamento:{
+    tipo:'entrega',numero:1,etapas:['Moldagem','Entrega']}}));
+  const result=await callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
+    acao_final:'finalizar_continuacao',destinos:[{item_id:1,destino_status:'agendar',data_agendada:'2099-05-02T12:00',etapa_atual:'Moldagem',
+      fases:[{nome:'Entrega',acao:'deixar_data_em_aberto',dia:null,executor_id:null}]}]}},ctx());
+  expect(result.status).toBe(200);
+  expect(one('SELECT count(*) n FROM agendamentos').n).toBe(1);
+  expect(one('SELECT item_atendimento_origem_id,status FROM agendamentos')).toEqual({item_atendimento_origem_id:1,status:'agendado'});
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(100);
+});

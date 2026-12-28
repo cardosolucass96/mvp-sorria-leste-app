@@ -267,6 +267,28 @@ describe('PagamentoPage runtime', () => {
     jest.restoreAllMocks();
   });
 
+  it('troca o destino e pede data e dentista em cada etapa anterior',async()=>{
+    mockUnitFetch.mockResolvedValueOnce(mockJsonResponse({id:14,cliente_id:2,cliente_nome:'Teste',status:'aguardando_pagamento',total:100,total_pago:100,saldo:0,
+      created_at:'2020-11-01',itens:[{id:101,procedimento_nome:'Prótese',procedimento_id:1,valor:100,valor_pago:100,valor_final:100,status:'pago',saldo:0,financeiro_status:'pago',
+      etapas_valores:JSON.stringify({tratamento:{tipo:'entrega',numero:1,etapas:['Moldagem','Prova','Entrega']}})}]}));
+    render(React.createElement(PagamentoPage, { params: Promise.resolve({ id: '14' }) }));
+    const destino=(idx=0)=>screen.getAllByLabelText(/^Destino/)[idx] as HTMLSelectElement;
+    await screen.findByText('Teste');
+    expect(Array.from(destino().options,o=>o.text)).toEqual(['Realizado anteriormente','Sem data','Fazer hoje','Agendar para']);
+    fireEvent.change(destino(),{target:{value:'anterior'}});
+    expect(screen.getByLabelText(/Data da realização/)).toBeVisible();
+    fireEvent.change(destino(1),{target:{value:'anterior'}});
+    expect(screen.getAllByLabelText(/Data da realização/)).toHaveLength(2);
+    expect(screen.getAllByLabelText(/Dentista responsável/)).toHaveLength(2);
+    expect(destino(2)).toHaveValue('deixar_data_em_aberto');
+    fireEvent.change(destino(1),{target:{value:'deixar_data_em_aberto'}});
+    fireEvent.change(destino(),{target:{value:'agendar'}});
+    expect(screen.getByLabelText(/Data do agendamento/)).toBeVisible();
+    fireEvent.change(destino(),{target:{value:'deixar_data_em_aberto'}});
+    expect(screen.queryByLabelText(/Data do agendamento/)).toBeNull();
+    expect(screen.queryByLabelText(/Data da realização/)).toBeNull();
+  });
+
   it('carrega a tela sem quebrar a ordem dos hooks após sair do loading', async () => {
     render(React.createElement(PagamentoPage, { params: Promise.resolve({ id: '14' }) }));
 

@@ -62,7 +62,9 @@ export async function retornos(ids: number[]) {
   const rows = await query<Retorno>(`SELECT r.agendamento_id,r.raiz,r.numero,r.roteiro,i.dentes,i.dente_unico,
       a.cliente_id,a.unidade_id,i.procedimento_id,
       (r.ativo=1 AND r.item_id IS NULL AND i.status='concluido'
-        AND i.valor_pago+0.001>=COALESCE(i.valor_final,i.valor)) AS valido
+        AND i.valor_pago+0.001>=COALESCE(i.valor_final,i.valor)
+        AND (json_extract(r.roteiro,'$.tratamento.programadas') IS NULL OR EXISTS(
+          SELECT 1 FROM tratamento_execucoes e WHERE e.raiz=r.raiz AND e.numero=r.numero-1))) AS valido
       FROM tratamento_retornos r JOIN itens_atendimento i ON i.id=r.raiz
       JOIN atendimentos a ON a.id=i.atendimento_id
       WHERE r.agendamento_id IN (SELECT value FROM json_each(?))`, [JSON.stringify(ids)]);
@@ -82,7 +84,7 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
       throw new Error('Benefício indisponível');
     }
     const ate = avancos?.[item.id] ?? t.numero;
-    if (!Number.isSafeInteger(ate) || ate<t.numero ||
+    if (!Number.isSafeInteger(ate) || ate<t.numero || (t.tipo==='entrega' && t.programadas && ate!==t.numero) ||
       (t.tipo==='manutencao' && ate!==t.numero) ||
       (t.tipo==='entrega' && ate>t.etapas.length) ||
       (t.tipo==='variavel' && ate>t.numero+1)) throw new Error('Avanço inválido');
@@ -128,6 +130,11 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
     if (n===total || t.legado) continue;
     const [anterior,...restantes]=t.historico??[];
     const prox = {...t, historico:anterior?restantes:undefined, ate:undefined, numero:n+1, raiz};
+    if(t.programadas?.[n+1]){
+      comandos.push({sql:'UPDATE tratamento_retornos SET roteiro=? WHERE raiz=? AND numero=? AND ativo=1 AND item_id IS NULL',
+        params:[gravarTratamento(prox).etapas_valores,raiz,n+1]});
+      continue;
+    }
     if(anterior){
       // A evolução da etapa anterior cria apenas a próxima pendência clínica na mesma visita.
       const roteiro=gravarTratamento(prox);
@@ -141,8 +148,9 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
         {sql:`INSERT INTO itens_atendimento(atendimento_id,procedimento_id,executor_id,criado_por_id,valor,valor_final,valor_pago,dentes,dente_unico,status,etapa_label,etapas_valores,origem_agendamento_id)
           SELECT atendimento_id,procedimento_id,?,?,0,0,0,dentes,dente_unico,'pago',?,?,last_insert_rowid() FROM itens_atendimento WHERE id=?`,
           params:[anterior.executor_id,anterior.autor,roteiro.etapa_label,roteiro.etapas_valores,item.id]},
-        {sql:`UPDATE tratamento_retornos SET item_id=last_insert_rowid() WHERE raiz=? AND numero=? AND ativo=1 AND item_id IS NULL`,params:[raiz,n+1]},
-        {sql:`INSERT INTO execucoes_anteriores(item_id,dia,executor_id,registrado_por,registrado_em,valido)
+        {sql:`UPDATE tratamento_retornos SET item_id=last_insert_rowid() WHERE raiz=? AND numero=? AND ativo=1 AND item_id IS NULL`,params:[raiz,n+1]}
+      );
+      if(anterior.dia) comandos.push({sql:`INSERT INTO execucoes_anteriores(item_id,dia,executor_id,registrado_por,registrado_em,valido)
           VALUES(last_insert_rowid(),?,?,?,?,1)`,params:[anterior.dia,anterior.executor_id,anterior.autor,anterior.registro]}
       );
       continue;

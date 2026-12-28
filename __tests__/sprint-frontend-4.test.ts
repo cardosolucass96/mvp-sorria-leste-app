@@ -238,9 +238,10 @@ describe('Sprint 4: atendimentos/[id]/pagamento/page.tsx', () => {
   });
 
   test('destino usa apenas ações de operação, sem opções técnicas legadas', () => {
-    expect(src).toContain('Agendar');
-    expect(src).toContain('Fazer hoje');
-    expect(src).toContain('Deixar data em aberto');
+    expect(src).toContain("label: 'Agendar para'");
+    expect(src).toContain("label: 'Fazer hoje'");
+    expect(src).toContain("label: 'Sem data'");
+    expect(src).toContain("label:'Realizado anteriormente'");
     expect(src).not.toContain('Pago sem data');
     expect(src).not.toContain('Não pago sem data');
   });

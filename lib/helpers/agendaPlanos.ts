@@ -1,7 +1,7 @@
 import { query, queryOne } from '@/lib/db';
 import { itemDesistidoSql } from './itensOrcamento';
 import { lerTratamento, beneficiosDaSessao, beneficiosAnuais } from '@/lib/procedimentos/tratamentos';
-import { addDaysToClinicDateKey } from '@/lib/time';
+import { addDaysToClinicDateKey, getClinicDateKey } from '@/lib/time';
 import type { ControlePlano } from './planosAntigos';
 
 type Base = Pick<ControlePlano,'raiz'|'cliente_id'|'cliente'|'plano'|'atendimento_id'|'saldo'|'total'|'inicioPrevisao'|'visita'>;
@@ -13,7 +13,7 @@ export function prever(p:Base & {roteiro?:string;usados?:string|null}) {
     const numero=p.total-p.saldo!+idx+1;
     const beneficios=t ? beneficiosDaSessao(t,numero).map(b=>b==='Limpeza'?'Profilaxia':b)
       : extras.filter(b=>b==='Profilaxia'||numero===p.total);
-    return {numero,dia:addDaysToClinicDateKey(p.inicioPrevisao,idx*30),beneficios};
+    return {numero,dia:t?.programadas?.[numero] ? getClinicDateKey(new Date(t.programadas[numero])) : addDaysToClinicDateKey(p.inicioPrevisao,idx*30),beneficios};
   });
 }
 

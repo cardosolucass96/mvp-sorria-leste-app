@@ -226,7 +226,7 @@ export default function EvolucaoConclusaoModal({
                   </ol>
                 </details>
               )}
-              {t.tipo==='entrega' && !t.historico && !dataAnteriorInformada && t.numero<t.etapas.length && <label className="block">Última etapa realizada hoje
+              {t.tipo==='entrega' && !t.historico && !t.programadas && !dataAnteriorInformada && t.numero<t.etapas.length && <label className="block">Última etapa realizada hoje
                 <select className="mt-1 block w-full rounded-md border bg-background p-2" value={avancos[i.id]??t.numero}
                   disabled={salvando} onChange={e=>avancar({...avancos,[i.id]:Number(e.target.value)})}>
                   {t.etapas.map((nome,idx)=>idx+1>=t.numero && <option key={idx} value={idx+1}>{idx+1}. {nome}</option>)}
@@ -235,7 +235,7 @@ export default function EvolucaoConclusaoModal({
                 hint="Marque para liberar o retorno sem nova cobrança e deixar a comissão para a conclusão."
                 checked={avancos[i.id]===t.numero+1} disabled={salvando} onChange={v=>avancar({...avancos,[i.id]:t.numero+Number(v)})}/>
               : <p>{(avancos[i.id]??t.numero)===t.etapas.length ? (t.tipo==='entrega'?'Entrega final. A comissão integral de execução será atribuída ao executor.':'Última manutenção do plano.')
-                : t.historico?.length ? 'Após esta evolução, a próxima etapa anterior seguirá para o dentista informado.' : t.legado ? 'A próxima manutenção ficará disponível em Planos de Ortodontia, sem nova cobrança.' : 'Após esta evolução, a próxima sessão ficará disponível na Agenda, sem nova cobrança.'}</p>}
+                : t.historico?.length ? 'Após esta evolução, a próxima etapa seguirá para a fila de execução.' : t.legado ? 'A próxima manutenção ficará disponível em Planos de Ortodontia, sem nova cobrança.' : 'Após esta evolução, a próxima sessão ficará disponível na Agenda, sem nova cobrança.'}</p>}
               {t.legado && t.extras?.length ? <p>Confira o histórico anterior. Marque apenas os benefícios realizados nesta visita.</p> : null}
               {beneficiosDaSessao(t).map(b=>{
                 return <Checkbox key={b} label={b==='Limpeza'?'Profilaxia':b} name={'beneficio-'+i.id+b}

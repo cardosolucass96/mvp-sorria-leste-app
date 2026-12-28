@@ -1,7 +1,7 @@
 'use client';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
-import { addDaysToClinicDateKey, getClinicDateKey } from '@/lib/time';
+import { addDaysToClinicDateKey, getClinicDateKey, toClinicDateTimeLocalInput } from '@/lib/time';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 
 import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
@@ -58,7 +58,26 @@ interface Etapa {
   executor_destino_id?: number | null;
 }
 
-type Realizacao={dia:string;dentista:string};
+type Escolha={nome:string;acao:DestinoAcao|'anterior';dia:string;dentista:string;hora:string};
+function erroEtapas(lista:Escolha[]){
+  let anterior=true, futuro=false, ultima='';
+  for(const e of lista){
+    if(e.acao==='anterior'){
+      if(!anterior || !e.dia || e.dia<ultima || e.dia>=getClinicDateKey() || !e.dentista) return 'Informe a data anterior a hoje e o dentista de cada etapa realizada, em ordem.';
+      ultima=e.dia;
+    }else{
+      anterior=false;
+      if(e.acao==='fazer_hoje' && futuro) return 'Uma etapa de hoje não pode vir depois de uma etapa futura ou sem data.';
+      if(e.acao!=='fazer_hoje') futuro=true;
+      if(e.acao==='agendar'){
+        const quando=e.dia+'T'+(e.hora||'00:00');
+        if(!e.dia || e.dia<getClinicDateKey() || quando<ultima) return 'Escolha a data do agendamento respeitando a ordem das etapas.';
+        ultima=quando;
+      }
+    }
+  }
+  return '';
+}
 function etapasPendentes(item:ItemAtendimento){
   const t=lerTratamento(item.etapas_valores);
   if(!t) return item.etapa_modelo_id ? [] : (item.etapas??[]).map(e=>e.nome||'Sessão');
@@ -176,9 +195,9 @@ interface LinhaCobranca {
 }
 
 const DESTINO_OPTIONS = [
-  { value: 'agendar', label: 'Agendar' },
-  { value: 'deixar_data_em_aberto', label: 'Deixar data em aberto' },
+  { value: 'deixar_data_em_aberto', label: 'Sem data' },
   { value: 'fazer_hoje', label: 'Fazer hoje' },
+  { value: 'agendar', label: 'Agendar para' },
 ] as const;
 
 function linhaKey(itemId: number, etapaModeloId: number | null) {
@@ -306,7 +325,7 @@ export default function PagamentoPage({
   const [atendimento, setAtendimento] = useState<Atendimento | null>(null);
   const [pagamentos, setPagamentos] = useState<PagamentoGrupo[]>([]);
   const [formasPagamentoDisponiveis, setFormasPagamentoDisponiveis] = useState<FormaPagamentoComTaxa[]>([]);
-  const [anteriores, setAnteriores] = useState<Record<number,Realizacao[]>>({});
+  const [planos, setPlanos] = useState<Record<number,Escolha[]>>({});
   const [executores, setExecutores] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -358,7 +377,7 @@ export default function PagamentoPage({
       const pagamentosData: PagamentoGrupo[] = await resPagamentos.json();
       const formasData: FormaPagamentoComTaxa[] = resFormas.ok ? await resFormas.json() : [];
       setAtendimento(atendimentoData);
-      setAnteriores({});
+      const iniciais:Record<number,Escolha[]>={};
       setPagamentos(Array.isArray(pagamentosData) ? pagamentosData : []);
       setFormasPagamentoDisponiveis(Array.isArray(formasData) ? formasData : []);
 
@@ -390,7 +409,7 @@ export default function PagamentoPage({
                 etapa.financeiro_status ?? 'nao_pago',
                 saldo
               ),
-              data: etapa.data_agendada ?? '',
+              data: toClinicDateTimeLocalInput(etapa.data_agendada),
               executorId: getExecutorDestinoInicial(
                 etapa.destino_status,
                 etapa.executor_destino_id,
@@ -412,7 +431,7 @@ export default function PagamentoPage({
             item.financeiro_status ?? 'nao_pago',
             saldo
           ),
-          data: item.destino_data_agendada ?? '',
+          data: toClinicDateTimeLocalInput(item.destino_data_agendada),
           executorId: getExecutorDestinoInicial(
             item.destino_status,
             item.destino_executor_id,
@@ -422,6 +441,19 @@ export default function PagamentoPage({
       }
 
       setSelecoesPagamento(novasSelecoes);
+      for(const item of atendimentoData.itens){
+        if(item.em_orcamento || !['pago','pendente'].includes(item.status) || item.valor_pago+0.001<(item.valor_final??item.valor)) continue;
+        const nomes=etapasPendentes(item);
+        iniciais[item.id]=(nomes.length?nomes:['']).map((nome,idx)=>{
+          const etapa=item.etapas?.[idx];
+          const destino=etapa?.destino_status??(idx===0?item.destino_status:null);
+          const data=toClinicDateTimeLocalInput(etapa?.data_agendada??(idx===0?item.destino_data_agendada:null));
+          const executor=etapa?.executor_destino_id??(idx===0?item.destino_executor_id??item.executor_id:null);
+          return {nome,acao:destino?mapDestinoStatusParaAcao(destino,'pago',0):idx===0?'fazer_hoje':'deixar_data_em_aberto',
+            dia:data.slice(0,10),hora:data.slice(11,16),dentista:executor?String(executor):''};
+        });
+      }
+      setPlanos(iniciais);
       setDestinos(novosDestinos);
       setDescontoEditando(novosDescontos);
       setValorSessaoEditando({});
@@ -622,8 +654,8 @@ export default function PagamentoPage({
   const resumoDestinos = useMemo(() => {
     const contados = new Set<number>();
     return linhas.reduce((acc, linha) => {
-      if (anteriores[linha.itemId]) {
-        if (!contados.has(linha.itemId)) acc.anterior++;
+      if (planos[linha.itemId]) {
+        if (!contados.has(linha.itemId)) for(const e of planos[linha.itemId]) acc[e.acao]++;
         contados.add(linha.itemId);
         return acc;
       }
@@ -636,7 +668,7 @@ export default function PagamentoPage({
       agendar: 0,
       deixar_data_em_aberto: 0,
     });
-  }, [anteriores, destinos, linhas]);
+  }, [planos, destinos, linhas]);
 
   const executoresOptions = useMemo(() => {
     return executores.map((executor) => ({
@@ -872,12 +904,9 @@ export default function PagamentoPage({
   const handleSalvarDestinos = async () => {
     if (!atendimento || atendimento.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     for (const linha of linhas) {
-      const anterior = anteriores[linha.itemId];
-      if (anterior) {
-        if (anterior.some((e,i)=>!e.dia || e.dia >= getClinicDateKey() || !e.dentista || (i>0 && e.dia<anterior[i-1].dia))) {
-          setError('Informe a data anterior a hoje e o dentista responsável.');
-          return;
-        }
+      if(planos[linha.itemId]){
+        const aviso=erroEtapas(planos[linha.itemId]);
+        if(aviso){setError(aviso);return;}
         continue;
       }
       const statusAcao = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
@@ -887,21 +916,24 @@ export default function PagamentoPage({
       }
     }
 
-    const payload = linhas.filter(l=>!anteriores[l.itemId]).map((linha) => ({
+    const payload = linhas.filter(l=>!planos[l.itemId]).map((linha) => ({
       item_id: linha.itemId,
       etapa_modelo_id: linha.etapaModeloId,
       destino_status: mapAcaoParaDestinoStatus(
         linha,
         getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'))
       ),
-      data_agendada: destinos[linha.key]?.data || null,
+      data_agendada: destinos[linha.key]?.status==='agendar' ? destinos[linha.key].data || null : null,
       executor_id: destinos[linha.key]?.executorId ? Number(destinos[linha.key].executorId) : null,
     }));
-    const retroativos = atendimento.itens.filter(i=>anteriores[i.id] && linhasPorItem.has(i.id)).map(item=>{
-      const [primeira,...demais]=anteriores[item.id];
-      const nomes=etapasPendentes(item);
-      return {item_id:item.id,destino_status:'fazer_hoje',realizado_em:primeira.dia,executor_id:Number(primeira.dentista),
-        etapa_atual:nomes[0],seguintes:demais.map((e,i)=>({nome:nomes[i+1],dia:e.dia,executor_id:Number(e.dentista)}))};
+    const definidos=atendimento.itens.filter(i=>planos[i.id] && linhasPorItem.has(i.id)).map(item=>{
+      const [primeira,...demais]=planos[item.id];
+      const data=(e:Escolha)=>e.acao==='agendar'?e.dia+(e.hora?'T'+e.hora:''):null;
+      const executor=(e:Escolha)=>e.acao!=='deixar_data_em_aberto' && e.dentista?Number(e.dentista):null;
+      return {item_id:item.id,destino_status:primeira.acao==='agendar'?'agendar':primeira.acao==='deixar_data_em_aberto'?'pago_sem_data':'fazer_hoje',
+        realizado_em:primeira.acao==='anterior'?primeira.dia:undefined,data_agendada:data(primeira),executor_id:executor(primeira),
+        etapa_atual:primeira.nome||undefined, fases:demais.length?demais.map(e=>({nome:e.nome,acao:e.acao,executor_id:executor(e),
+          dia:e.acao==='anterior'?e.dia:data(e)})):undefined};
     });
     const acaoFinal = resumoDestinos.fazer_hoje + resumoDestinos.anterior > 0 ? 'liberar_execucao' : 'finalizar_continuacao';
 
@@ -911,7 +943,7 @@ export default function PagamentoPage({
       const resSelecao = await unitFetch(`/api/atendimentos/${id}/selecionar-hoje`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ destinos: [...payload,...retroativos], acao_final: acaoFinal }),
+        body: JSON.stringify({ destinos: [...payload,...definidos], acao_final: acaoFinal }),
       });
       const dataSelecao = await resSelecao.json() as SelecionarHojeResponse | ApiErrorResponse;
       if (!resSelecao.ok) {
@@ -1520,11 +1552,10 @@ export default function PagamentoPage({
               <div key={`destino-${item.id}`} className="rounded-xl border border-border bg-background">
                 {(() => {
                   const itemLinhas = linhasPorItem.get(item.id) ?? [];
-                  const anterior = anteriores[item.id];
-                  const pendentes = etapasPendentes(item);
+                  const plano=planos[item.id];
                   const quitado = item.valor_pago + 0.001 >= (item.valor_final ?? item.valor);
                   const saldoItem = quitado ? 0 : itemLinhas.reduce((sum, linha) => sum + linha.saldo, 0);
-                  const quantidadeVisualLinhas = item.etapas?.length ?? itemLinhas.length;
+                  const quantidadeVisualLinhas = plano?.length || item.etapas?.length || itemLinhas.length;
                   const linhaUnica = itemLinhas.length === 1;
                   const financeiroItemBadge = getFinanceiroBadge(item.financeiro_status ?? 'nao_pago', saldoItem);
                   const operacaoItemBadge = getOperacaoBadge(item.status);
@@ -1539,9 +1570,9 @@ export default function PagamentoPage({
                           {operacaoItemBadge && (
                             <Badge color={operacaoItemBadge.color} size="sm">{operacaoItemBadge.label}</Badge>
                           )}
-                          {itemLinhas.length > 1 && (
+                          {quantidadeVisualLinhas > 1 && (
                             <Badge color="gray" size="sm">
-                              {item.etapas?.length ? `${quantidadeVisualLinhas} sessões` : `${quantidadeVisualLinhas} linhas`}
+                              {plano || item.etapas?.length ? `${quantidadeVisualLinhas} sessões` : `${quantidadeVisualLinhas} linhas`}
                             </Badge>
                           )}
                         </div>
@@ -1553,37 +1584,31 @@ export default function PagamentoPage({
                       </div>
 
                       <div className="flex flex-col gap-3">
-                        {quitado && ['pago','pendente'].includes(item.status) && hasRole(['admin','atendente']) && (
-                          <Checkbox label="Realizado anteriormente" name={'anterior-'+item.id} checked={!!anterior}
-                            onChange={marcar=>setAnteriores(prev=>{
-                              const next={...prev};
-                              if (marcar) next[item.id]=[{dia:'',dentista:item.executor_id ? String(item.executor_id) : ''}];
-                              else delete next[item.id];
-                              return next;
-                            })} />
-                        )}
-                        {anterior ? <div className="grid gap-3 rounded-lg bg-muted/50 p-3">
-                          {Array.from({length:Math.max(1,pendentes.length)},(_,idx)=>{
-                            const etapa=anterior[idx];
-                            const nome=pendentes[idx];
+                        {plano ? <div className="divide-y divide-border">
+                          {plano.map((e,idx)=>{
                             const chave=item.id+'-'+idx;
-                            const atualizar=(values:Partial<Realizacao>)=>setAnteriores(prev=>({...prev,[item.id]:prev[item.id].map((e,j)=>j===idx?{...e,...values}:e)}));
-                            return <div key={chave} className="space-y-2 border-b border-border pb-3">
-                              {nome && <p className="font-medium">{nome}{!etapa && ' · Pendente'}</p>}
-                              {idx>0 && idx<=anterior.length && <Checkbox name={'etapa-'+chave} label="Realizado anteriormente" checked={!!etapa} disabled={idx<anterior.length-1}
-                                onChange={marcar=>setAnteriores(prev=>({...prev,[item.id]:marcar?[...anterior,{dia:'',dentista:''}]:anterior.slice(0,idx)}))}/>}
-                              {etapa && <div className="grid gap-3 sm:grid-cols-2">
-                                <Input type="date" autoFocus name={'realizado-'+chave} label="Data da realização" required
-                                  min={anterior[idx-1]?.dia} max={addDaysToClinicDateKey(getClinicDateKey(),-1)} value={etapa.dia}
-                                  onChange={dia=>atualizar({dia})}/>
-                                <Select label="Dentista responsável" name={'dentista-'+chave} required
-                                  options={executoresOptions} value={etapa.dentista} placeholder="Selecione o dentista"
-                                  onChange={dentista=>atualizar({dentista})}/>
-                              </div>}
+                            const atualizar=(values:Partial<Escolha>)=>setPlanos(prev=>({...prev,[item.id]:prev[item.id].map((v,j)=>j===idx?{...v,...values}:v)}));
+                            const passada=e.acao==='anterior', agendar=e.acao==='agendar';
+                            return <div key={chave} className="space-y-2 py-3">
+                              {e.nome && <p className="text-sm font-medium">{idx+1}. {e.nome}</p>}
+                              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                <Select label="Destino" name={'destino-'+chave}
+                                  options={[...(hasRole(['admin','atendente'])?[{value:'anterior',label:'Realizado anteriormente'}]:[]),...DESTINO_OPTIONS]}
+                                  value={e.acao} onChange={valor=>atualizar({acao:valor as Escolha['acao'],dia:'',hora:''})}/>
+                                {(passada||agendar) && <div className="space-y-2">
+                                  <Input key={e.acao} type="date" autoFocus name={'data-'+chave} label={passada?'Data da realização':'Data do agendamento'} required
+                                    min={passada?undefined:getClinicDateKey()} max={passada?addDaysToClinicDateKey(getClinicDateKey(),-1):undefined}
+                                    value={e.dia} onChange={dia=>atualizar({dia})}/>
+                                  {agendar && <label className="block text-sm">Horário (opcional)
+                                    <input type="time" className="mt-1 block w-full rounded-lg border bg-background p-2" value={e.hora} onChange={ev=>atualizar({hora:ev.target.value})}/>
+                                  </label>}
+                                </div>}
+                                {e.acao!=='deixar_data_em_aberto' && <Select label={passada?'Dentista responsável':'Executor'} name={'dentista-'+chave} required={passada}
+                                  options={executoresOptions} value={e.dentista} placeholder={passada?'Selecione o dentista':'Sem executor'} onChange={dentista=>atualizar({dentista})}/>}
+                              </div>
                             </div>;
                           })}
-                          {anterior.some((e,i)=>e.dia && (e.dia>=getClinicDateKey() || (i>0 && e.dia<anterior[i-1].dia))) && <p role="alert">Use datas anteriores a hoje, em ordem cronológica.</p>}
-                          <p className="text-sm text-muted-foreground">Registre as etapas em ordem. Cada etapa segue para seu dentista e exige prontuário. As demais ficam pendentes, sem nova cobrança.</p>
+                          {erroEtapas(plano) && <p role="alert" className="pt-2 text-sm text-destructive">{erroEtapas(plano)}</p>}
                         </div> : itemLinhas.map((linha) => {
                           const statusSeguro = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
                           const mostrarData = statusSeguro === 'agendar';
@@ -1616,35 +1641,20 @@ export default function PagamentoPage({
                                       ? 'md:grid-cols-2'
                                       : 'md:grid-cols-1'
                                 )}>
-                                      <Select
-                                        label="Destino"
-                                        name={`destino-${linha.key}`}
-                                        options={getDestinoOptionsByLinha(linha)}
-                                        value={statusSeguro}
-                                        onChange={(value) => setDestinos((prev) => ({
-                                          ...prev,
-                                          [linha.key]: {
-                                            ...prev[linha.key],
-                                        status: value as DestinoAcao,
-                                      },
-                                    }))}
-                                  />
-
-                                  {mostrarData && (
-                                    <Input
-                                      label="Data futura"
-                                      name={`data-${linha.key}`}
-                                      type="date"
-                                      value={destinos[linha.key]?.data ?? ''}
-                                      onChange={(value) => setDestinos((prev) => ({
-                                        ...prev,
-                                        [linha.key]: {
-                                          ...prev[linha.key],
-                                          data: value,
-                                        },
-                                      }))}
-                                    />
-                                  )}
+                                  <Select label="Destino" name={'destino-'+linha.key} options={getDestinoOptionsByLinha(linha)}
+                                    value={statusSeguro} onChange={valor=>setDestinos(prev=>({...prev,[linha.key]:{...prev[linha.key],status:valor as DestinoAcao}}))}/>
+                                  {mostrarData && <div className="space-y-2">
+                                    <Input label="Data do agendamento" name={'data-'+linha.key} type="date" required
+                                      value={destinos[linha.key]?.data?.slice(0,10) ?? ''}
+                                      onChange={dia=>setDestinos(prev=>({...prev,[linha.key]:{...prev[linha.key],
+                                        data:dia?dia+(prev[linha.key]?.data?.slice(10)??''):''}}))}/>
+                                    <label className="block text-sm">Horário (opcional)
+                                      <input type="time" className="mt-1 block w-full rounded-lg border bg-background p-2"
+                                        disabled={!destinos[linha.key]?.data} value={destinos[linha.key]?.data?.slice(11,16)??''}
+                                        onChange={e=>{const hora=e.target.value;setDestinos(prev=>({...prev,[linha.key]:{...prev[linha.key],
+                                          data:prev[linha.key].data.slice(0,10)+(hora?'T'+hora:'')}}));}}/>
+                                    </label>
+                                  </div>}
 
                                   {mostrarExecutor && (
                                     <Select
@@ -1696,7 +1706,7 @@ export default function PagamentoPage({
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
             {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
-            <Button disabled={(temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(anteriores).some(lista=>lista.some((e,i)=>!e.dia || e.dia>=getClinicDateKey() || !e.dentista || (i>0 && e.dia<lista[i-1].dia)))} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
+            <Button disabled={(temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
           </CardFooter>

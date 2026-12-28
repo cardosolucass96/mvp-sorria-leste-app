@@ -2,7 +2,8 @@ import { temTermoOuDispensa, avisoTermo, termoOuDispensaSql } from '@/lib/helper
 import { anteriores, diaAnteriorValido, prepararAnteriores, vincularAnterior, comProntuario } from '@/lib/helpers/execucaoAnterior';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
 import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
-import { gravarTratamento, lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { prepararRetornos } from '@/lib/helpers/retornosTratamento';
+import { gravarTratamento, lerTratamento, rotulo, type Tratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { atendimentoTemCreditoRastreado } from '@/modules/financeiro/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -11,7 +12,7 @@ import { userHasAnyRole, withUnit, UnitAuthenticatedContext } from '@/lib/auth/m
 import { buscarEtapasComValor, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { resolverExecutorDestinoId } from '@/lib/utils/destinoExecutor';
-import { clinicDateTimeInputToUtcIso, nowUtcIso } from '@/lib/time';
+import { clinicDateTimeInputToUtcIso, getClinicDateKey, nowUtcIso } from '@/lib/time';
 
 type DestinoStatus = 'fazer_hoje' | 'agendar' | 'pago_sem_data' | 'nao_pago_sem_data';
 type AcaoFinal = 'liberar_execucao' | 'finalizar_continuacao';
@@ -48,6 +49,7 @@ interface DestinoInput {
   realizado_em?: string;
   seguintes?: {dia:string;executor_id:number;nome:string}[];
   etapa_atual?:string;
+  fases?: {nome:string;acao:'fazer_hoje'|'anterior'|'agendar'|'deixar_data_em_aberto';dia:string|null;executor_id:number|null}[];
   item_id: number;
   etapa_modelo_id?: number | null;
   destino_status: DestinoStatus;
@@ -171,7 +173,12 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       return NextResponse.json({error:'Confira as datas das etapas anteriores.'},{status:400});
     }
     const retro = destinosNormalizados.filter(d=>d.realizado_em !== undefined);
+    const sequencias=destinosNormalizados.filter(d=>d.realizado_em!==undefined || d.fases!==undefined);
+    const idsSequencias=sequencias.map(d=>d.item_id);
     const retroIds = retro.map(d=>d.item_id);
+    if(sequencias.some(d=>d.fases!==undefined && (!Array.isArray(d.fases) || d.seguintes || d.etapa_modelo_id!=null ||
+      destinos.filter(x=>x.item_id===d.item_id).length!==1 || !['agendar','pago_sem_data','fazer_hoje'].includes(d.destino_status) ||
+      (d.destino_status==='agendar' && !d.data_agendada)))) return NextResponse.json({error:'Confira os destinos das etapas.'},{status:400});
     if (retro.length) {
       if (!userHasAnyRole(context.user,['admin','atendente'])) return NextResponse.json({error:'Apenas a recepção ou administração pode encaminhar uma execução anterior.'},{status:403});
       if (acaoFinal !== 'liberar_execucao' || retro.some(d=>!diaAnteriorValido(d.realizado_em) ||
@@ -184,7 +191,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (historicoRastreado && acaoFinal === 'liberar_execucao') {
       const sessoes = await queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
         JOIN procedimento_etapas_modelo e ON e.procedimento_id=i.procedimento_id
-        WHERE i.atendimento_id=? AND i.id NOT IN (SELECT value FROM json_each(?)) AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId,JSON.stringify(retroIds)]);
+        WHERE i.atendimento_id=? AND i.id NOT IN (SELECT value FROM json_each(?)) AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId,JSON.stringify(idsSequencias)]);
       if (sessoes) return NextResponse.json({ error: 'Não é possível dividir um procedimento com histórico financeiro vinculado. Preserve o procedimento original.' }, { status: 409 });
     }
 
@@ -217,44 +224,106 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     }
     const anterioresAtivos = await anteriores(itens.filter(i=>i.status!=='concluido').map(i=>i.id));
     if (anterioresAtivos.size) return NextResponse.json({error:'Já existe execução anterior aguardando prontuário. Retome a execução original.'},{status:409});
-    if (retro.length) {
-      await prepararAnteriores();
-      for (const d of retro) {
+    let agendamentosCriados = 0;
+    if (sequencias.length) {
+      if(!userHasAnyRole(context.user,['admin','atendente'])) return NextResponse.json({error:'Apenas a recepção ou administração pode alterar o destino das etapas.'},{status:403});
+      if(retro.length) await prepararAnteriores();
+      else await garantirProntuarioEvolucoesSchema();
+      if(sequencias.some(d=>d.fases)) await prepararRetornos();
+      // As previsões sem horário do item são substituídas pelo roteiro clínico.
+      // Não consumir reservas, retornos em andamento nem créditos de agendamento.
+      const podeSubstituir=`g.status='pendente' AND g.data_agendada IS NULL
+        AND g.tipo='procedimento' AND g.atendimento_sessao_id IS NULL
+        AND g.atendimento_origem_id=? AND g.cliente_id=? AND g.unidade_id=?
+        AND g.procedimento_id=i.procedimento_id AND g.item_atendimento_origem_id=i.id
+        AND NOT EXISTS(SELECT 1 FROM pagamentos_alocacoes pa WHERE pa.agendamento_id=g.id)
+        AND NOT EXISTS(SELECT 1 FROM itens_atendimento j WHERE j.origem_agendamento_id=g.id)`;
+      const escopo=[atendimentoId,atendimento.cliente_id,context.unidadeId];
+      const ids=JSON.stringify(idsSequencias);
+      const conflito=await queryOne<{id:number;data_agendada:string|null;status:string}>(`
+        SELECT g.id,g.data_agendada,g.status FROM agendamentos g
+        JOIN itens_atendimento i ON i.id=g.item_atendimento_origem_id
+        WHERE i.id IN (SELECT value FROM json_each(?)) AND g.status IN ('pendente','agendado')
+          AND COALESCE((${podeSubstituir}),0)=0 ORDER BY g.id LIMIT 1`,[ids,...escopo]);
+      if(conflito) return NextResponse.json({error:conflito.data_agendada || conflito.status==='agendado'
+        ? 'Há um horário reservado para esse procedimento. Confira a Agenda antes de alterar as etapas.'
+        : 'Há um agendamento com outro vínculo. Confira a Agenda antes de alterar as etapas.'},{status:409});
+      const ficha=await queryOne<{id:number}>(`SELECT i.id FROM itens_atendimento i
+        WHERE i.id IN (SELECT value FROM json_each(?)) AND (i.concluido_at IS NOT NULL OR EXISTS(
+          SELECT 1 FROM prontuario_evolucao_itens pe WHERE pe.item_atendimento_id=i.id)) LIMIT 1`,[ids]);
+      if(ficha) return NextResponse.json({error:'Há uma etapa com prontuário ou conclusão registrada. Confira a execução antes de continuar.'},{status:409});
+      // O CHECK em vincularAnterior revalida a ausência de conflitos dentro do lote.
+      adicionar(`UPDATE agendamentos AS g SET status='cancelado',motivo_cancelamento='Previsão substituída pela seleção de etapas do atendimento',updated_at=?
+        WHERE g.item_atendimento_origem_id IN (SELECT value FROM json_each(?))
+          AND EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.id=g.item_atendimento_origem_id AND ${podeSubstituir})`,
+        [nowUtcIso(),ids,...escopo]);
+      for (const d of sequencias) {
         const item=itens.find(i=>i.id===d.item_id)!;
         if (!['pago','pendente'].includes(item.status) || item.valor_pago+0.001 < (item.valor_final??item.valor)) {
           return NextResponse.json({error:'Realizado anteriormente exige o procedimento integralmente quitado e ainda não concluído.'},{status:409});
         }
-        const vinculo=await queryOne<{id:number}>('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[d.executor_id,context.unidadeId]);
+        const vinculo=!d.executor_id || await queryOne<{id:number}>('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[d.executor_id,context.unidadeId]);
         if (!vinculo) return NextResponse.json({error:'Selecione um dentista desta unidade.'},{status:400});
-        const seguintes=d.seguintes??[];
+        const seguintes=d.fases??d.seguintes?.map(e=>({...e,acao:'anterior' as const}))??[];
         let t=lerTratamento(item.etapas_valores);
         if(!t && !item.etapa_modelo_id){
           const proc=await queryOne<{id:number;nome:string}>('SELECT id,nome FROM procedimentos WHERE id=?',[item.procedimento_id]);
           if(proc) t=await tratamentoDoCadastro(proc);
         }
         const nomes=t ? (t.numero===0?[t.montagem||'Montagem do aparelho',...t.etapas]:t.etapas.slice(t.numero-1)) : [];
-        if((d.etapa_atual && d.etapa_atual!==nomes[0]) || (seguintes.length && (!t || t.legado || seguintes.length>=nomes.length))) {
+        if((d.fases && (d.fases.length!==nomes.length-1 || d.etapa_atual!==nomes[0])) || (d.etapa_atual && d.etapa_atual!==nomes[0]) || (seguintes.length && (!t || t.legado || seguintes.length>=nomes.length))) {
           return NextResponse.json({error:'As etapas mudaram. Atualize o atendimento.'},{status:409});
         }
         if(t){
           const proc=await queryOne<{categoria_id:number|null}>('SELECT categoria_id FROM procedimentos WHERE id=?',[item.procedimento_id]);
           const registro=nowUtcIso();
-          let dia=d.realizado_em!;
+          const historico:NonNullable<Tratamento['historico']>=[];
+          const programadas:Record<number,string>={};
+          let ultima=d.realizado_em??d.data_agendada??'';
+          let aceitaAnterior=!!d.realizado_em;
+          let futura=d.destino_status!=='fazer_hoje';
+          const invalido=()=>NextResponse.json({error:'Confira a ordem das etapas, as datas e os dentistas.'},{status:400});
           for(const [idx,e] of seguintes.entries()){
-            if(!e || e.nome!==nomes[idx+1] || !diaAnteriorValido(e.dia) || e.dia<dia || !Number.isSafeInteger(e.executor_id) ||
+            if(!e || e.nome!==nomes[idx+1]) return invalido();
+            if(e.executor_id!=null && (!Number.isSafeInteger(e.executor_id) ||
               !await queryOne('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[e.executor_id,context.unidadeId]) ||
-              ['invalid','not_found'].includes(String(await validarExecutorClinico(e.executor_id,proc?.categoria_id??atendimento.categoria_id)))){
-              return NextResponse.json({error:'Confira a ordem, as datas e os dentistas de cada etapa.'},{status:400});
+              ['invalid','not_found'].includes(String(await validarExecutorClinico(e.executor_id,proc?.categoria_id??atendimento.categoria_id))))) return invalido();
+            if(e.acao==='anterior'){
+              if(!aceitaAnterior || !diaAnteriorValido(e.dia) || e.dia<ultima || !e.executor_id) return invalido();
+              ultima=e.dia;
+            } else aceitaAnterior=false;
+            if(e.acao==='anterior' || e.acao==='fazer_hoje'){
+              if(futura || (e.acao==='fazer_hoje' && e.dia!=null)) return invalido();
+              historico.push({dia:e.dia??null,executor_id:e.executor_id??null,autor:context.user.sub,registro});
+            } else {
+              futura=true;
+              if(e.acao==='deixar_data_em_aberto') continue;
+              if(e.acao!=='agendar' || typeof e.dia!=='string' || e.dia.slice(0,10)<getClinicDateKey()) return invalido();
+              const data=clinicDateTimeInputToUtcIso(e.dia);
+              if(!data || data<ultima) return invalido();
+              ultima=data;
+              programadas[t.numero+idx+1]=data;
             }
-            dia=e.dia;
           }
-          const roteiro=gravarTratamento({...t,historico:seguintes.map(e=>({dia:e.dia,executor_id:e.executor_id,autor:context.user.sub,registro}))});
+          const plano={...t,historico,programadas};
+          const roteiro=gravarTratamento(plano);
+          for(const [idx,e] of seguintes.entries()){
+            if(e.acao!=='agendar') continue;
+            agendamentosCriados++;
+            const numero=t.numero+idx+1;
+            const proxima={...plano,numero,raiz:t.raiz??item.id,historico:[]};
+            adicionar(`INSERT INTO agendamentos(cliente_id,unidade_id,atendimento_origem_id,procedimento_id,observacoes,pago,valor,valor_pago,status,data_agendada,executor_id)
+              VALUES(?,?,?,?,?,1,0,0,'agendado',?,?)`,[atendimento.cliente_id,context.unidadeId,atendimentoId,item.procedimento_id,rotulo(proxima),programadas[numero],e.executor_id??null]);
+            adicionar('INSERT INTO tratamento_retornos(agendamento_id,raiz,numero,roteiro) VALUES(last_insert_rowid(),?,?,?)',
+              [proxima.raiz,numero,gravarTratamento(proxima).etapas_valores]);
+          }
           const salvo=item.etapas_valores && !lerTratamento(item.etapas_valores)
             ? JSON.stringify({...JSON.parse(roteiro.etapas_valores!),valoresAnteriores:item.etapas_valores})
             : roteiro.etapas_valores;
+          item.etapas_valores=salvo;
           adicionar(`UPDATE itens_atendimento SET etapa_label=?,etapas_valores=? WHERE id=?`,[roteiro.etapa_label,salvo,item.id]);
         }
-        comandos.push(vincularAnterior(item.id,atendimentoId,context.unidadeId,d.realizado_em!,d.executor_id!,context.user.sub,nowUtcIso()));
+        if(d.realizado_em) comandos.push(vincularAnterior(item.id,atendimentoId,context.unidadeId,d.realizado_em!,d.executor_id!,context.user.sub,nowUtcIso()));
         adicionar("UPDATE itens_atendimento SET status='pago' WHERE id=?",[item.id]);
       }
     }
@@ -334,7 +403,6 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
-    let agendamentosCriados = 0;
     let itensHoje = 0;
     const preservarItensOriginais = acaoFinal === 'finalizar_continuacao' || historicoRastreado;
 
