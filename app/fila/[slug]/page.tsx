@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import { useRouter, useParams } from 'next/navigation';
-import { Activity, LayoutList, Users, FileText } from 'lucide-react';
+import { Activity, LayoutList, Users, FileText, FilePenLine } from 'lucide-react';
 import { PageHeader, Card, LoadingState, EmptyState, Alert, ConfirmDialog, Badge, Button } from '@/components/ui';
 import { StatusBadge, ProntuarioDrawer } from '@/components/domain';
 import usePageTitle from '@/lib/utils/usePageTitle';
@@ -292,6 +292,7 @@ export default function FilaPage() {
                 onPegarTodos={confirmarPegarTodos}
                 onVerProcedimento={id => router.push(detalheHref(id))}
                 onVerProntuario={setDrawerClienteId}
+                onRegistrar={id => router.push(detalheHref(id) + "#prontuario")}
               />
               <PacienteSection
                 label="Pacientes Disponíveis"
@@ -303,6 +304,7 @@ export default function FilaPage() {
                 onPegarTodos={confirmarPegarTodos}
                 onVerProcedimento={id => router.push(detalheHref(id))}
                 onVerProntuario={setDrawerClienteId}
+                onRegistrar={id => router.push(detalheHref(id) + "#prontuario")}
               />
             </div>
           );
@@ -361,7 +363,7 @@ interface GrupoPaciente {
 }
 
 function PacienteSection({
-  label, badgeColor, grupos, empty, userId, pegando, onPegarTodos, onVerProcedimento, onVerProntuario,
+  label, badgeColor, grupos, empty, userId, pegando, onPegarTodos, onVerProcedimento, onVerProntuario, onRegistrar,
 }: {
   label: string;
   badgeColor: 'blue' | 'yellow';
@@ -370,6 +372,7 @@ function PacienteSection({
   userId?: number;
   pegando: number | null;
   onPegarTodos: (atendimento_id: number, cliente_nome: string, disp: Procedimento[]) => void;
+  onRegistrar: (id: number) => void;
   onVerProcedimento: (id: number) => void;
   onVerProntuario: (clienteId: number) => void;
 }) {
@@ -402,10 +405,10 @@ function PacienteSection({
                       variant="outline"
                       size="xs"
                       className="shrink-0 text-muted-foreground hover:border-primary hover:text-accent-foreground"
-                      title="Ver prontuário"
+                      title="Ver histórico do paciente"
                     >
                       <FileText className="size-3.5" />
-                      <span className="hidden sm:inline">Prontuário</span>
+                      Ver histórico
                     </Button>
                     {disp.length > 0 && (
                       <Button
@@ -426,21 +429,33 @@ function PacienteSection({
                 </div>
                 <div className="flex flex-col gap-1">
                   {[...meus, ...disp].map(proc => (
-                    <button
-                      key={proc.id}
-                      onClick={() => onVerProcedimento(proc.id)}
-                      className="group flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {proc.executor_id === userId && (
-                          <span className="size-1.5 shrink-0 rounded-full bg-info-500" title="Meu procedimento" />
-                        )}
-                        <span className="text-sm font-medium text-foreground group-hover:text-accent-foreground">
-                          <NomeProcedimento proc={proc} />
-                        </span>
-                      </div>
-                      <StatusBadge type="item" status={proc.status} item={proc} />
-                    </button>
+                    <div key={proc.id} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <button
+                        onClick={() => onVerProcedimento(proc.id)}
+                        className="group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {proc.executor_id === userId && (
+                            <span className="size-1.5 shrink-0 rounded-full bg-info-500" title="Meu procedimento" />
+                          )}
+                          <span className="text-sm font-medium text-foreground group-hover:text-accent-foreground">
+                            <NomeProcedimento proc={proc} />
+                          </span>
+                        </div>
+                        <StatusBadge type="item" status={proc.status} item={proc} />
+                      </button>
+                      {proc.executor_id === userId && ['pago', 'executando'].includes(proc.status) && (
+                        <Button
+                          size="sm"
+                          className="shrink-0"
+                          onClick={() => onRegistrar(proc.id)}
+                          aria-label={`Adicionar prontuário — ${proc.procedimento_nome}${proc.dente_unico ? ' • Dente ' + proc.dente_unico : ''}`}
+                        >
+                          <FilePenLine className="size-4" />
+                          Adicionar prontuário
+                        </Button>
+                      )}
+                    </div>
                   ))}
                 </div>
               </Card>
