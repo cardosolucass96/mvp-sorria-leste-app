@@ -1,3 +1,4 @@
+import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
@@ -201,8 +202,9 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
                 p.comissao_execucao,
                 COALESCE(ia.valor_final, ia.valor),
                 ROUND(COALESCE(ia.valor_final, ia.valor) * (p.comissao_execucao / 100), 2),
-                ?
+                registro.created_at
               FROM itens_atendimento ia
+              ${vinculoClinico("ia.id", "ia.atendimento_id")}
               INNER JOIN procedimentos p ON p.id = ia.procedimento_id
               WHERE ia.id = ?
                 AND ia.executor_id IS NOT NULL
@@ -211,7 +213,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
                   SELECT 1 FROM comissoes c
                   WHERE c.item_atendimento_id = ia.id AND c.tipo = 'execucao'
                 )`,
-        params: [realizado, itemId],
+        params: [itemId],
       })),
       {
         sql: `UPDATE atendimentos

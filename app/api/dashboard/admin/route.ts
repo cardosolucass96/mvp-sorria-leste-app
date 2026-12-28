@@ -1,3 +1,5 @@
+import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
+import { comissoesElegiveis } from '@/lib/helpers/comissaoProntuario';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { withUnitRole, UnitAuthenticatedContext } from '@/lib/auth/middleware';
@@ -102,6 +104,7 @@ const ORIGEM_LABELS: Record<string, string> = {
 
 export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (request: NextRequest, context: UnitAuthenticatedContext) => {
   try {
+    await garantirProntuarioEvolucoesSchema();
     const { searchParams } = new URL(request.url);
     const dataInicio = searchParams.get('data_inicio');
     const dataFim = searchParams.get('data_fim');
@@ -110,7 +113,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
     const atendimentoCreatedAtExpr = getSqlUtcInstantExpression('a.created_at');
     const itemCreatedAtExpr = getSqlUtcInstantExpression('i.created_at');
     const pagamentoCreatedAtExpr = getSqlUtcInstantExpression('p.created_at');
-    const comissaoCreatedAtExpr = getSqlUtcInstantExpression('c.created_at');
+    const comissaoCreatedAtExpr = 'c.competencia';
 
     const filtroAtendimento = buildUtcColumnFilter(atendimentoCreatedAtExpr, dataInicio, dataFim);
     const filtroItem = buildUtcColumnFilter(itemCreatedAtExpr, dataInicio, dataFim);
@@ -327,7 +330,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
             u.nome,
             'venda' AS tipo,
             COALESCE(SUM(c.valor_comissao), 0) AS total
-          FROM comissoes c
+          FROM ${comissoesElegiveis} c
           INNER JOIN usuarios u ON u.id = c.usuario_id
           INNER JOIN atendimentos a ON a.id = c.atendimento_id
           WHERE a.unidade_id = ?
@@ -344,7 +347,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
             u.nome,
             'execucao' AS tipo,
             COALESCE(SUM(c.valor_comissao), 0) AS total
-          FROM comissoes c
+          FROM ${comissoesElegiveis} c
           INNER JOIN usuarios u ON u.id = c.usuario_id
           INNER JOIN atendimentos a ON a.id = c.atendimento_id
           WHERE a.unidade_id = ?
@@ -369,7 +372,7 @@ export const GET = withUnitRole(['admin', 'atendente', 'avaliador'], async (requ
         `
           /* resumo_analitico:comissoes_total */
           SELECT COALESCE(SUM(c.valor_comissao), 0) AS total
-          FROM comissoes c
+          FROM ${comissoesElegiveis} c
           INNER JOIN atendimentos a ON a.id = c.atendimento_id
           WHERE a.unidade_id = ?${filtroComissao.sql}
         `,

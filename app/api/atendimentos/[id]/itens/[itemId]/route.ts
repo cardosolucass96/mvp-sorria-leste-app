@@ -462,7 +462,7 @@ export const PUT = withUnit(async (
     let atendimentoFinalizado = false;
     let atendimentoVoltouParaPagamento = false;
     if (status === 'concluido') {
-      if (!tratamento) await gerarComissoesExecucaoItem(parseInt(itemId),realizado);
+      if (!tratamento) await gerarComissoesExecucaoItem(parseInt(itemId));
 
       // Auto-transição: se todos os itens do atendimento estão concluídos →
       //   - Se há itens adicionados em execução ainda não pagos → volta para 'aguardando_pagamento'
