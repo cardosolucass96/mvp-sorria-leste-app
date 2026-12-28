@@ -1,3 +1,4 @@
+import { anteriores, semPendenciaClinicaSql, identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento, progressoClinico } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, query, execute } from '@/lib/db';
@@ -223,6 +224,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       [context.unidadeId, parseInt(id)]
     );
     
+    await identificarAnteriores(itens);
     // Busca etapas pendentes para os itens
     // - Procedimentos com tem_etapas=1: usa procedimento_etapas_modelo (sessões)
     // - Demais procedimentos: sem etapas (face-per-dente removida do MVP)
@@ -391,6 +393,10 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
       }
     }
     
+    if (atendimento.status === 'em_execucao' && status === 'aguardando_pagamento') {
+      const ativos = await query<{id:number}>("SELECT id FROM itens_atendimento WHERE atendimento_id=? AND status<>'concluido'",[parseInt(id)]);
+      if ((await anteriores(ativos.map(i=>i.id))).size) return NextResponse.json({error:'Há execução anterior pendente de prontuário na fila do dentista.'},{status:409});
+    }
     // Monta query de update
     const updates: string[] = [];
     const updateParams: (string | number | null)[] = [];
@@ -492,13 +498,18 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
     
     updateParams.push(parseInt(id));
     const precisaProcedimento = status === 'aguardando_pagamento';
+    const encerrar = status === 'finalizado' || status === 'encerrado';
     const resultadoUpdate = await execute(
       `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?
+        ${encerrar ? `AND unidade_id = ? AND ${await semPendenciaClinicaSql()}` : ''}
         ${precisaProcedimento ? `AND EXISTS (
           SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${await itemForaDaVisitaSql()}
         )` : ''}`,
-      updateParams
+      encerrar ? [...updateParams, context.unidadeId] : updateParams
     );
+    if (encerrar && resultadoUpdate.changes === 0) {
+      return NextResponse.json({error:'Conclua os procedimentos pela fila de execução com prontuário preenchido.'},{status:409});
+    }
     if (precisaProcedimento && resultadoUpdate.changes === 0) {
       return NextResponse.json({ error: 'É necessário adicionar pelo menos um procedimento' }, { status: 400 });
     }

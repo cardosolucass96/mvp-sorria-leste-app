@@ -1,9 +1,11 @@
+import { anteriores, diaAnteriorValido, prepararAnteriores, vincularAnterior, comProntuario } from '@/lib/helpers/execucaoAnterior';
+import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
 import { atendimentoTemCreditoRastreado } from '@/modules/financeiro/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { batch, query, queryOne } from '@/lib/db';
-import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
+import { userHasAnyRole, withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { resolverExecutorDestinoId } from '@/lib/utils/destinoExecutor';
@@ -40,6 +42,7 @@ interface ItemRow {
 }
 
 interface DestinoInput {
+  realizado_em?: string;
   item_id: number;
   etapa_modelo_id?: number | null;
   destino_status: DestinoStatus;
@@ -159,11 +162,21 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       return NextResponse.json({ error: 'Atendimento não está em aguardando_pagamento' }, { status: 400 });
     }
 
+    const retro = destinosNormalizados.filter(d=>d.realizado_em !== undefined);
+    const retroIds = retro.map(d=>d.item_id);
+    if (retro.length) {
+      if (!userHasAnyRole(context.user,['admin','atendente'])) return NextResponse.json({error:'Apenas a recepção ou administração pode encaminhar uma execução anterior.'},{status:403});
+      if (acaoFinal !== 'liberar_execucao' || retro.some(d=>!diaAnteriorValido(d.realizado_em) ||
+          !Number.isSafeInteger(d.executor_id) || !d.executor_id || d.etapa_modelo_id != null || d.data_agendada ||
+          d.destino_status!=='fazer_hoje' || destinos.filter(x=>x.item_id===d.item_id).length!==1)) {
+        return NextResponse.json({error:'Informe uma data anterior a hoje e o dentista responsável por cada procedimento.'},{status:400});
+      }
+    }
     const historicoRastreado = await atendimentoTemCreditoRastreado(atendimentoId);
     if (historicoRastreado && acaoFinal === 'liberar_execucao') {
       const sessoes = await queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
         JOIN procedimento_etapas_modelo e ON e.procedimento_id=i.procedimento_id
-        WHERE i.atendimento_id=? AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId]);
+        WHERE i.atendimento_id=? AND i.id NOT IN (SELECT value FROM json_each(?)) AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId,JSON.stringify(retroIds)]);
       if (sessoes) return NextResponse.json({ error: 'Não é possível dividir um procedimento com histórico financeiro vinculado. Preserve o procedimento original.' }, { status: 409 });
     }
 
@@ -193,6 +206,21 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     );
     if (destinosNormalizados.some(destino => !itens.some(item => item.id === destino.item_id))) {
       return NextResponse.json({ error: 'Procedimento não pertence a este atendimento' }, { status: 400 });
+    }
+    const anterioresAtivos = await anteriores(itens.filter(i=>i.status!=='concluido').map(i=>i.id));
+    if (anterioresAtivos.size) return NextResponse.json({error:'Já existe execução anterior aguardando prontuário. Retome a execução original.'},{status:409});
+    if (retro.length) {
+      await prepararAnteriores();
+      for (const d of retro) {
+        const item=itens.find(i=>i.id===d.item_id)!;
+        if (!['pago','pendente'].includes(item.status) || item.valor_pago+0.001 < (item.valor_final??item.valor)) {
+          return NextResponse.json({error:'Realizado anteriormente exige o procedimento integralmente quitado e ainda não concluído.'},{status:409});
+        }
+        const vinculo=await queryOne<{id:number}>('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[d.executor_id,context.unidadeId]);
+        if (!vinculo) return NextResponse.json({error:'Selecione um dentista desta unidade.'},{status:400});
+        comandos.push(vincularAnterior(item.id,atendimentoId,context.unidadeId,d.realizado_em!,d.executor_id!,context.user.sub,nowUtcIso()));
+        adicionar("UPDATE itens_atendimento SET status='pago' WHERE id=?",[item.id]);
+      }
     }
     for (const destino of destinosNormalizados) {
       if (destino.destino_status === 'nao_pago_sem_data'
@@ -224,8 +252,9 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       let itensHojeProjetados = 0;
 
       for (const item of itens) {
+        if (item.status === 'concluido') continue;
         const destinosItem = destinosPorItem.get(item.id) ?? [];
-        const temEtapas = !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
+        const temEtapas = !retroIds.includes(item.id) && !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
           'SELECT COUNT(*) as count FROM procedimento_etapas_modelo WHERE procedimento_id = ?',
           [item.procedimento_id]
         ))?.count;
@@ -274,8 +303,9 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     const preservarItensOriginais = acaoFinal === 'finalizar_continuacao' || historicoRastreado;
 
     for (const item of itens) {
+      if (item.status === 'concluido') continue;
       const destinosItem = destinosPorItem.get(item.id) ?? [];
-      const temEtapas = !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
+      const temEtapas = !retroIds.includes(item.id) && !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
         'SELECT COUNT(*) as count FROM procedimento_etapas_modelo WHERE procedimento_id = ?',
         [item.procedimento_id]
       ))?.count;
@@ -427,6 +457,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     }
 
     if (acaoFinal === 'finalizar_continuacao') {
+      await garantirProntuarioEvolucoesSchema();
+      const semFicha = await queryOne<{id:number}>(`SELECT i.id FROM itens_atendimento i WHERE i.atendimento_id=?
+        AND (i.status='executando' OR (i.status='concluido' AND NOT ${comProntuario})) LIMIT 1`,[atendimentoId]);
+      if (semFicha) return NextResponse.json({error:'Há procedimento sem prontuário.'},{status:409});
       const finalizadoAt = nowUtcIso();
       adicionar(
         `UPDATE atendimentos
@@ -440,14 +474,24 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
+    if (retro.length) {
+      // Nunca liberar um item da visita com saldo. A restrição CHECK desfaz o lote inteiro.
+      adicionar(`UPDATE execucoes_anteriores SET valido=NOT EXISTS (
+        SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=? AND NOT ${await itemForaDaVisitaSql()}
+        AND i.valor_pago+0.001 < COALESCE(i.valor_final,i.valor)
+      ) WHERE item_id=?`,[atendimentoId,retroIds[0]]);
+      adicionar(`UPDATE atendimentos SET status='em_execucao',liberado_por_id=?,liberado_em=?
+        WHERE id=? AND unidade_id=? AND status='aguardando_pagamento'`,[context.user.sub,nowUtcIso(),atendimentoId,context.unidadeId]);
+    }
     await batch(comandos);
 
     return NextResponse.json({
       agendamentos_criados: agendamentosCriados,
       itens_hoje: itensHoje,
-      status_final: acaoFinal === 'finalizar_continuacao' ? 'finalizado' : atendimento.status,
+      status_final: acaoFinal === 'finalizar_continuacao' ? 'finalizado' : retro.length ? 'em_execucao' : atendimento.status,
     });
   } catch (error) {
+    if (/valido\s*=\s*1|execucoes_anteriores/i.test(String(error))) return NextResponse.json({error:'Confira a quitação, os agendamentos ativos e se já há execução ou prontuário vinculado.'},{status:409});
     console.error('Erro ao selecionar procedimentos:', error);
     const msg = error instanceof Error ? error.message : String(error);
     return NextResponse.json({ error: `Erro ao processar seleção: ${msg}` }, { status: 500 });

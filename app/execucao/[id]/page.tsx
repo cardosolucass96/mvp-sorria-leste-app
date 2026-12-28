@@ -1,4 +1,5 @@
 'use client';
+import { getClinicDateKey } from '@/lib/time';
 
 import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -57,6 +58,7 @@ interface ItemAtendimento {
   cliente_id: number;
   etapas: Etapa[];
   etapa_label: string | null;
+  realizado_em?: string;
   etapas_valores?: string | null;
   executor_habilitado?: number;
   possui_agendamento_vencido?: number;
@@ -70,6 +72,7 @@ interface ItemElegivelEvolucao {
   atendimento_id: number;
   procedimento_nome: string;
   etapa_label: string | null;
+  realizado_em?: string;
   etapas_valores?: string | null;
   status: string;
   concluido_at: string | null;
@@ -148,6 +151,7 @@ export default function ExecucaoProcedimentoPage() {
   const [falhaProntuario, setFalhaProntuario] = useState(false);
   const [alterandoItem, setAlterandoItem] = useState(false);
   const operacaoItem = useRef(false);
+  const [diaRealizado, setDiaRealizado] = useState('');
   const [evolucaoModalOpen, setEvolucaoModalOpen] = useState(false);
 
   // Etapas — estado de cada uma (aberta/formulário)
@@ -287,7 +291,7 @@ export default function ExecucaoProcedimentoPage() {
       type: 'warning',
       onConfirm: async () => {
         setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-        await atualizarItem({ status: 'concluido' });
+        await atualizarItem({ status: 'concluido', ...(!item.realizado_em && diaRealizado && diaRealizado!==getClinicDateKey() ? {realizado_em:diaRealizado} : {}) });
       },
     });
   }
@@ -667,6 +671,10 @@ export default function ExecucaoProcedimentoPage() {
               </Alert>
             ) : (
               <div className="flex flex-col gap-2">
+                <label className="text-sm font-medium">Data da realização
+                  <input type="date" className="input mt-1 w-full" max={getClinicDateKey()} readOnly={!!item.realizado_em}
+                    value={item.realizado_em || diaRealizado || getClinicDateKey()} onChange={e=>setDiaRealizado(e.target.value)}/>
+                </label>
                 {isMultiSessao || prontuario ? (
                   <>
                     {!prontuario && (
@@ -960,6 +968,8 @@ export default function ExecucaoProcedimentoPage() {
 
       <EvolucaoConclusaoModal
         open={evolucaoModalOpen}
+        dataRealizacao={item.realizado_em || diaRealizado || getClinicDateKey()}
+        dataAnteriorInformada={!!item.realizado_em}
         onClose={() => setEvolucaoModalOpen(false)}
         itemIdsIniciais={[item.id]}
         registradorNome={user?.nome || 'Executor'}
@@ -967,11 +977,11 @@ export default function ExecucaoProcedimentoPage() {
           id: item.id,
           atendimento_id: item.atendimento_id,
           procedimento_nome: item.procedimento_nome,
-          etapa_label: item.etapa_label, etapas_valores: item.etapas_valores,
+          etapa_label: item.etapa_label, realizado_em:item.realizado_em, etapas_valores: item.etapas_valores,
           status: item.status,
           concluido_at: item.concluido_at,
           possui_agendamento_ativo: item.possui_agendamento_ativo,
-        }]).map((elegivel) => ({
+        }]).filter(e=>e.realizado_em===item.realizado_em).map((elegivel) => ({
           id: elegivel.id, etapas_valores: elegivel.etapas_valores,
           label: elegivel.etapa_label
             ? `${elegivel.procedimento_nome} — ${elegivel.etapa_label}`

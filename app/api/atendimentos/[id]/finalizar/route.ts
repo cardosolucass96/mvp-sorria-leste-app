@@ -82,11 +82,13 @@ export const POST = withUnit(async (
       );
     }
 
-    await execute(
-      `UPDATE atendimentos SET status = 'finalizado', finalizado_at = ?, motivo_saida = ? WHERE id = ?`,
+    const saida = await execute(
+      `UPDATE atendimentos SET status = 'finalizado', finalizado_at = ?, motivo_saida = ? WHERE id = ?
+        AND status='em_execucao' AND NOT EXISTS (SELECT 1 FROM itens_atendimento WHERE atendimento_id=atendimentos.id)`,
       [nowUtcIso(), motivo_saida, atendimentoId]
     );
 
+    if (saida.changes === 0) return NextResponse.json({error:'Há procedimentos neste atendimento. Conclua pela evolução no prontuário.'},{status:409});
     return NextResponse.json({
       success: true,
       message: 'Atendimento finalizado com sucesso',

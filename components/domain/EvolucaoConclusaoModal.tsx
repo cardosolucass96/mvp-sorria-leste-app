@@ -1,4 +1,5 @@
 'use client';
+import { getClinicDateKey } from '@/lib/time';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 
 import { useEffect, useState } from 'react';
@@ -43,6 +44,8 @@ export interface EvolucaoConclusaoModalProps {
   itemIdsIniciais: number[];
   registradorNome: string;
   registroAssistido?: boolean;
+  dataRealizacao?: string;
+  dataAnteriorInformada?: boolean;
   onSuccess: (resultado: EvolucaoConclusaoResultado) => void | Promise<void>;
 }
 
@@ -59,6 +62,7 @@ export default function EvolucaoConclusaoModal({
   itemIdsIniciais,
   registradorNome,
   registroAssistido = false,
+  dataRealizacao, dataAnteriorInformada,
   onSuccess,
 }: EvolucaoConclusaoModalProps) {
   const unitFetch = useUnitFetch();
@@ -124,6 +128,7 @@ export default function EvolucaoConclusaoModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           item_ids: selecionados,
+          ...(dataRealizacao && !dataAnteriorInformada && dataRealizacao!==getClinicDateKey() ? {realizado_em:dataRealizacao} : {}),
           ...(Object.keys(avancos).length ? {avancos} : {}),
           ...(Object.keys(beneficios).length ? {beneficios} : {}),
           descricao: descricao.trim(),
@@ -178,6 +183,7 @@ export default function EvolucaoConclusaoModal({
             </Alert>
           )}
 
+          {dataRealizacao && <p className="text-sm font-semibold">Realização em {dataRealizacao.split('-').reverse().join('/')}</p>}
           {erro && <Alert type="error">{erro}</Alert>}
 
           <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">

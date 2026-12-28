@@ -66,6 +66,7 @@ interface ProgressoEtapa {
 }
 
 interface ItemAtendimento {
+  realizado_em?: string;
   etapas_valores?: string | null;
   procedimento_id: number;
   id: number;
@@ -1560,6 +1561,7 @@ export default function AtendimentoDetalhePage({
   const getMotivoBloqueioClinico = (item: ItemAtendimento): string | null => {
     if (item.em_orcamento) return 'Orçamento em aberto';
     if (item.status === 'concluido') return 'Concluído';
+    if (item.realizado_em) return 'Prontuário pendente com o dentista responsável';
     if (Number(item.possui_agendamento_ativo ?? 0) === 1) return 'Agendado para outra sessão';
     if (!item.executor_id) return 'Defina um executor';
     if (item.executor_habilitado === 0) return 'Selecione um dentista como executor';
@@ -2337,7 +2339,7 @@ export default function AtendimentoDetalhePage({
         itemIdsIniciais={evolucaoAssistida.itemIds}
         registradorNome={user?.nome || 'Recepção'}
         registroAssistido
-        itens={atendimento.itens.filter(item => !item.em_orcamento).map((item) => ({
+        itens={atendimento.itens.filter(item => !item.em_orcamento && !item.realizado_em).map((item) => ({
           id: item.id,
           label: nomeProcedimentoItem(item), etapas_valores: item.etapas_valores,
           executor_id: item.executor_id,

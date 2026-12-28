@@ -1,0 +1,107 @@
+import { createSqliteDb } from '../helpers/sqlite-db.cjs';
+import { __setMockDb, __resetMocks } from '../../__mocks__/opennextjs-cloudflare';
+import { callRoute, createRouteContext } from '../helpers/api-test-helper';
+import { POST as selecionar } from '@/app/api/atendimentos/[id]/selecionar-hoje/route';
+import { PUT as mover } from '@/app/api/atendimentos/[id]/route';
+import { POST as finalizar } from '@/app/api/atendimentos/[id]/finalizar/route';
+import { POST as evoluir } from '@/app/api/execucao/evolucoes/route';
+import { GET as fila } from '@/app/api/fila/[slug]/route';
+import { GET as dashboard } from '@/app/api/dashboard/admin/route';
+import { getClinicDateKey } from '@/lib/time';
+
+let mockDentista = false;
+jest.mock('@/lib/auth/jwt', () => ({
+  extractToken: jest.fn().mockReturnValue('test'),
+  verifyToken: jest.fn(async()=>({sub:mockDentista?2:1,role:mockDentista?'executor':'admin',unidade_ids:[1],unidade_atual:1})),
+}));
+let db: ReturnType<typeof createSqliteDb>;
+const ctx = () => createRouteContext({id:'1'});
+const one = (sql:string) => db.sqlite.prepare(sql).get();
+const data='2020-11-07';
+beforeEach(()=>{
+  mockDentista=false;
+  db=createSqliteDb();
+  __setMockDb(db.binding);
+  db.sqlite.exec(`
+    INSERT INTO unidades(id,nome) VALUES (1,'Teste');
+    INSERT INTO usuarios(id,nome,email,role) VALUES (1,'Adm','a@test.local','admin'),(2,'Dra. A','b@test.local','executor');
+    INSERT INTO usuario_unidades(usuario_id,unidade_id) VALUES (2,1);
+    INSERT INTO categorias(id,nome,slug) VALUES (1,'Execução','geral');
+    INSERT INTO categoria_roles(categoria_id,role) VALUES (1,'executor');
+    INSERT INTO clientes(id,nome) VALUES (1,'Teste');
+    INSERT INTO procedimentos(id,nome,valor,categoria_id,comissao_execucao) VALUES(1,'Exemplo',100,1,10);
+    INSERT INTO atendimentos(id,cliente_id,unidade_id,status,categoria_id,created_at)
+      VALUES(1,1,1,'aguardando_pagamento',1,'2020-11-01T12:00:00Z');
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final,valor_pago,status)
+      VALUES(1,1,1,1,100,100,100,'pago');
+    INSERT INTO pagamentos(id,atendimento_id,recebido_por_id,valor,metodo,created_at) VALUES(1,1,1,100,'pix','2020-11-02T12:00:00Z');
+    INSERT INTO pagamentos_alocacoes(id,pagamento_id,item_atendimento_id,valor_alocado) VALUES(1,1,1,100);
+  `);
+});
+afterEach(()=>{__resetMocks();db.sqlite.close()});
+const enviar=(dia=data,executor=2)=>callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
+  acao_final:'liberar_execucao',destinos:[{item_id:1,destino_status:'fazer_hoje',realizado_em:dia,executor_id:executor}]}},ctx());
+const registrar=(descricao='Registro clínico de teste')=>callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[1],descricao}});
+const painel=(dia:string)=>callRoute(dashboard,'/api/dashboard/admin',{searchParams:{data_inicio:dia,data_fim:dia}});
+const fechar=()=>callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'finalizado'}},ctx());
+
+test('atendimento antigo quitado exige fila e prontuário do dentista, separa produção, caixa e auditoria',async()=>{
+  expect((await enviar()).status).toBe(200);
+  expect(one('SELECT status FROM atendimentos').status).toBe('em_execucao');
+  expect((await fechar()).status).toBe(409);
+  expect((await callRoute(finalizar,'/api/atendimentos/1/finalizar',{method:'POST',body:{motivo_saida:'sem_tratamento'}},ctx())).status).toBe(409);
+  expect((await registrar()).status).toBe(403);
+  expect((await painel(data)).data).toMatchObject({producaoClinica:[]});
+  mockDentista=true;
+  const lista=await callRoute(fila,'/api/fila/geral',{searchParams:{executor_id:'2'}},createRouteContext({slug:'geral'}));
+  expect(lista.data).toMatchObject({meusProcedimentos:[{id:1,etapa_label:expect.stringContaining('07/11/2020')}]});
+  expect((await registrar('')).status).toBe(400);
+  expect((await registrar()).status).toBe(201);
+  expect((await registrar()).status).toBeGreaterThanOrEqual(400);
+  mockDentista=false;
+  expect(one('SELECT status FROM atendimentos').status).toBe('finalizado');
+  expect(one('SELECT COUNT(*) n, SUM(valor) valor FROM pagamentos')).toEqual({n:1,valor:100});
+  expect(one("SELECT COUNT(*) n,SUM(valor_comissao) valor FROM comissoes WHERE tipo='execucao'")).toEqual({n:1,valor:10});
+  expect(one('SELECT created_at FROM prontuario_evolucoes').created_at).not.toContain(data);
+  expect((await painel(data)).data).toMatchObject({producaoClinica:[{dia:data,quantidade:1,dentista:'Dra. A'}],resumo_operacional:{faturamento_total:0}});
+  expect((await painel(getClinicDateKey())).data).toMatchObject({producaoClinica:[]});
+  expect((await painel('2020-11-02')).data).toMatchObject({producaoClinica:[],resumo_operacional:{faturamento_total:100}});
+});
+test('datas inválidas, falta de executor e quitação parcial não liberam',async()=>{
+  for(const dia of ['2020-02-31','2099-01-01',getClinicDateKey(),'']) expect((await enviar(dia)).status).toBe(400);
+  expect((await enviar(data,0)).status).toBe(400);
+  db.sqlite.exec('UPDATE itens_atendimento SET valor_pago=50');
+  expect((await enviar()).status).toBe(409);
+  expect(one('SELECT status FROM atendimentos').status).toBe('aguardando_pagamento');
+});
+test('status legado de concluído sem evolução não libera a finalização',async()=>{
+  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET status='concluido'");
+  expect((await fechar()).status).toBe(409);
+});
+test('data informada na fila quando o atendimento já estava em execução',async()=>{
+  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=2");
+  mockDentista=true;
+  const concluir=(dia:string)=>callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[1],descricao:'Registro clínico de teste',realizado_em:dia}});
+  expect((await concluir('2099-01-01')).status).toBe(400);
+  expect((await concluir(data)).status).toBe(201);
+  mockDentista=false;
+  expect((await painel(data)).data).toMatchObject({producaoClinica:[{dia:data,quantidade:1}]});
+});
+
+test('procedimento antigo quitado antes da criação do modelo mantém o item e o pagamento',async()=>{
+  db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1;
+    INSERT INTO procedimento_etapas_modelo(procedimento_id,nome,ordem) VALUES (1,'A',0),(1,'B',1);`);
+  expect((await enviar()).status).toBe(200);
+  expect(one('SELECT COUNT(*) n FROM itens_atendimento').n).toBe(1);
+  expect(one('SELECT item_atendimento_id FROM pagamentos_alocacoes').item_atendimento_id).toBe(1);
+  mockDentista=true;
+  const {PUT}=await import('@/app/api/atendimentos/[id]/itens/[itemId]/route');
+  const alterar=(status:string)=>callRoute(PUT,'/api/atendimentos/1/itens/1',{method:'PUT',body:{status}},createRouteContext({id:'1',itemId:'1'}));
+  expect((await alterar('executando')).status).toBe(200);
+  expect((await alterar('concluido')).status).toBe(400);
+  const {POST}=await import('@/app/api/execucao/item/[id]/prontuario/route');
+  const salvo=await callRoute(POST,'/api/execucao/item/1/prontuario',{method:'POST',body:{descricao:'Registro de teste anterior'}},ctx());
+  expect(salvo.status).toBeLessThan(300);
+  expect((await alterar('concluido')).status).toBe(200);
+  expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain(data);
+});

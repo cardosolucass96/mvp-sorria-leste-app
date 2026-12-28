@@ -1,3 +1,4 @@
+import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
 import { randomUUID } from 'crypto';
@@ -156,8 +157,18 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
+    const historico = await anteriores(itemIds);
+    if (historico.size && (!executorResponsavelLogado || [...historico.values()].some(h=>h.executor_id!==executorId))) {
+      return NextResponse.json({error:'O dentista responsável deve preencher o prontuário da execução anterior.'},{status:403});
+    }
+    const dias = new Set(itemIds.map(id=>historico.get(id)?.dia));
+    if (dias.size>1) return NextResponse.json({error:'Registre uma evolução separada para cada data de realização.'},{status:400});
+    if (body.realizado_em !== undefined && (!executorResponsavelLogado || historico.size || !diaAnteriorValido(body.realizado_em))) {
+      return NextResponse.json({error:'A data deve ser anterior a hoje e não pode substituir a data informada pela recepção.'},{status:400});
+    }
     const uuid = randomUUID();
     const now = nowUtcIso();
+    const realizado = instanteClinico(historico.get(itemIds[0])?.dia ?? body.realizado_em,now);
     const updateIdsSql = placeholders(itemIds.length);
     const statements = [
       {
@@ -175,9 +186,9 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         sql: `UPDATE itens_atendimento
               SET status = 'concluido', concluido_at = ?
               WHERE id IN (${updateIdsSql})`,
-        params: [now, ...itemIds],
+        params: [realizado, ...itemIds],
       },
-      ...await concluirTratamentos(itens, now, body.beneficios, body.avancos),
+      ...await concluirTratamentos(itens, realizado, body.beneficios, body.avancos),
       ...itens.filter(i => !lerTratamento(i.etapas_valores)).map(({id: itemId}) => ({
         sql: `INSERT INTO comissoes
                 (atendimento_id, item_atendimento_id, usuario_id, tipo, origem, percentual, valor_base, valor_comissao, created_at)
@@ -200,7 +211,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
                   SELECT 1 FROM comissoes c
                   WHERE c.item_atendimento_id = ia.id AND c.tipo = 'execucao'
                 )`,
-        params: [now, itemId],
+        params: [realizado, itemId],
       })),
       {
         sql: `UPDATE atendimentos
@@ -224,7 +235,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       {
         sql: `UPDATE atendimentos
               SET status = 'finalizado', finalizado_at = ?
-              WHERE id = ?
+              WHERE id = ? AND ${await semPendenciaClinicaSql()}
                 AND status = 'em_execucao'
                 AND NOT EXISTS (
                   SELECT 1 FROM itens_atendimento i

@@ -1,3 +1,4 @@
+import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
@@ -108,6 +109,7 @@ export const GET = withUnit(async (
       [context.unidadeId, categoria.id, parseInt(executorId), parseInt(executorId)]
     );
 
+    await identificarAnteriores(procedimentos);
     const pendenciasAgendamento = procedimentos.filter(p => Number(p.possui_agendamento_vencido) === 1);
     const meusProcedimentos = procedimentos.filter(p => Number(p.possui_agendamento_vencido) !== 1 && p.executor_id === parseInt(executorId));
     const disponiveis = procedimentos.filter(p => Number(p.possui_agendamento_vencido) !== 1 && p.executor_id === null);
