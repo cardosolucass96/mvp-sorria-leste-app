@@ -49,8 +49,8 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
     if (!userHasAnyRole(context.user,['admin'])) return erro('Apenas administradores podem desfazer a chegada.',403);
     if (!p.visita || dados.visita!==p.visita) return erro('Confira o atendimento atual do plano.');
     try {
-      if(await desfazerChegadaOrto(raiz,p.visita,unidade,usuario)) return resposta({ok:true});
-      return erro('A visita já foi assumida ou possui outros registros. Não é possível desfazer a chegada.');
+      const motivo=await desfazerChegadaOrto(raiz,p.visita,unidade,usuario);
+      return motivo ? erro(motivo+'. Não foi possível desfazer a chegada.') : resposta({ok:true});
     } catch {return erro('Não foi possível arquivar a visita. Confira a fila antes de tentar novamente.');}
   }
   if (dados?.acao==='saldo') {
@@ -78,7 +78,7 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
   const categoria=await queryOne<{id:number}>("SELECT id FROM categorias WHERE slug='orto' AND ativo=1");
   if (!categoria) return erro('A fila de Ortodontia precisa estar ativa.');
   const numero=p.total-p.saldo+1;
-  const extras=p.total!==12 ? [] : beneficiosAnuais(/prime/i.test(p.plano),p.usados)
+  const extras=p.total!==12 ? (/^pacote orto semestral$/i.test(p.plano.trim()) ? ['Profilaxia'] : []) : beneficiosAnuais(/prime/i.test(p.plano),p.usados)
     .filter(b=>b==='Profilaxia'||numero===p.total);
   const roteiro=gravarTratamento({tipo:'manutencao',legado:true,montagemAnterior:!!p.dispensado,raiz,numero,extras,
     etapas:Array.from({length:p.total},(_,i)=>'Manutenção '+(i+1))});

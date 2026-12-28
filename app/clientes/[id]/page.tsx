@@ -1,4 +1,5 @@
 'use client';
+import RetornosPagos from '@/components/domain/RetornosPagos';
 import { idadeNoTermo, lerResponsavel, erroResponsavel } from '@/lib/helpers/responsavelTermo';
 import VerificarAssinatura, { useAtualizarAssinaturas, useSincronizarPendentes } from '@/components/domain/VerificarAssinatura';
 import AgendaPlanoCliente, {useAgendaPlanoCliente} from '@/components/domain/AgendaPlanoCliente';
@@ -2610,6 +2611,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               <Plus className="w-4 h-4 mr-1.5" /> Novo Agendamento
             </Button>
           </div>
+          {hasRole(['admin','atendente']) && <RetornosPagos key={currentUnidade+'-'+id} cliente={Number(id)} nome={cliente.nome}/>}
           <AgendaPlanoCliente key={id+'-'+currentUnidade} {...agendaPlano} admin={hasRole(['admin'])}
             recarregar={()=>{void Promise.allSettled([carregarFicha(),carregarAgendamentos(),carregarFollowups()]);}}/>
           {!agendamentos.length ? agendaPlano.planos.length || agendaPlano.erro ? null : (

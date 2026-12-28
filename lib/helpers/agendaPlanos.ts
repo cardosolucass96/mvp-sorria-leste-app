@@ -8,7 +8,7 @@ type Base = Pick<ControlePlano,'raiz'|'cliente_id'|'cliente'|'plano'|'atendiment
 type Atual = Base & {roteiro:string; montagem:number; agendamento:number|null; status:string};
 export function prever(p:Base & {roteiro?:string;usados?:string|null}) {
   const t=lerTratamento(p.roteiro);
-  const extras=p.total===12 ? beneficiosAnuais(/prime/i.test(p.plano),p.usados) : [];
+  const extras=p.total===12 ? beneficiosAnuais(/prime/i.test(p.plano),p.usados) : /^pacote orto semestral$/i.test(p.plano.trim()) ? ['Profilaxia'] : [];
   return Array.from({length:p.inicioPrevisao ? p.saldo??0 : 0},(_,idx)=>{
     const numero=p.total-p.saldo!+idx+1;
     const beneficios=t ? beneficiosDaSessao(t,numero).map(b=>b==='Limpeza'?'Profilaxia':b)

@@ -1,4 +1,5 @@
 'use client';
+import RetornosPagos from '@/components/domain/RetornosPagos';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -68,7 +69,7 @@ function NovoAtendimentoForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const unitFetch = useUnitFetch();
-  const { user, currentUnidade } = useAuth();
+  const { user, currentUnidade, hasRole } = useAuth();
   const clienteIdParam = searchParams.get('cliente');
 
   // Clientes (busca via API)
@@ -317,11 +318,13 @@ function NovoAtendimentoForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          via_agenda:true,
           agendamento_ids: agendamentosSelecionados.map((agendamento) => agendamento.id),
           dentes_por_agendamento: dentesPorAgendamento,
         }),
       });
       const data = await res.json();
+      if(res.status===428) throw new Error('Selecione o procedimento em Retornos já pagos e vincule o termo para liberar a execução.');
       if (!res.ok) throw new Error(data.error || 'Erro ao confirmar chegada');
       router.push(`/atendimentos/${data.atendimento_id ?? data.id}`);
     } catch (err) {
@@ -527,6 +530,8 @@ function NovoAtendimentoForm() {
           )}
         </Card>
 
+        {clienteSelecionado && hasRole?.(['admin','atendente']) &&
+          <RetornosPagos key={currentUnidade+'-'+clienteId} cliente={clienteSelecionado.id} nome={clienteSelecionado.nome} planos/>}
         {/* 2 — Categoria (fila) */}
         {categorias.length > 0 && (
           <Card>

@@ -1,6 +1,6 @@
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
-import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
+import { comProntuario, diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
 import { randomUUID } from 'crypto';
@@ -176,6 +176,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     const now = nowUtcIso();
     const realizado = instanteClinico(historico.get(itemIds[0])?.dia ?? body.realizado_em,now);
     const updateIdsSql = placeholders(itemIds.length);
+    const agendado=`EXISTS(SELECT 1 FROM agendamentos g WHERE g.item_atendimento_origem_id=i.id
+      AND g.atendimento_origem_id=i.atendimento_id AND g.status IN ('pendente','agendado'))`;
+    const pagar=`EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id
+      AND NOT ${foraDaVisita} AND NOT ${agendado} AND i.valor_pago+0.001<coalesce(i.valor_final,i.valor))`;
     const statements = [
       {
         sql: `INSERT INTO prontuario_evolucoes
@@ -256,6 +260,21 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
                 )`,
         params: [now, atendimentoId, atendimentoId, atendimentoId],
       },
+      // Depois da última evolução de hoje, manter o saldo pendente em cobrança
+      // ou concluir só a visita, preservando os itens adiados para o retorno.
+      {sql:`UPDATE atendimentos SET
+        status=CASE WHEN ${pagar} THEN 'aguardando_pagamento' ELSE 'finalizado' END,
+        motivo_saida=CASE WHEN ${pagar} THEN NULL ELSE 'continuacao' END,
+        finalizado_at=CASE WHEN ${pagar} THEN NULL ELSE ? END,
+        liberado_por_id=NULL,liberado_em=NULL
+        WHERE id=? AND status='em_execucao'
+          AND EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id
+            AND i.status IN ('pendente','pago') AND NOT ${foraDaVisita})
+          AND NOT EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id AND NOT ${foraDaVisita}
+            AND (i.status='executando' OR (i.status='concluido' AND NOT ${comProntuario})
+              OR (i.status IN ('pago','pendente') AND NOT ${agendado}
+                AND (i.status='pago' OR i.valor_pago+0.001>=coalesce(i.valor_final,i.valor)))))`,
+        params:[now,atendimentoId]},
     ];
 
     await batch(statements);

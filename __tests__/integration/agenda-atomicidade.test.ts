@@ -275,3 +275,50 @@ test.each([50,100])('Agenda confere pagamento de %i e termo antes de liberar',as
     status:valor===100?'em_execucao':'aguardando_pagamento'
   });
 });
+
+describe('retornos pagos pela recepção',()=>{
+  const listar=async()=>callRoute((await import('@/app/api/retornos-pagos/route')).GET,'/api/retornos-pagos?cliente_id=1',{});
+  const liberar=async(itens:number[],termo?:string)=>callRoute((await import('@/app/api/retornos-pagos/route')).POST,
+    '/api/retornos-pagos',{method:'POST',body:{cliente_id:1,origem:1,itens,termo}});
+  const evoluir=async()=>{
+    db.sqlite.exec('UPDATE itens_atendimento SET executor_id=1 WHERE id=1');
+    return callRoute((await import('@/app/api/execucao/evolucoes/route')).POST,'/api/execucao/evolucoes',{
+      method:'POST',body:{item_ids:[1],descricao:'Evolução clínica registrada'}});
+  };
+  test('libera compra sem data com o termo correto, mantém outro item pago e não duplica a venda',async()=>{
+    db.sqlite.exec(`DELETE FROM termos_atendimento;
+      UPDATE atendimentos SET created_at='2027-01-01 10:00:00';
+      INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_pago,status)
+        VALUES(2,1,1,1,120,120,'pago')`);
+    expect((await listar()).data).toHaveLength(2);
+    expect((await liberar([1])).status).toBe(428);
+    expect((await liberar([1],'anexo:99')).status).toBe(428);
+    expect((await liberar([1],'anexo:1')).status).toBe(201);
+    expect((await liberar([1])).status).toBe(409);
+    expect(db.sqlite.prepare('SELECT item_atendimento_origem_id,status FROM agendamentos').all()).toEqual([{item_atendimento_origem_id:2,status:'pendente'}]);
+    expect((await evoluir()).status).toBe(201);
+    expect((await listar()).data).toMatchObject([{id:2}]);
+    expect((await liberar([2])).status).toBe(201);
+    expect(db.sqlite.prepare('SELECT count(*) n FROM pagamentos').get().n).toBe(1);
+    expect(db.sqlite.prepare('SELECT count(*) n FROM itens_atendimento').get().n).toBe(2);
+  });
+  test('quitação por item mantém a dívida separada e volta à cobrança após evolução',async()=>{
+    agendar('procedimento',true);
+    db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_pago,status)
+        VALUES(2,1,1,1,120,20,'pendente')`);
+    expect((await listar()).data).toMatchObject([{id:1}]);
+    expect((await liberar([1,2])).status).toBe(409);
+    expect((await liberar([1])).status).toBe(201);
+    expect(db.sqlite.prepare('SELECT status FROM agendamentos').get().status).toBe('realizado');
+    expect((await evoluir()).status).toBe(201);
+    expect(db.sqlite.prepare('SELECT status FROM atendimentos').get().status).toBe('aguardando_pagamento');
+    expect(db.sqlite.prepare('SELECT valor_pago FROM itens_atendimento WHERE id=2').get().valor_pago).toBe(20);
+  });
+  test('não usa o pagamento cancelado nem abre item concluído',async()=>{
+    db.sqlite.exec('UPDATE pagamentos SET cancelado=1');
+    expect((await listar()).data).toEqual([]);
+    expect((await liberar([1])).status).toBe(409);
+    db.sqlite.exec("UPDATE pagamentos SET cancelado=0; UPDATE itens_atendimento SET status='concluido'");
+    expect((await liberar([1])).status).toBe(409);
+  });
+});

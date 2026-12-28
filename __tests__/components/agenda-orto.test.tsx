@@ -54,3 +54,19 @@ test('ficha bloqueia chegada duplicada, falta e montagem pendente',()=>{
   expect(screen.queryByText('Desfazer chegada')).not.toBeInTheDocument();
   expect(screen.getByText('Em atendimento · #20')).toHaveAttribute('href','/atendimentos/20');
 });
+
+test.each([0,5,12])('converte %i realizadas em saldo inicial',async feitas=>{
+  mockFetch.mockReset().mockResolvedValue({ok:true});
+  const atualizar=jest.fn();
+  render(<AgendaPlanoCliente planos={[{...plano,inicial:null,saldo:null,previsoes:[]}]} atualizar={atualizar} erro={false}/>);
+  fireEvent.click(screen.getByText('Conferir saldo'));
+  const input=screen.getByLabelText('Manutenções já realizadas');
+  fireEvent.change(input,{target:{value:'13'}});
+  expect(screen.getByText('Confirmar saldo').closest('button')).toBeDisabled();
+  fireEvent.change(input,{target:{value:String(feitas)}});
+  expect(screen.getByText(feitas===12?'Plano concluído · 0 restantes':`${12-feitas} restantes · Próxima ${feitas+1}/12`)).toBeVisible();
+  fireEvent.change(screen.getByLabelText(feitas?'Data da última manutenção':'Data da montagem'),{target:{value:'2025-01-01'}});
+  fireEvent.click(screen.getByText('Confirmar saldo'));
+  await screen.findByText('Conferir saldo');
+  expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({acao:'saldo',raiz:5,saldo:12-feitas,referencia:'2025-01-01',montagem:feitas?'':'2025-01-01'});
+});

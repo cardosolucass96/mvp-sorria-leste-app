@@ -8,6 +8,9 @@ export const nomesPlanos = {
   'PLANO ANUAL PRIME': 12,
   'PACOTE ANUAL PRIME': 12,
   'PLANO SEMESTRAL': 6,
+  'PACOTE ORTO ANUAL': 12,
+  'PACOTE ORTO SEMESTRAL': 6,
+  'MANUTENÇÃO SEMESTRAL': 6,
 };
 
 export type PlanoAntigo = {
@@ -21,7 +24,7 @@ export async function comprasSql() {
   const liberacoes = await queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='financeiro_liberacoes'");
   return `SELECT i.id raiz,i.procedimento_id, a.cliente_id, c.nome cliente, p.nome plano, m.value total,
       COALESCE(i.valor_final,i.valor) valor, a.created_at abertura, a.id atendimento_id, a.status situacao
-    FROM procedimentos p JOIN json_each(?) m ON m.key=upper(trim(p.nome))
+    FROM procedimentos p JOIN json_each(?) m ON m.key=replace(replace(upper(trim(p.nome)),'ç','Ç'),'ã','Ã')
     JOIN itens_atendimento i ON i.procedimento_id=p.id
     JOIN atendimentos a ON a.id=i.atendimento_id JOIN clientes c ON c.id=a.cliente_id
     WHERE a.unidade_id=? AND COALESCE(i.valor_final,i.valor)>0
