@@ -193,3 +193,25 @@ test('retorna motivo quando a conclusão com prontuário existente é recusada',
   expect(await screen.findByRole('alert')).toHaveTextContent('Revise o agendamento ativo');
   expect(mockPush).not.toHaveBeenCalled();
 });
+
+describe('atalho da fila para o prontuário', () => {
+  beforeEach(() => { window.location.hash = 'prontuario'; });
+  afterEach(() => { window.location.hash = ''; });
+
+  test('abre evolução do executor sem gravar automaticamente', async () => {
+    prepararCaso();
+    render(<ExecucaoProcedimentoPage />);
+    expect(await screen.findByText('Nova evolução clínica')).toBeInTheDocument();
+    expect(mockUnitFetch.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  });
+
+  test.each([{termo_pendente:true}, {executor_id:9}, {status:'pago'}, {possui_agendamento_ativo:1}])(
+    'preserva bloqueios e início manual %j', async dados => {
+      prepararCaso(dados);
+      render(<ExecucaoProcedimentoPage />);
+      await screen.findByText('Ver histórico do paciente');
+      expect(screen.queryByText('Nova evolução clínica')).not.toBeInTheDocument();
+      expect(mockUnitFetch.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    }
+  );
+});

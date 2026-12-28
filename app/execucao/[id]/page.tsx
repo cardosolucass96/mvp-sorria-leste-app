@@ -457,6 +457,22 @@ export default function ExecucaoProcedimentoPage() {
 
   // ─── Render ────────────────────────────────────────────────────────────────
 
+  // O atalho só abre o formulário. Iniciar e salvar continuam sendo ações explícitas.
+  const atalhoAberto = useRef<number | null>(null);
+  useEffect(() => {
+    if (window.location.hash !== '#prontuario' || !item || atalhoAberto.current === item.id ||
+        loading || carregandoProntuario || falhaProntuario || alterandoItem ||
+        item.status !== 'executando' || item.executor_id !== user?.id ||
+        !hasRole(['executor', 'ortodontista']) || item.termo_pendente ||
+        Number(item.possui_agendamento_ativo) === 1 || item.etapas.length > 0) return;
+    atalhoAberto.current = item.id;
+    if (item.tem_etapas === 1 || prontuario?.legacy_prontuario_id != null) {
+      document.getElementById('descricao-prontuario')?.focus();
+    } else if (!prontuario) {
+      setEvolucaoModalOpen(true);
+    }
+  }, [item, loading, carregandoProntuario, falhaProntuario, alterandoItem, user?.id, hasRole, prontuario]);
+
   if (loading) return <LoadingState text="Carregando procedimento..." />;
   if (!item) return (
     <EmptyState icon={<Activity className="w-7 h-7" />} title="Procedimento não encontrado"
@@ -662,7 +678,7 @@ export default function ExecucaoProcedimentoPage() {
             className="w-full"
           >
             <FileText className="w-4 h-4 mr-1.5 inline-block" />
-            Ver prontuário do paciente
+            Ver histórico do paciente
           </Button>
           {Number(item.possui_agendamento_ativo) === 1 && item.status === 'pago' && (
             <Alert type="warning" title="Agendamento precisa ser revisado">
@@ -684,9 +700,12 @@ export default function ExecucaoProcedimentoPage() {
             </Button>
           )}
           {isMeu && podeExecutar && item.executor_habilitado !== 0 && item.status === 'pago' && (
-            <Button onClick={iniciarExecucao} disabled={alterandoItem || bloqueioProntuario || Number(item.possui_agendamento_ativo) === 1} className="w-full text-lg py-3">
-              Iniciar Execução
-            </Button>
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Inicie a execução para preencher o prontuário.</p>
+              <Button onClick={iniciarExecucao} disabled={alterandoItem || bloqueioProntuario || Number(item.possui_agendamento_ativo) === 1} className="w-full text-lg py-3">
+                Iniciar Execução
+              </Button>
+            </div>
           )}
           {/* Concluir manual só para itens SEM etapas por dente */}
           {isMeu && podeExecutar && item.status === 'executando' && !temEtapas && (
@@ -812,6 +831,7 @@ export default function ExecucaoProcedimentoPage() {
               <div>
                 <label className="block text-sm font-medium mb-1">Descrição do Procedimento *</label>
                 <textarea
+                  id="descricao-prontuario"
                   value={descricaoProntuario}
                   onChange={e => setDescricaoProntuario(e.target.value)}
                   placeholder="Descreva o procedimento realizado, materiais, técnicas..."
