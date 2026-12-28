@@ -8,12 +8,14 @@ export type Tratamento = {
   raiz?: number;
   legado?: boolean;
   montagemAnterior?: boolean;
+  prime?: boolean;
   extras?: string[];
   limpezas?: number;
   clareamento?: number;
   realizados?: string[];
 };
 export const planosOrto: Record<string, number> = {
+  'PLANO ANUAL':12, 'PLANO ANUAL PRIME':12, 'PACOTE ANUAL PRIME':12, 'PLANO SEMESTRAL':6,
   'Manutenção Semestral': 6, 'Pacote Orto Semestral': 6, 'Pacote Orto Anual': 12,
 };
 const protese = ['Moldagem', 'Plano de cera e mordida', 'Prova dos dentes', 'Entrega'];
@@ -47,13 +49,18 @@ export const nomesComSessoes = [...Object.keys(protocolos), ...sessoesVariaveis,
 export function modeloTratamento(nome?: string): Tratamento | null {
   const chave = nome?.trim() ?? '';
   if (sessoesVariaveis.has(chave)) return {tipo:'variavel', numero:1, etapas:['Sessão 1']};
-  if (Object.hasOwn(planosOrto, chave)) {
-    return { tipo: 'manutencao', numero: 1, etapas: Array(planosOrto[chave]).fill('Manutenção'),
-      ...(chave.startsWith('Pacote Orto') ? {limpezas: planosOrto[chave], clareamento: planosOrto[chave]===12 ? 1 : 0} : {}) };
+  const plano=Object.keys(planosOrto).find(k=>k.toUpperCase()===chave.toUpperCase());
+  if (plano) {
+    const total=planosOrto[plano];
+    // A montagem é a sessão zero. A primeira manutenção continua disponível.
+    return {tipo:'manutencao',numero:0,etapas:Array(total).fill('Manutenção'),
+      prime:plano.endsWith('PRIME'),...(total===12 || plano.startsWith('Pacote Orto') ?
+        {limpezas:total,clareamento:total===12?1:0}:{})};
   }
   return Object.hasOwn(protocolos, chave) ? { tipo: 'entrega', numero: 1, etapas: protocolos[chave] } : null;
 }
 export function rotulo(t: Tratamento) {
+  if (t.tipo==='manutencao' && t.numero===0) return 'Montagem do aparelho';
   if (t.tipo==='variavel') return t.etapas[t.numero-1];
   if (t.ate && t.ate>t.numero) return t.numero+'–'+t.ate+'/'+t.etapas.length+' · '+t.etapas.slice(t.numero-1,t.ate).join(' + ');
   return t.numero + '/' + t.etapas.length + ' · ' + t.etapas[t.numero - 1];
@@ -64,7 +71,7 @@ export function gravarTratamento(t: Tratamento | null) {
 export function lerTratamento(json?: string | null): Tratamento | null {
   if (!json?.startsWith('{"tratamento":')) return null;
   const t: Tratamento = JSON.parse(json).tratamento;
-  if (!Array.isArray(t.etapas) || !Number.isInteger(t.numero) || t.numero < 1 || t.numero > t.etapas.length) {
+  if (!Array.isArray(t.etapas) || !Number.isInteger(t.numero) || t.numero < (t.tipo==='manutencao' && !t.raiz ? 0 : 1) || t.numero > t.etapas.length) {
     throw new Error('Roteiro de tratamento inválido');
   }
   return t;
@@ -75,4 +82,23 @@ export function progressoClinico(t: Tratamento, concluido: boolean) {
     nome: t.tipo === 'manutencao' && nome==='Manutenção' ? nome + ' ' + (i+1) : nome,
     status: i < feitas ? 'concluido' : 'pendente',
   }));
+}
+
+// A agenda e o prontuário usam a mesma lista. A previsão nunca comprova execução.
+export function beneficiosDaSessao(t:Tratamento,numero=t.numero):string[] {
+  if (t.tipo!=='manutencao' || !numero) return [];
+  const ultima=numero===t.etapas.length;
+  if (t.legado) return (t.extras??[]).filter(b=>b==='Profilaxia'||ultima);
+  return [
+    ...(t.limpezas ? ['Limpeza'] : []),
+    ...(ultima && t.clareamento ? ['Clareamento'] : []),
+    ...(ultima && t.etapas.length===12 && t.limpezas!==undefined ? ['Limpeza profunda'] : []),
+    ...(ultima && t.prime ? ['Remoção','Contenção superior','Contenção inferior'] : []),
+  ];
+}
+
+export function beneficiosAnuais(prime:boolean,usados?:string|null) {
+  return ['Profilaxia','Clareamento','Limpeza profunda',
+    ...(prime?['Remoção','Contenção superior','Contenção inferior']:[])
+  ].filter(b=>b==='Profilaxia'||!usados?.includes('"'+b+'"'));
 }

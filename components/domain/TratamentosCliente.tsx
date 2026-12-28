@@ -15,7 +15,7 @@ export default function TratamentosCliente({itens}:{itens:Item[]}) {
     const grupo = grupos.get(id) ?? {modelo,item,realizadas:new Map<number,Item>()};
     if (modelo.numero >= grupo.modelo.numero) grupo.modelo=modelo;
     if (!modelo.raiz) grupo.item=item;
-    if (item.status==='concluido') {
+    if (item.status==='concluido' && modelo.numero>0) {
       for(let n=modelo.numero;n<=(modelo.ate??modelo.numero);n++) grupo.realizadas.set(n,item);
     }
     grupos.set(id,grupo);

@@ -1,3 +1,5 @@
+import { planosDaAgenda, prever } from '@/lib/helpers/agendaPlanos';
+import { beneficiosAnuais } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
 import { userHasAnyRole, withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
 import { batch, query, queryOne } from '@/lib/db';
@@ -24,21 +26,14 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
   const leitura=request.method==='GET';
   const dados=leitura ? null : await request.json();
   if (leitura && !request.nextUrl.searchParams.has('raiz')) {
-    const compras=await query(sql+' ORDER BY c.cliente COLLATE NOCASE,c.raiz',params);
+    const filtro=request.nextUrl.searchParams.get('cliente_id');
+    const cliente=filtro===null?null:Number(filtro);
+    if (cliente!==null && (!Number.isSafeInteger(cliente)||cliente<1)) return erro('Cliente inválido.',400);
+    const compras=await query<ControlePlano>(sql+(cliente?' WHERE c.cliente_id=?':'')+' ORDER BY c.cliente COLLATE NOCASE,c.raiz',
+      cliente?[...params,cliente]:params);
     if (!request.nextUrl.searchParams.has('agenda')) return resposta(compras);
-    const atuais=await query(`SELECT r.raiz, g.id agendamento, g.status, g.cliente_id,c.nome cliente,p.nome plano,i.atendimento_id,
-      json_array_length(r.roteiro,'$.tratamento.etapas') total,
-      json_array_length(r.roteiro,'$.tratamento.etapas')-r.numero+1 saldo,
-      coalesce(date(g.data_agendada,'-3 hours'),date(e.concluido_em,'-3 hours','+30 days')) inicioPrevisao
-      FROM tratamento_retornos r JOIN agendamentos g ON g.id=r.agendamento_id
-      JOIN itens_atendimento i ON i.id=r.raiz JOIN atendimentos a ON a.id=i.atendimento_id
-      JOIN clientes c ON c.id=a.cliente_id JOIN procedimentos p ON p.id=i.procedimento_id
-      JOIN tratamento_execucoes e ON e.raiz=r.raiz AND e.numero=r.numero-1
-      WHERE a.unidade_id=? AND g.unidade_id=a.unidade_id AND a.cliente_id=g.cliente_id
-        AND i.status='concluido' AND i.valor_pago+0.001>=coalesce(i.valor_final,i.valor)
-        AND r.ativo=1 AND r.item_id IS NULL AND g.status IN ('pendente','agendado','faltou')
-        AND json_extract(r.roteiro,'$.tratamento.tipo')='manutencao'`,[unidade]);
-    return resposta([...compras,...atuais]);
+    const atuais=await planosDaAgenda(unidade,cliente);
+    return resposta([...compras,...atuais].map(p=>({...p,previsoes:prever(p)})));
   }
   const raiz=Number(leitura ? request.nextUrl.searchParams.get('raiz') : dados?.raiz);
   if (!Number.isSafeInteger(raiz) || raiz<1) return erro('Compra inválida.',400);
@@ -74,11 +69,8 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
   const categoria=await queryOne<{id:number}>("SELECT id FROM categorias WHERE slug='orto' AND ativo=1");
   if (!categoria) return erro('A fila de Ortodontia precisa estar ativa.');
   const numero=p.total-p.saldo+1;
-  const extras=p.total!==12 ? [] : [
-    'Profilaxia','Clareamento',
-    ...(numero===12 ? ['Limpeza profunda'] : []),
-    ...(/prime/i.test(p.plano)?['Remoção','Contenção superior','Contenção inferior']:[]),
-  ].filter(b=>b==='Profilaxia' || !p.usados?.includes('"'+b+'"'));
+  const extras=p.total!==12 ? [] : beneficiosAnuais(/prime/i.test(p.plano),p.usados)
+    .filter(b=>b==='Profilaxia'||numero===p.total);
   const roteiro=gravarTratamento({tipo:'manutencao',legado:true,montagemAnterior:!!p.dispensado,raiz,numero,extras,
     etapas:Array.from({length:p.total},(_,i)=>'Manutenção '+(i+1))});
   const lote:Parameters<typeof batch>[0]=[];

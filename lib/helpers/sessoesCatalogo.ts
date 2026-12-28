@@ -36,7 +36,13 @@ export async function tratamentoDoCadastro(proc: {id:number; nome:string}): Prom
   if (modelo) await preencherSessoes();
   const linhas = await query<{nome:string}>(`SELECT e.nome FROM procedimento_etapas_modelo e
     JOIN procedimentos p ON p.id=e.procedimento_id WHERE p.id=? AND p.tem_etapas=1 ORDER BY e.ordem,e.id`, [proc.id]);
-  if (!linhas.length) return null;
+  if (!linhas.length) {
+    // Os nomes importados da tabela antiga não tinham sessões no catálogo.
+    if (modelo?.tipo==='manutencao' && /^(plano |pacote anual prime)/i.test(proc.nome.trim())) {
+      return {...modelo, etapas:modelo.etapas.map((e,i)=>e+' '+(i+1))};
+    }
+    return null;
+  }
 
   const etapas = linhas.map(e => e.nome);
   if (modelo?.tipo === 'manutencao' || (modelo?.tipo === 'variavel' && etapas.length === 1)) {
