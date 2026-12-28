@@ -46,3 +46,23 @@ test('ao voltar para a aba, mostra a assinatura confirmada sem liberar automatic
   expect(alterar).toHaveBeenLastCalledWith(false);
   expect(screen.queryByText('Verificar na Autentique')).toBeNull();
 });
+
+test('atualiza a tela sem clique e consulta a origem se o termo continuar pendente', async()=>{
+  const {act} = await import('@testing-library/react');
+  jest.useFakeTimers();
+  mockFetch.mockReset();
+  const pendente = resposta({documentos:[],pendentes:[{id:2,nome:'Termo',created_at:'2026-01-01T15:00:00Z'}]});
+  mockFetch.mockResolvedValueOnce(pendente).mockResolvedValueOnce(pendente)
+    .mockResolvedValueOnce(resposta({status:'assinado'})).mockResolvedValueOnce(resposta({
+      documentos:[{chave:'digital:2',nome:'Termo',created_at:'2026-01-01T15:00:00Z',vinculado:0}],
+    }));
+  try {
+    await act(async()=>{render(<TermoExecucao atendimentoId={48} clienteId={7}/>);});
+    await act(async()=>{await jest.advanceTimersByTimeAsync(4000);});
+    expect(mockFetch).toHaveBeenCalledWith('/api/clientes/7/termos-digitais',expect.objectContaining({
+      method:'POST',body:JSON.stringify({automatico:true}),
+    }));
+    expect(screen.getByText(/Digital · Termo/)).toBeTruthy();
+    expect(screen.queryByText('Termo vinculado')).toBeNull();
+  } finally { jest.useRealTimers(); }
+});

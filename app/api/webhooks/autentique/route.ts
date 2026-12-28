@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { execute, queryOne } from '@/lib/db';
+import { batch, queryOne } from '@/lib/db';
 import { getRequiredRuntimeEnv } from '@/lib/env';
 import { garantirTermosDigitaisSchema } from '@/lib/helpers/garantirTermosDigitaisSchema';
 import { verifyAutentiqueWebhookSignature } from '@/lib/integrations/autentique/client';
@@ -10,9 +10,7 @@ interface AutentiqueWebhookPayload {
     id?: string;
     type?: string;
     created_at?: string;
-    data?: {
-      object?: Record<string, unknown>;
-    };
+    data?: Record<string, unknown>;
   };
 }
 
@@ -40,7 +38,7 @@ function inferDocumentId(eventType: string, eventObject: Record<string, unknown>
   }
 
   const document = asRecord(eventObject.document);
-  return getString(document.id) || getString(eventObject.document_id);
+  return getString(document.id) || getString(eventObject.document) || getString(eventObject.document_id);
 }
 
 function inferSignaturePublicId(eventType: string, eventObject: Record<string, unknown>) {
@@ -86,9 +84,10 @@ async function findTermoDigitalForEvent(eventType: string, eventObject: Record<s
     );
     const documento = inferDocumentId(eventType, eventObject);
     if (termoPorAssinatura && (!documento || documento === termoPorAssinatura.autentique_document_id)) return termoPorAssinatura;
-    if (eventObject.public_id) return null;
+    return null;
   }
 
+  if (!eventType.startsWith('document.')) return null;
   const documentId = inferDocumentId(eventType, eventObject);
   if (!documentId) return null;
 
@@ -132,7 +131,9 @@ export async function POST(request: NextRequest) {
     const eventId = getString(event?.id);
     const eventType = getString(event?.type);
     const eventCreatedAt = getString(event?.created_at);
-    const eventObject = asRecord(event?.data?.object);
+    // A Autentique envia tanto data.object = "signature" quanto um objeto aninhado.
+    const data = asRecord(event?.data);
+    const eventObject = typeof data.object === 'object' && data.object ? asRecord(data.object) : data;
 
     if (!eventId || !eventType) {
       return NextResponse.json({ error: 'Payload do webhook inválido.' }, { status: 400 });
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
     await garantirTermosDigitaisSchema();
 
     const existingEvent = await queryOne<{ id: number }>(
-      'SELECT id FROM autentique_webhook_events WHERE event_id = ?',
+      'SELECT id FROM autentique_webhook_events WHERE event_id = ? AND termo_digital_id IS NOT NULL AND processed_at IS NOT NULL',
       [eventId]
     );
 
@@ -152,16 +153,11 @@ export async function POST(request: NextRequest) {
     const termoDigital = await findTermoDigitalForEvent(eventType, eventObject);
     const objectId = inferSignaturePublicId(eventType, eventObject) || inferDocumentId(eventType, eventObject);
 
-    await execute(
-      `INSERT INTO autentique_webhook_events (event_id, event_type, object_id, termo_digital_id, payload_json)
-       VALUES (?, ?, ?, ?, ?)`,
-      [eventId, eventType, objectId, termoDigital?.id ?? null, rawBody]
-    );
-
+    const comandos: Parameters<typeof batch>[0] = [];
     if (termoDigital) {
       const updatedState = buildUpdatedTermoDigitalState(termoDigital, eventType, eventObject, eventCreatedAt);
-      await execute(
-        `UPDATE termos_digitais
+      comandos.push({
+        sql: `UPDATE termos_digitais
             SET status = CASE
                   WHEN status = 'concluido' OR (status IN ('assinado','recusado') AND ? <> 'concluido') THEN status
                   ELSE ? END,
@@ -172,7 +168,7 @@ export async function POST(request: NextRequest) {
                 finished_at = COALESCE(finished_at, ?),
                 updated_at = COALESCE(?, updated_at)
           WHERE id = ?`,
-        [
+        params: [
           updatedState.status,
           updatedState.status,
           updatedState.pdf_assinado_url,
@@ -183,16 +179,20 @@ export async function POST(request: NextRequest) {
           eventCreatedAt,
           termoDigital.id,
         ]
-      );
+      });
     }
 
-    await execute(
-      `UPDATE autentique_webhook_events
-          SET processed_at = COALESCE(?, processed_at),
-              termo_digital_id = COALESCE(?, termo_digital_id)
-        WHERE event_id = ?`,
-      [eventCreatedAt, termoDigital?.id ?? null, eventId]
-    );
+    // Gravar o evento e a assinatura juntos. Uma falha permite nova entrega.
+    comandos.push({
+      sql: `INSERT INTO autentique_webhook_events
+        (event_id, event_type, object_id, termo_digital_id, payload_json, processed_at)
+        VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        ON CONFLICT(event_id) DO UPDATE SET termo_digital_id=excluded.termo_digital_id,
+          processed_at=excluded.processed_at
+        WHERE autentique_webhook_events.termo_digital_id IS NULL OR autentique_webhook_events.processed_at IS NULL`,
+      params: [eventId, eventType, objectId, termoDigital?.id ?? null, rawBody],
+    });
+    await batch(comandos);
 
     return NextResponse.json({ received: true });
   } catch (error) {

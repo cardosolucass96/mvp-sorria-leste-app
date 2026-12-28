@@ -1,6 +1,6 @@
 'use client';
 
-import VerificarAssinatura, { useAtualizarAssinaturas } from './VerificarAssinatura';
+import VerificarAssinatura, { useAtualizarAssinaturas, useSincronizarPendentes } from './VerificarAssinatura';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -81,7 +81,8 @@ export default function TermoExecucao({ atendimentoId, clienteId, onChange }: {
       if (versao.current === rodada) setErro('Não foi possível atualizar os documentos. Tente novamente.');
     }
   }, [chave, fetchUnidade, url, onChange]);
-  useAtualizarAssinaturas(!ocupado && !vinculado, atualizar, pendentes.length ? 4000 : 15000);
+  useSincronizarPendentes(clienteId, !ocupado && !vinculado && pendentes.length > 0);
+  useAtualizarAssinaturas(!ocupado && !vinculado, atualizar, pendentes.length ? 2000 : 5000);
   return (
     <section className="w-full rounded-xl border border-border bg-background p-4 space-y-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
