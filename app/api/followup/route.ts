@@ -1,3 +1,4 @@
+import { buscaCliente } from '@/lib/helpers/buscaCliente';
 import { NextRequest, NextResponse } from 'next/server';
 import { execute, query, queryOne } from '@/lib/db';
 import { withUnitRole, UnitAuthenticatedContext } from '@/lib/auth/middleware';
@@ -162,9 +163,10 @@ export const GET = withUnitRole(['admin', 'atendente'], async (
       conditions.push('f.cliente_id = ?');
       params.push(parseInt(clienteId));
     }
-    if (busca) {
-      conditions.push('(c.nome LIKE ? OR f.titulo LIKE ? OR COALESCE(f.descricao, \'\') LIKE ?)');
-      params.push(`%${busca}%`, `%${busca}%`, `%${busca}%`);
+    if (busca?.trim()) {
+      const filtro = buscaCliente(busca, false);
+      conditions.push(`(${filtro.sql} OR f.titulo LIKE ? OR COALESCE(f.descricao, '') LIKE ?)`);
+      params.push(...filtro.params, `%${busca}%`, `%${busca}%`);
     }
     if (vencimentoDe) {
       conditions.push('f.vencimento_em >= ?');

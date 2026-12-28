@@ -11,12 +11,14 @@ import {
 import { nomeProcedimentoItem } from '@/lib/utils/formatters';
 import {
   applyFechamentoCaixaDraft,
+  totalExecucaoDia,
   calculateFechamentoResumoPagamentos,
   countFechamentoCaixaAdjustments,
   createEmptyFechamentoCaixaDraft,
 } from '@/lib/fechamento-caixa/compute';
 import { garantirEsquemaFormasPagamento } from './formasPagamento';
 import type {
+  ComissaoExecucaoDia,
   FechamentoCaixaDraft,
   FechamentoCaixaEventoTipo,
   FechamentoCaixaMeta,
@@ -311,10 +313,11 @@ function sanitizeFechamentoView(view: FechamentoCaixaVisao): FechamentoCaixaVisa
     : [];
 
   sanitized.dentistas.forEach((dentista) => {
-    dentista.comissao_execucao = 0;
+    dentista.comissao_execucao = totalExecucaoDia(dentista);
     dentista.total_dia = roundMoney(
       dentista.valor_diaria
       + dentista.comissao_avaliacao
+      + dentista.comissao_execucao
       + dentista.lancamentos_manuais.reduce((sum, item) => sum + item.valor, 0)
     );
   });
@@ -352,12 +355,15 @@ function sanitizeFechamentoView(view: FechamentoCaixaVisao): FechamentoCaixaVisa
   sanitized.resumo.total_comissao_avaliacao = roundMoney(
     visibleAvaliacoesPagas.reduce((sum, avaliacao) => sum + avaliacao.valor_comissao, 0)
   );
-  sanitized.resumo.total_comissao_execucao = 0;
+  sanitized.resumo.total_comissao_execucao = roundMoney(
+    visibleDentistas.reduce((sum, dentista) => sum + dentista.comissao_execucao, 0)
+  );
   sanitized.resumo.ajustes_manuais = roundMoney(ajustesGerais + ajustesProfissionais);
   sanitized.resumo.total_final = roundMoney(
     sanitized.resumo.total_liquido
     - sanitized.resumo.total_diarias
     - sanitized.resumo.total_comissao_avaliacao
+    - sanitized.resumo.total_comissao_execucao
     + sanitized.resumo.ajustes_manuais
   );
 
@@ -1014,7 +1020,7 @@ export async function construirBaseFechamentoCaixa(unidadeId: number, dataRefere
 
   const dentistasMap = new Map<number, FechamentoCaixaVisao['dentistas'][number]>();
 
-  const ensureDentista = (usuarioId: number | null, nome: string | null, valorDiaria: number | null) => {
+  const ensureDentista = (usuarioId: number | null, nome: string | null, valorDiaria: number | null): FechamentoCaixaVisao["dentistas"][number] | null => {
     if (!usuarioId || !nome) return null;
     const existing = dentistasMap.get(usuarioId);
     if (existing) return existing;
@@ -1197,6 +1203,28 @@ export async function construirBaseFechamentoCaixa(unidadeId: number, dataRefere
 
     dentistaExecutor.procedimentos_executados.push(procedimento);
   });
+
+  // A produção pode pertencer a outro dia. Consultar as comissões pelo registro do prontuário.
+  const execucoes = await query<ComissaoExecucaoDia & { usuario_id: number; nome: string }>(
+    `SELECT c.usuario_id, u.nome, i.id AS item_id, cl.nome AS cliente,
+            p.nome AS procedimento, c.competencia AS registrado_em,
+            i.concluido_at AS realizado_em, c.valor_comissao AS valor
+       FROM ${comissoesElegiveis} c
+       JOIN atendimentos a ON a.id = c.atendimento_id
+       JOIN itens_atendimento i ON i.id = c.item_atendimento_id AND i.atendimento_id = a.id
+       JOIN clientes cl ON cl.id = a.cliente_id
+       JOIN procedimentos p ON p.id = i.procedimento_id
+       JOIN usuarios u ON u.id = c.usuario_id
+      WHERE a.unidade_id = ? AND c.tipo = 'execucao' AND i.status = 'concluido'
+        AND c.competencia >= ? AND c.competencia < ?
+      ORDER BY c.competencia DESC, c.id DESC`,
+    [unidadeId, dayStartUtc, dayEndUtc]
+  );
+  for (const { usuario_id, nome, ...item } of execucoes) {
+    // Um registro retroativo por si só não gera uma nova diária.
+    const dentista = ensureDentista(usuario_id, nome, 0);
+    if (dentista) (dentista.comissoes_execucao_dia ??= []).push(item);
+  }
 
   const dentistas = Array.from(dentistasMap.values()).map((dentista) => ({
     ...dentista,

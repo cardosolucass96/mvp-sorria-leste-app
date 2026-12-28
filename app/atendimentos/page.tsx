@@ -135,7 +135,7 @@ export default function AtendimentosPage() {
               name="busca"
               value={busca}
               onChange={(value) => setBusca(value)}
-              placeholder="Nome ou CPF do cliente..."
+              placeholder="Nome, CPF ou telefone..."
             />
           </div>
           <div className="min-w-[220px]">

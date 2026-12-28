@@ -135,3 +135,45 @@ test('competência da execução segue o primeiro prontuário válido, inclusive
   expect((await listar(dia)).data).toMatchObject({ comissoes: [] });
   expect((await painel(dia)).data).toMatchObject({ topExecutores: [] });
 });
+
+test('caixa desconta execução somente no dia do registro e preserva o saldo ao recalcular', async () => {
+  const { obterFechamentoCaixaResponse, fecharFechamentoCaixa } = await import('@/lib/helpers/fechamentoCaixa');
+  const caixa = async (dia: string) => (await obterFechamentoCaixaResponse(1, dia, { incluirRecentes: false })).resultado;
+  await enviar();
+  mockDentista = true;
+  expect((await registrar()).status).toBe(201);
+  db.sqlite.exec("UPDATE prontuario_evolucoes SET created_at='2021-01-01T02:30:00Z'");
+  const clinico = await caixa(data);
+  expect(clinico.resumo).toMatchObject({ procedimentos_executados: 1, total_comissao_execucao: 0, total_final: 0 });
+  const dia = '2020-12-31';
+  const registro = await caixa(dia);
+  expect(registro.resumo).toMatchObject({ procedimentos_executados: 0, total_comissao_execucao: 10, total_final: -10 });
+  expect(registro.dentistas.find(d => d.usuario_id === 2)).toMatchObject({
+    total_dia: 10, comissao_execucao: 10, comissoes_execucao_dia: [{item_id: 1, valor: 10}],
+  });
+  expect((await caixa(dia)).resumo.total_final).toBe(-10);
+  db.sqlite.exec("UPDATE prontuario_evolucoes SET descricao=' '");
+  expect((await caixa(dia)).resumo.total_final).toBe(0);
+  db.sqlite.exec("UPDATE prontuario_evolucoes SET descricao='Registro válido de teste'");
+  const fechado = await fecharFechamentoCaixa({ unidadeId: 1, dataReferencia: dia, usuarioId: 1 });
+  expect(fechado.resultado.resumo.total_final).toBe(-10);
+  db.sqlite.exec("UPDATE comissoes SET valor_comissao=20 WHERE tipo='execucao'");
+  expect((await caixa(dia)).resumo.total_final).toBe(-10);
+});
+
+test('busca parcial por nome, telefone e CPF ignora máscaras e respeita a privacidade', async () => {
+  const { GET } = await import('@/app/api/clientes/route');
+  const buscar = async (busca: string, page = 1) => (await callRoute(GET, '/api/clientes', {
+    searchParams: { busca, page: String(page), limit: '1' },
+  })).data;
+  db.sqlite.exec(`UPDATE clientes SET nome='Marina', telefone='(85) 90000-1111';
+    INSERT INTO clientes(id,nome,cpf) VALUES(2,'Zeca','008.500.000-00'), (3,'José',NULL)`);
+  expect(await buscar('85')).toMatchObject({total: 2, totalPages: 2, clientes: [{id: 1}]});
+  expect(await buscar('85', 2)).toMatchObject({clientes: [{id: 2}]});
+  expect(await buscar('85900')).toMatchObject({total: 1, clientes: [{id: 1}]});
+  expect(await buscar('8.50')).toMatchObject({total: 1, clientes: [{id: 2}]});
+  expect(await buscar('OSE')).toMatchObject({total: 1, clientes: [{id: 3}]});
+  expect(await buscar(' arI ')).toMatchObject({total: 1, clientes: [{id: 1}]});
+  mockDentista = true;
+  expect(await buscar('85')).toMatchObject({total: 0});
+});

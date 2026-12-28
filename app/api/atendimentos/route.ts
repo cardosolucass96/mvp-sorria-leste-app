@@ -1,3 +1,4 @@
+import { buscaCliente } from '@/lib/helpers/buscaCliente';
 import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
 import { gravarTratamento } from '@/lib/procedimentos/tratamentos';
 import { itemDesistidoSql } from '@/lib/helpers/itensOrcamento';
@@ -151,9 +152,10 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     }
 
     // Busca por nome do cliente
-    if (busca) {
-      conditions.push('(c.nome LIKE ? OR c.cpf LIKE ?)');
-      params.push(`%${busca}%`, `%${busca}%`);
+    if (busca?.trim()) {
+      const filtro = buscaCliente(busca, restrictedDentistView);
+      conditions.push(`(${filtro.sql})`);
+      params.push(...filtro.params);
     }
 
     if (restrictedDentistView) {

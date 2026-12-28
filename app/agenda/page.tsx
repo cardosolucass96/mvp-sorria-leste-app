@@ -1747,7 +1747,7 @@ export default function AgendaPage() {
               name="busca"
               type="search"
               defaultValue={busca}
-              placeholder="Nome do cliente..."
+              placeholder="Nome, CPF ou telefone..."
               className="field-control w-full px-3 py-2 text-sm"
             />
           </div>
@@ -2301,7 +2301,7 @@ export default function AgendaPage() {
               type="text"
               value={novoBuscaCliente}
               onChange={e => buscarClientes(e.target.value)}
-              placeholder="Digite o nome do cliente..."
+              placeholder="Digite nome, CPF ou telefone..."
               className="field-control mb-2 w-full px-3 py-2 text-sm"
               autoFocus
             />

@@ -91,7 +91,17 @@ export interface FechamentoCaixaAvaliacaoPagaDia {
   ajustes: FechamentoCaixaAjusteResumo[];
 }
 
+export interface ComissaoExecucaoDia {
+  item_id: number;
+  cliente: string;
+  procedimento: string;
+  registrado_em: string;
+  realizado_em: string | null;
+  valor: number;
+}
+
 export interface FechamentoCaixaDentista {
+  comissoes_execucao_dia?: ComissaoExecucaoDia[];
   usuario_id: number;
   nome: string;
   included: boolean;

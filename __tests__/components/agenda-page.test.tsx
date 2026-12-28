@@ -851,7 +851,7 @@ describe('AgendaPage', () => {
     render(<AgendaPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Novo Agendamento/i }));
-    fireEvent.change(await screen.findByPlaceholderText('Digite o nome do cliente...'), {
+    fireEvent.change(await screen.findByPlaceholderText('Digite nome, CPF ou telefone...'), {
       target: { value: 'Ma' },
     });
     fireEvent.click(await screen.findByRole('button', { name: /Maria Silva/i }));
@@ -914,7 +914,7 @@ describe('AgendaPage', () => {
     render(<AgendaPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Novo Agendamento/i }));
-    fireEvent.change(await screen.findByPlaceholderText('Digite o nome do cliente...'), {
+    fireEvent.change(await screen.findByPlaceholderText('Digite nome, CPF ou telefone...'), {
       target: { value: 'Ma' },
     });
     fireEvent.click(await screen.findByRole('button', { name: /Maria Silva/i }));
@@ -989,7 +989,7 @@ describe('AgendaPage', () => {
     render(<AgendaPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Novo Agendamento/i }));
-    fireEvent.change(await screen.findByPlaceholderText('Digite o nome do cliente...'), {
+    fireEvent.change(await screen.findByPlaceholderText('Digite nome, CPF ou telefone...'), {
       target: { value: 'Ma' },
     });
     fireEvent.click(await screen.findByRole('button', { name: /Maria Silva/i }));
@@ -1074,7 +1074,7 @@ describe('AgendaPage', () => {
     render(<AgendaPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Novo Agendamento/i }));
-    fireEvent.change(await screen.findByPlaceholderText('Digite o nome do cliente...'), {
+    fireEvent.change(await screen.findByPlaceholderText('Digite nome, CPF ou telefone...'), {
       target: { value: 'Ma' },
     });
     fireEvent.click(await screen.findByRole('button', { name: /Maria Silva/i }));

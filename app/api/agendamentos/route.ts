@@ -1,3 +1,4 @@
+import { buscaCliente } from '@/lib/helpers/buscaCliente';
 import { identificarRetornos } from '@/lib/helpers/retornosTratamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { duration } from '@/modules/google-calendar/server/mapping';
@@ -106,9 +107,10 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       params.push(parseInt(executorId));
     }
 
-    if (busca) {
-      conditions.push('c.nome LIKE ?');
-      params.push(`%${busca}%`);
+    if (busca?.trim()) {
+      const filtro = buscaCliente(busca, restrictedDentistView);
+      conditions.push(`(${filtro.sql})`);
+      params.push(...filtro.params);
     }
 
     if (semData === 'true') {

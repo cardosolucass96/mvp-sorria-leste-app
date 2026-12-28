@@ -145,6 +145,16 @@ export function calculateFechamentoResumoPagamentos(
   );
 }
 
+// Fechamentos antigos não possuem esta lista. Não descontar valores de rankings antigos.
+export function execucoesIncluidas(dentista: FechamentoCaixaDentista) {
+  const excluidos = new Set(dentista.procedimentos_executados.filter(p => !p.included).map(p => p.item_id));
+  return (dentista.comissoes_execucao_dia ?? []).filter(item => !excluidos.has(item.item_id));
+}
+
+export function totalExecucaoDia(dentista: FechamentoCaixaDentista) {
+  return roundMoney(execucoesIncluidas(dentista).reduce((total, item) => total + item.valor, 0));
+}
+
 export function applyFechamentoCaixaDraft(
   base: FechamentoCaixaVisao,
   draft: FechamentoCaixaDraft | null | undefined
@@ -164,7 +174,6 @@ export function applyFechamentoCaixaDraft(
     dentista.lancamentos_manuais = [];
     dentista.manualmente_editado = false;
     dentista.ajuste_count = 0;
-    dentista.comissao_execucao = 0;
 
     dentista.procedimentos_executados.forEach((procedimento) => {
       procedimento.ajustes = [];
@@ -362,9 +371,11 @@ export function applyFechamentoCaixaDraft(
       + dentista.procedimentos_executados.reduce((sum, item) => sum + item.ajustes.length, 0)
       + avaliacoesPagas.reduce((sum, item) => sum + item.ajustes.length, 0);
     dentista.manualmente_editado = dentista.ajuste_count > 0;
+    dentista.comissao_execucao = totalExecucaoDia(dentista);
     dentista.total_dia = roundMoney(
       dentista.valor_diaria
       + dentista.comissao_avaliacao
+      + dentista.comissao_execucao
       + dentista.lancamentos_manuais.reduce((sum, item) => sum + item.valor, 0)
     );
     sortProcedimentos(dentista.procedimentos_executados);
@@ -384,7 +395,9 @@ export function applyFechamentoCaixaDraft(
   result.resumo.total_comissao_avaliacao = roundMoney(
     visibleAvaliacoesPagas.reduce((sum, avaliacao) => sum + avaliacao.valor_comissao, 0)
   );
-  result.resumo.total_comissao_execucao = 0;
+  result.resumo.total_comissao_execucao = roundMoney(
+    visibleDentistas.reduce((sum, dentista) => sum + dentista.comissao_execucao, 0)
+  );
   result.resumo.ajustes_manuais = roundMoney(
     activeGeneralAdjustments
     + visibleDentistas.reduce(
@@ -396,6 +409,7 @@ export function applyFechamentoCaixaDraft(
     result.resumo.total_liquido
     - result.resumo.total_diarias
     - result.resumo.total_comissao_avaliacao
+    - result.resumo.total_comissao_execucao
     + result.resumo.ajustes_manuais
   );
 

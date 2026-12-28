@@ -1,3 +1,4 @@
+import { buscaCliente } from '@/lib/helpers/buscaCliente';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute, batch } from '@/lib/db';
 import { Cliente } from '@/lib/types';
@@ -20,21 +21,17 @@ export async function GET(request: NextRequest) {
     const restrictedDentistView = isRestrictedDentistPatientView(user);
 
     const { searchParams } = new URL(request.url);
-    const busca  = searchParams.get('busca') || '';
+    const busca  = searchParams.get('busca')?.trim() || '';
     const page   = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
     const limit  = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') || String(PAGE_SIZE), 10)));
     const offset = (page - 1) * limit;
-    const ordem  = searchParams.get('ordem') === 'recente' ? 'created_at DESC' : 'nome';
+    const ordem  = searchParams.get('ordem') === 'recente' ? 'created_at DESC, id DESC' : 'nome, id';
 
     let clientes: Cliente[];
     let total: number;
 
     if (busca) {
-      const like = `%${busca.toLowerCase()}%`;
-      const searchWhere = restrictedDentistView
-        ? 'LOWER(nome) LIKE ?'
-        : 'LOWER(nome) LIKE ? OR LOWER(cpf) LIKE ? OR LOWER(telefone) LIKE ? OR LOWER(email) LIKE ?';
-      const searchParams = restrictedDentistView ? [like] : [like, like, like, like];
+      const { sql: searchWhere, params: searchParams } = buscaCliente(busca, restrictedDentistView, '');
       const [countResult, dataResult] = await batch([
         {
           sql: `SELECT COUNT(*) as total FROM clientes
