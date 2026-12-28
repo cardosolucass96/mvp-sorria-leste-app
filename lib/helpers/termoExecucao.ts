@@ -33,8 +33,20 @@ export const termoValidoSql = `EXISTS (
   WHERE v.atendimento_id = atendimentos.id AND d.cliente_id = atendimentos.cliente_id
 )`;
 
-// Só a abertura do atendimento define a dispensa. Datas sem hora são dias locais.
-export const termoOuDispensaSql = `(${termoValidoSql} OR CASE
+// Uma visita nova só herda a dispensa da montagem nos itens de manutenção
+// vinculados à compra da mesma unidade e do mesmo paciente. Não cobre acréscimos.
+const retornoAntigoSql = `(atendimentos.tipo='sessao' AND (SELECT MIN(CASE WHEN
+    origem.id IS NOT NULL AND venda.cliente_id=atendimentos.cliente_id AND venda.unidade_id=atendimentos.unidade_id
+    AND origem.procedimento_id=s.procedimento_id AND origem.valor_pago+0.001>=coalesce(origem.valor_final,origem.valor)
+    AND s.valor=0 AND json_extract(s.etapas_valores,'$.tratamento.tipo')='manutencao'
+    AND json_extract(s.etapas_valores,'$.tratamento.montagemAnterior')=1 THEN 1 ELSE 0 END)
+  FROM itens_atendimento s
+  LEFT JOIN itens_atendimento origem ON origem.id=CASE WHEN json_valid(s.etapas_valores)
+    THEN json_extract(s.etapas_valores,'$.tratamento.raiz') END
+  LEFT JOIN atendimentos venda ON venda.id=origem.atendimento_id
+  WHERE s.atendimento_id=atendimentos.id)=1)`;
+
+export const termoOuDispensaSql = `(${termoValidoSql} OR ${retornoAntigoSql} OR CASE
   WHEN length(atendimentos.created_at)=10 THEN
     date(atendimentos.created_at,'+0 days')=atendimentos.created_at AND atendimentos.created_at<'${INICIO_TERMO_OBRIGATORIO}'
   ELSE julianday(atendimentos.created_at)<julianday('${INICIO_TERMO_UTC}')

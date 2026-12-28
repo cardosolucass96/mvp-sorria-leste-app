@@ -280,14 +280,28 @@ describe('Planos de Ortodontia antigos',()=>{
     const r=await callRoute(GET,'/api/ortodontia/planos',{});
     return (r.data as {saldo:number;proxima:string;visita:number;avulso:number}[])[0];
   };
+  test('montagem a partir do corte exige um termo válido para o plano',async()=>{
+    db.sqlite.exec('DELETE FROM termos_atendimento');
+    await operar({acao:'saldo',saldo:3,referencia:'2020-07-21'});
+    db.sqlite.exec("UPDATE orto_saldos SET referencia='2026-12-28'");
+    expect((await operar({acao:'manutencao',saldo:3})).status).toBe(409);
+    expect((await operar({acao:'manutencao',saldo:3,termo:'anexo:1'})).status).toBe(200);
+    db.sqlite.exec('UPDATE itens_atendimento SET executor_id=2 WHERE id=2');
+    expect((await registrar(2)).status).toBe(201);
+    expect((await operar({acao:'manutencao',saldo:2})).status).toBe(200);
+    db.sqlite.exec('UPDATE itens_atendimento SET executor_id=2 WHERE id=3');
+    expect((await registrar(3)).status).toBe(201);
+    db.sqlite.exec('DELETE FROM anexos_cliente');
+    expect((await operar({acao:'manutencao',saldo:1})).status).toBe(409);
+  });
   test('sete sessões restantes sem gerar outra venda', async ()=>{
+    db.sqlite.exec('DELETE FROM termos_atendimento');
     const inicio={acao:'saldo',saldo:7,referencia:'2020-07-21'};
     expect((await operar(inicio)).status).toBe(200);
     expect((await operar(inicio)).status).toBe(409);
     expect(await saldo()).toMatchObject({saldo:7,proxima:'2020-08-20',visita:null});
     for (let n=7;n>0;n--) {
-      const liberar={acao:'manutencao',saldo:n,termo:'anexo:1'};
-      expect((await operar({...liberar,termo:'anexo:9'})).status).toBe(409);
+      const liberar={acao:'manutencao',saldo:n};
       expect((await operar(liberar)).status).toBe(200);
       expect((await operar(liberar)).status).toBe(409);
       const id=9-n;
@@ -298,6 +312,7 @@ describe('Planos de Ortodontia antigos',()=>{
       expect(await saldo()).toMatchObject({saldo:n-1,visita:null});
     }
     expect((await saldo()).proxima).toBeNull();
+    expect(one('SELECT COUNT(*) n FROM termos_atendimento').n).toBe(0);
     expect(one('SELECT COUNT(*) n,SUM(valor) valor FROM pagamentos')).toEqual({n:1,valor:600});
     expect(one('SELECT COUNT(*) n FROM tratamento_execucoes')).toEqual({n:7});
   });
@@ -320,4 +335,17 @@ describe('Planos de Ortodontia antigos',()=>{
     expect(extras()).toContain('Limpeza profunda');
     expect(extras()).not.toContain('Clareamento');
   });
+});
+
+test('Agenda prevê o saldo da compra e reaproveita o termo na manutenção',async()=>{
+  await venda(1,300);
+  await concluir(1,2);
+  db.sqlite.exec("UPDATE itens_atendimento SET concluido_at='2026-12-28 14:00:00' WHERE id=1");
+  const {GET}=await import('@/app/api/ortodontia/planos/route');
+  const r=await callRoute(GET,'/api/ortodontia/planos?agenda=1',{});
+  expect(r.data).toMatchObject([{saldo:5,total:6,agendamento:1}]);
+  const res=await callRoute(chegou,'/api/agendamentos/1/chegou',{method:'POST',body:{via_agenda:true,agendamento_ids:[1]}},ctx(1));
+  expect(res.status).toBe(201);
+  expect(one('SELECT status FROM atendimentos WHERE id=2').status).toBe('em_execucao');
+  expect(one('SELECT documento FROM termos_atendimento WHERE atendimento_id=2').documento).toBe('anexo:1');
 });

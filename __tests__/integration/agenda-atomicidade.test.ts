@@ -258,3 +258,20 @@ test('backfill recupera histórico, respeita unidade, preserva fila existente e 
   db.sqlite.exec(migracao);
   expect(db.sqlite.prepare('SELECT id,categoria_id FROM atendimentos ORDER BY id').all()).toEqual(categorias);
 });
+
+test.each([50,100])('Agenda confere pagamento de %i e termo antes de liberar',async valor=>{
+  agendar('procedimento');
+  db.sqlite.prepare('UPDATE agendamentos SET valor_pago=?').run(valor);
+  db.sqlite.exec("INSERT INTO anexos_cliente(id,cliente_id,usuario_id,nome_arquivo,tipo_arquivo,caminho,tamanho) VALUES(55,1,1,'Termo','application/pdf','abc.pdf',123)");
+  const chegada=(termo?:string)=>callRoute(chegou,'/api/agendamentos/1/chegou',
+    {method:'POST',body:{via_agenda:true,agendamento_ids:[1],termo}},createRouteContext({id:'1'}));
+  if(valor===100){
+    const antes=snapshot();
+    expect((await chegada()).status).toBe(428);
+    expect(snapshot()).toEqual(antes);
+  }
+  expect((await chegada('anexo:55')).status).toBe(201);
+  expect(db.sqlite.prepare('SELECT status FROM atendimentos ORDER BY id DESC LIMIT 1').get()).toEqual({
+    status:valor===100?'em_execucao':'aguardando_pagamento'
+  });
+});

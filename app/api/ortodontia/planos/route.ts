@@ -18,12 +18,27 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
   await garantirProntuarioEvolucoesSchema();
   await prepararRetornos();
   await prepararPlanos();
+  await prepararVinculos();
   const sql=await controleSql();
   const params=parametros(unidade);
   const leitura=request.method==='GET';
   const dados=leitura ? null : await request.json();
   if (leitura && !request.nextUrl.searchParams.has('raiz')) {
-    return resposta(await query(sql+' ORDER BY c.cliente COLLATE NOCASE,c.raiz',params));
+    const compras=await query(sql+' ORDER BY c.cliente COLLATE NOCASE,c.raiz',params);
+    if (!request.nextUrl.searchParams.has('agenda')) return resposta(compras);
+    const atuais=await query(`SELECT r.raiz, g.id agendamento, g.status, g.cliente_id,c.nome cliente,p.nome plano,i.atendimento_id,
+      json_array_length(r.roteiro,'$.tratamento.etapas') total,
+      json_array_length(r.roteiro,'$.tratamento.etapas')-r.numero+1 saldo,
+      coalesce(date(g.data_agendada,'-3 hours'),date(e.concluido_em,'-3 hours','+30 days')) inicioPrevisao
+      FROM tratamento_retornos r JOIN agendamentos g ON g.id=r.agendamento_id
+      JOIN itens_atendimento i ON i.id=r.raiz JOIN atendimentos a ON a.id=i.atendimento_id
+      JOIN clientes c ON c.id=a.cliente_id JOIN procedimentos p ON p.id=i.procedimento_id
+      JOIN tratamento_execucoes e ON e.raiz=r.raiz AND e.numero=r.numero-1
+      WHERE a.unidade_id=? AND g.unidade_id=a.unidade_id AND a.cliente_id=g.cliente_id
+        AND i.status='concluido' AND i.valor_pago+0.001>=coalesce(i.valor_final,i.valor)
+        AND r.ativo=1 AND r.item_id IS NULL AND g.status IN ('pendente','agendado','faltou')
+        AND json_extract(r.roteiro,'$.tratamento.tipo')='manutencao'`,[unidade]);
+    return resposta([...compras,...atuais]);
   }
   const raiz=Number(leitura ? request.nextUrl.searchParams.get('raiz') : dados?.raiz);
   if (!Number.isSafeInteger(raiz) || raiz<1) return erro('Compra inválida.',400);
@@ -32,12 +47,15 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
   const p=await queryOne<ControlePlano>(consulta,args);
   if (!p) return erro('Plano quitado não encontrado na unidade.',404);
   if (leitura) {
-    await prepararVinculos();
     return resposta(await query(`SELECT chave,nome,created_at FROM (${documentosSql}) WHERE cliente_id=? ORDER BY created_at DESC,chave`,[p.cliente_id]));
   }
   if (dados?.acao==='saldo') {
     if (p.inicial!==null) return erro('Saldo já confirmado.');
-    const {saldo,referencia}=dados;
+    const {saldo,referencia,montagem}=dados;
+    if (montagem && (typeof montagem!=='string' || !/^\d{4}-\d\d-\d\d$/.test(montagem) ||
+        addDaysToClinicDateKey(montagem,0)!==montagem || montagem>referencia)) {
+      return erro('Confira a data de montagem.',400);
+    }
     if (!Number.isInteger(saldo) || saldo<0 || saldo>p.total ||
         typeof referencia!=='string' || !/^\d{4}-\d\d-\d\d$/.test(referencia) ||
         addDaysToClinicDateKey(referencia,0)!==referencia || referencia>getClinicDateKey()) {
@@ -46,7 +64,8 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
     try {
       await batch([{sql:`INSERT INTO orto_saldos(raiz,inicial,referencia,usuario_id,valido)
         VALUES(?,?,?,?,EXISTS(SELECT 1 FROM (${consulta}) WHERE inicial IS NULL AND total=? AND valor=?))`,
-        params:[raiz,saldo,referencia,usuario,...args,p.total,p.valor]}]);
+        params:[raiz,saldo,referencia,usuario,...args,p.total,p.valor]},
+        ...(montagem?[{sql:'INSERT INTO orto_montagens(raiz,dia) VALUES(?,?)',params:[raiz,montagem]}]:[])]);
       return resposta({ok:true});
     } catch {return erro('Saldo alterado ou indisponível. Atualize a lista.');}
   }
@@ -60,12 +79,11 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
     ...(numero===12 ? ['Limpeza profunda'] : []),
     ...(/prime/i.test(p.plano)?['Remoção','Contenção superior','Contenção inferior']:[]),
   ].filter(b=>b==='Profilaxia' || !p.usados?.includes('"'+b+'"'));
-  const roteiro=gravarTratamento({tipo:'manutencao',legado:true,raiz,numero,extras,
+  const roteiro=gravarTratamento({tipo:'manutencao',legado:true,montagemAnterior:!!p.dispensado,raiz,numero,extras,
     etapas:Array.from({length:p.total},(_,i)=>'Manutenção '+(i+1))});
   const lote:Parameters<typeof batch>[0]=[];
-  const termo=dados.termo;
-  await prepararVinculos();
-  if (typeof termo!=='string' || !/^(anexo|digital):[1-9]\d*$/.test(termo)) return erro('Selecione o termo assinado.');
+  const termo=p.documento || dados.termo || null;
+  if (!p.dispensado && (typeof termo!=='string' || !/^(anexo|digital):[1-9]\d*$/.test(termo))) return erro('Selecione o termo assinado.');
   // A reserva e a abertura são indivisíveis. Se outro operador antecipar a
   // chegada, a restrição CHECK cancela o lote sem deixar atendimento órfão.
   lote.push({sql:`INSERT INTO atendimentos(cliente_id,unidade_id,categoria_id,status,tipo,liberado_em,liberado_por_id)
@@ -76,9 +94,10 @@ async function planos(request: NextRequest, context: UnitAuthenticatedContext) {
         SELECT last_insert_rowid(),?,?,0,0,0,'pago',?,? WHERE changes()=1`,
         params:[p.procedimento_id,usuario,roteiro.etapa_label,roteiro.etapas_valores]});
   lote.push({sql:`INSERT INTO orto_visitas(raiz,numero,item_id,usuario_id,valido)
-    VALUES(?,?,last_insert_rowid(),?,changes()=1 AND EXISTS(
-      SELECT 1 FROM (${documentosSql}) WHERE cliente_id=? AND chave=?))`,
-    params:[raiz,numero,usuario,p.cliente_id,termo]},
+    VALUES(?,?,last_insert_rowid(),?,changes()=1 AND (?=1 OR EXISTS(
+      SELECT 1 FROM (${documentosSql}) WHERE cliente_id=? AND chave=?)))`,
+    params:[raiz,numero,usuario,p.dispensado,p.cliente_id,termo]});
+  if (!p.dispensado) lote.push(
     {sql:`INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id)
       SELECT i.atendimento_id,?,? FROM orto_visitas v JOIN itens_atendimento i ON i.id=v.item_id
       WHERE v.raiz=? AND v.numero=? ON CONFLICT(atendimento_id) DO UPDATE SET documento=excluded.documento,

@@ -1,4 +1,6 @@
 import { batch, query, queryOne } from '@/lib/db';
+import { documentosSql } from './termoExecucao';
+import { INICIO_TERMO_OBRIGATORIO } from './vigenciaTermo';
 import { itemDesistidoSql } from './itensOrcamento';
 
 export const nomesPlanos = {
@@ -43,18 +45,20 @@ export async function listarCompras(unidade:number) {
 }
 
 export type ControlePlano = PlanoAntigo & {
-  inicial:number|null; saldo:number|null; referencia:string|null; proxima:string|null;
+  inicioPrevisao:string; dispensado:number; documento:string|null; inicial:number|null; saldo:number|null; referencia:string|null; proxima:string|null;
   visita:number|null; aberto:number|null; usados:string|null;
 };
 
 export async function prepararPlanos() {
-  if (await queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='orto_visitas'")) return;
+  if (await queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='orto_montagens'")) return;
   await batch([
     {sql:`CREATE TABLE IF NOT EXISTS orto_saldos (
       raiz INTEGER PRIMARY KEY REFERENCES itens_atendimento(id),
       inicial INTEGER NOT NULL CHECK(inicial BETWEEN 0 AND 12),
       referencia TEXT NOT NULL, usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
       criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, valido INTEGER NOT NULL CHECK(valido=1))`},
+    {sql:`CREATE TABLE IF NOT EXISTS orto_montagens (
+      raiz INTEGER PRIMARY KEY REFERENCES orto_saldos(raiz), dia TEXT NOT NULL)`},
     {sql:`CREATE TABLE IF NOT EXISTS orto_visitas (
       raiz INTEGER NOT NULL REFERENCES orto_saldos(raiz),
       numero INTEGER NOT NULL CHECK(numero BETWEEN 1 AND 12),
@@ -77,11 +81,19 @@ export async function controleSql() {
       GROUP BY v.raiz),
     abertos AS (SELECT cliente_id, 1 aberto FROM atendimentos
       WHERE status NOT IN ('encerrado','finalizado') GROUP BY cliente_id)
-    SELECT c.*, b.inicial, b.inicial-coalesce(u.feitas,0) saldo,
+    SELECT c.*, coalesce(coalesce(m.dia,b.referencia)<'${INICIO_TERMO_OBRIGATORIO}',0) dispensado,
+      (SELECT v.documento FROM termos_atendimento v JOIN (${documentosSql}) d ON d.chave=v.documento
+        WHERE d.cliente_id=c.cliente_id AND (v.atendimento_id=c.atendimento_id OR EXISTS (
+          SELECT 1 FROM orto_visitas ov JOIN itens_atendimento it ON it.id=ov.item_id
+          WHERE ov.raiz=c.raiz AND it.atendimento_id=v.atendimento_id))
+        ORDER BY v.vinculado_em,v.atendimento_id LIMIT 1) documento,
+      b.inicial, b.inicial-coalesce(u.feitas,0) saldo,
       coalesce(u.ultima,b.referencia) referencia,
       CASE WHEN b.inicial>coalesce(u.feitas,0) THEN date(coalesce(u.ultima,b.referencia),'+30 days') END proxima,
+      CASE WHEN u.ultima IS NULL THEN max(date(b.criado_em,'-3 hours'),date(b.referencia,'+30 days'))
+        ELSE date(u.ultima,'+30 days') END inicioPrevisao,
       u.visita, a.aberto,u.usados
-    FROM compras c LEFT JOIN orto_saldos b ON b.raiz=c.raiz LEFT JOIN uso u ON u.raiz=c.raiz
+    FROM compras c LEFT JOIN orto_saldos b ON b.raiz=c.raiz LEFT JOIN orto_montagens m ON m.raiz=c.raiz LEFT JOIN uso u ON u.raiz=c.raiz
       LEFT JOIN abertos a ON a.cliente_id=c.cliente_id`;
 }
 

@@ -8,6 +8,8 @@ import GoogleAgendaCalendario from '@/components/domain/GoogleAgendaCalendario';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import GoogleCalendarProvider from '@/components/domain/GoogleCalendarProvider';
 import { googleWindow } from '@/modules/google-calendar/calendar-display';
+import AgendaOrto from '@/components/domain/AgendaOrto';
+import { formatarDataHora } from '@/lib/utils/formatters';
 import GoogleCalendarPanel from '@/components/domain/GoogleCalendarPanel';
 import LoadingState from '@/components/ui/LoadingState';
 import Spinner from '@/components/ui/Spinner';
@@ -144,6 +146,12 @@ interface GrupoCliente {
   data_key: string;
   agendamentos: Agendamento[];
 }
+
+type Chegada = Pick<GrupoCliente,'cliente_id'|'cliente_nome'|'data_key'> & {
+  agendamentos: Pick<Agendamento,'id'|'status'>[];
+  unico?:boolean;
+};
+type DocumentoChegada={chave:string;nome:string;created_at:string};
 
 interface AgendamentosPaginadosResponse {
   items: Agendamento[];
@@ -345,6 +353,8 @@ export default function AgendaPage() {
   const LIMIT = 50;
 
   // Loading por grupo (clienteId_dataKey)
+  const [termoChegada,setTermoChegada]=useState<{grupo:Chegada; dentes:Record<number,DenteFaceInput[]>; documentos:DocumentoChegada[]}|null>(null);
+  const [docEscolhido,setDocEscolhido]=useState('');
   const [grupoLoading, setGrupoLoading] = useState<string | null>(null);
   const [dentesChegadaDialog, setDentesChegadaDialog] = useState<{
     isOpen: boolean;
@@ -1171,8 +1181,9 @@ export default function AgendaPage() {
   ));
 
   const registrarChegada = async (
-    grupo: GrupoCliente,
+    grupo: Chegada,
     dentesPorAgendamento: Record<number, DenteFaceInput[]> = {},
+    termo?:string,
   ) => {
     const gatilho = grupo.agendamentos.find(
       ag => ag.status === 'pendente' || ag.status === 'agendado'
@@ -1185,16 +1196,18 @@ export default function AgendaPage() {
       const res = await unitFetch(`/api/agendamentos/${gatilho.id}/chegou`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dentes_por_agendamento: dentesPorAgendamento }),
+        body: JSON.stringify({ via_agenda:true, termo, agendamento_ids:grupo.unico?[gatilho.id]:undefined, dentes_por_agendamento: dentesPorAgendamento }),
       });
       const data = await res.json() as {
         id?: number;
+        documentos?: DocumentoChegada[];
         agendamentos_agrupados?: number;
         atendimento_existente_id?: number;
         error?: string;
       };
 
       if (res.status === 201) {
+        setTermoChegada(null);
         const agendamentosAgrupados = data.agendamentos_agrupados ?? 0;
         if (agendamentosAgrupados > 1) {
           toast.success(`${agendamentosAgrupados} procedimentos agrupados em 1 atendimento`);
@@ -1211,7 +1224,13 @@ export default function AgendaPage() {
         setDentesChegadaDialog({ isOpen: false, grupo: null, dentes: {}, error: '' });
         return;
       }
-      if (res.status === 409) {
+      if (res.status===428 && data.documentos) {
+        setDentesChegadaDialog({isOpen:false,grupo:null,dentes:{},error:''});
+        setDocEscolhido('');
+        setTermoChegada({grupo,dentes:dentesPorAgendamento,documentos:data.documentos});
+        return;
+      }
+      if (res.status === 409 && data.atendimento_existente_id) {
         toast.warning(
           `Cliente já tem atendimento aberto hoje. Ver atendimento #${data.atendimento_existente_id}`,
           8000
@@ -1735,6 +1754,9 @@ export default function AgendaPage() {
         }
       />
 
+      {isAdminOrAtendente && <AgendaOrto key={currentUnidade} busca={busca} ocupado={!!grupoLoading}
+        chegar={(p,id)=>void registrarChegada({cliente_id:p.cliente_id,cliente_nome:p.cliente,data_key:p.inicioPrevisao,
+          agendamentos:[{id,status:'pendente'}],unico:true})}/>}
       <GoogleCalendarPanel key={`${currentUnidade}:${isDentista ? user?.id : filtroDentista}`} />
 
       {viewMode === 'calendario' && !isDentista && !filtroDentista && <p className="text-sm text-muted-foreground">Selecione um dentista para visualizar também os horários ocupados na agenda Google dele.</p>}
@@ -1933,6 +1955,20 @@ export default function AgendaPage() {
 
       {/* ─── Dialogs ─────────────────────────────────────────────── */}
 
+      {termoChegada && <Modal isOpen title="Termo para execução" onClose={()=>setTermoChegada(null)}>
+        <div className="space-y-4">
+          <p>{termoChegada.grupo.cliente_nome} · Procedimento quitado</p>
+          <label className="block">Termo assinado ou anexo deste atendimento
+            <select className="block w-full rounded-lg border bg-background p-2 mt-2" value={docEscolhido} onChange={e=>setDocEscolhido(e.target.value)}>
+              <option value="">{termoChegada.documentos.length?'Selecione o documento':'Nenhum documento disponível'}</option>
+              {termoChegada.documentos.map(d=><option key={d.chave} value={d.chave}>{d.nome} · {formatarDataHora(d.created_at)}</option>)}
+            </select>
+          </label>
+          <a className="block text-primary underline" href={'/clientes/'+termoChegada.grupo.cliente_id}>Abrir ficha para gerar ou anexar termo</a>
+          <Button fullWidth disabled={!docEscolhido} loading={!!grupoLoading}
+            onClick={()=>registrarChegada(termoChegada.grupo,termoChegada.dentes,docEscolhido)}>Enviar para execução</Button>
+        </div>
+      </Modal>}
       {dentesChegadaDialog.isOpen && dentesChegadaDialog.grupo && (
         <Modal
           isOpen

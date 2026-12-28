@@ -1,3 +1,6 @@
+import { documentosSql, prepararVinculos, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
+import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
+import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
 import { gravarTratamento, lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { retornos } from '@/lib/helpers/retornosTratamento';
@@ -73,6 +76,8 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     const agendamentoId = parseInt(id as string);
     const hojeRange = getClinicDayUtcRange();
     const body = await request.json().catch(() => ({})) as {
+      via_agenda?: boolean;
+      termo?: string;
       agendamento_ids?: unknown;
       dentes_por_agendamento?: Record<string, unknown>;
     };
@@ -197,6 +202,23 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     }
 
     let novoAtendimentoId: number | null = null;
+    let quitado = body.via_agenda===true && !soAvaliacao;
+    let montagemAnterior=false;
+    let termoPlano:string|null=null;
+    const unico=agendamentosHoje.length===1 ? vinculos.get(agendamentoId) : undefined;
+    if (quitado && unico && lerTratamento(unico.roteiro)?.tipo==='manutencao') {
+      await prepararVinculos();
+      const origem=await queryOne<{montagem:string; documento:string|null}>(`
+        SELECT i.concluido_at montagem, (SELECT v.documento FROM termos_atendimento v
+          JOIN (${documentosSql}) d ON d.chave=v.documento AND d.cliente_id=a.cliente_id
+          WHERE v.atendimento_id=a.id OR v.atendimento_id IN (
+            SELECT it.atendimento_id FROM tratamento_execucoes e JOIN itens_atendimento it ON it.id=e.item_id
+            WHERE e.raiz=i.id) ORDER BY v.vinculado_em LIMIT 1) documento
+        FROM itens_atendimento i JOIN atendimentos a ON a.id=i.atendimento_id
+        WHERE i.id=? AND a.cliente_id=? AND a.unidade_id=?`,[unico.raiz,agendamento.cliente_id,unidadeId]);
+      montagemAnterior=antesDaObrigatoriedade(origem?.montagem);
+      termoPlano=origem?.documento ?? null;
+    }
 
     if (!soAvaliacao && agendamentosVinculados.length > 0) {
       if (agendamentosVinculados.length !== agendamentosProcedimento.length) {
@@ -330,6 +352,13 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
         );
       }
 
+      if (quitado) {
+        const pendencia=await queryOne(`SELECT i.id FROM itens_atendimento i WHERE i.atendimento_id=?
+          AND i.status<>'concluido' AND NOT ${await itemForaDaVisitaSql()}
+          AND (i.valor_pago+0.001<coalesce(i.valor_final,i.valor) OR (coalesce(i.valor_final,i.valor)=0 AND i.status<>'pago')) LIMIT 1`,
+          [atendimentoOrigemId]);
+        quitado=!pendencia;
+      }
       const categoriaAtualId = itensOrigem[0].atendimento_categoria_id ?? null;
       const procedimentosOrigem = await query<{ procedimento_id: number }>(
         `SELECT i.procedimento_id FROM itens_atendimento i
@@ -515,7 +544,9 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
           }
         }
 
-        const roteiro = gravarTratamento(retorno ? lerTratamento(retorno.roteiro)
+        const tratamentoRetorno=retorno ? lerTratamento(retorno.roteiro) : null;
+        if (tratamentoRetorno && montagemAnterior) tratamentoRetorno.montagemAnterior=true;
+        const roteiro = gravarTratamento(retorno ? tratamentoRetorno
           : !etapaModeloId && (!ag.pago || !ag.atendimento_origem_id) ? await tratamentoDoCadastro(procedimento) : null);
         const itemValor = retorno ? 0 : obterValorEfetivoAgendamento({
           valor: ag.valor,
@@ -551,6 +582,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
 
         for (const dente of dentesDoAgendamento.length > 0 ? dentesDoAgendamento : [null]) {
           const statusItem = valorPagoPorItem >= itemValor ? 'pago' : 'pendente';
+          if (statusItem!=='pago' || (itemValor===0 && !retorno && !ag.pago)) quitado=false;
           adicionar(
             `INSERT INTO itens_atendimento
               (atendimento_id, procedimento_id, valor, valor_original, valor_final, desconto_valor, valor_pago, status, executor_id, criado_por_id, origem_agendamento_id, etapa_modelo_id, etapa_label, dentes, group_id, dente_unico, etapas_valores)
@@ -598,6 +630,36 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
       }
     }
 
+    // Antes do lote, a recepção pode escolher o documento sem criar uma visita incompleta.
+    if (quitado) {
+      await prepararVinculos();
+      const jaLiberado=novoAtendimentoId && await queryOne(
+        `SELECT id FROM atendimentos WHERE id=? AND unidade_id=? AND ${termoOuDispensaSql}`,[novoAtendimentoId,unidadeId]);
+      const chave=termoPlano || body.termo;
+      if (!jaLiberado && !montagemAnterior) {
+        const documentos=await query<{chave:string;nome:string;created_at:string}>(`SELECT chave,nome,created_at
+          FROM (${documentosSql}) WHERE cliente_id=? ORDER BY created_at DESC,chave`,[agendamento.cliente_id]);
+        if (!chave || !documentos.some(d=>d.chave===chave)) return NextResponse.json({
+          error:'Selecione o termo assinado deste atendimento.', documentos,
+        },{status:428,headers:{'Cache-Control':'private, no-store'}});
+        adicionar(`INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id)
+          SELECT a.id,d.chave,? FROM atendimentos a JOIN (${documentosSql}) d ON a.cliente_id=d.cliente_id
+          WHERE a.id=(SELECT atendimento_sessao_id FROM agendamentos WHERE id=?) AND a.unidade_id=? AND d.chave=?
+          ON CONFLICT(atendimento_id) DO UPDATE SET documento=excluded.documento,usuario_id=excluded.usuario_id,vinculado_em=CURRENT_TIMESTAMP`,
+          [context.user.sub,agendamentoId,unidadeId,chave]);
+      }
+      const fora=await itemForaDaVisitaSql();
+      adicionar(`UPDATE itens_atendimento SET status='pago'
+        WHERE atendimento_id=(SELECT atendimento_sessao_id FROM agendamentos WHERE id=?)
+        AND status='pendente' AND valor_pago>0 AND valor_pago+0.001>=coalesce(valor_final,valor)`,[agendamentoId]);
+      adicionar(`UPDATE atendimentos SET status='em_execucao',liberado_por_id=?,liberado_em=CURRENT_TIMESTAMP
+        WHERE id=(SELECT atendimento_sessao_id FROM agendamentos WHERE id=?) AND unidade_id=? AND cliente_id=?
+        AND status='aguardando_pagamento' AND ${termoOuDispensaSql}
+        AND EXISTS (SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id AND i.status='pago' AND NOT ${fora})
+        AND NOT EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id AND NOT ${fora}
+          AND i.status<>'concluido' AND (i.status<>'pago' OR i.valor_pago+0.001<coalesce(i.valor_final,i.valor)))`,
+        [context.user.sub,agendamentoId,unidadeId,agendamento.cliente_id]);
+    }
     const resultados = await batch(comandos);
     if (indiceNovoAtendimento !== null) {
       novoAtendimentoId = resultados[indiceNovoAtendimento].meta!.last_row_id;
