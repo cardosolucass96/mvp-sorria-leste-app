@@ -36,6 +36,9 @@ beforeEach(()=>{
       VALUES(1,1,1,1,100,100,100,'pago');
     INSERT INTO pagamentos(id,atendimento_id,recebido_por_id,valor,metodo,created_at) VALUES(1,1,1,100,'pix','2020-11-02T12:00:00Z');
     INSERT INTO pagamentos_alocacoes(id,pagamento_id,item_atendimento_id,valor_alocado) VALUES(1,1,1,100);
+    INSERT INTO anexos_cliente(id,cliente_id,usuario_id,nome_arquivo,tipo_arquivo,caminho,tamanho)
+      VALUES(1,1,1,'Termo','application/pdf','termo.pdf',200);
+    INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id) VALUES(1,'anexo:1',1);
   `);
 });
 afterEach(()=>{__resetMocks();db.sqlite.close()});
@@ -195,4 +198,55 @@ test('Clientes encontra nomes sem estourar o limite de 50 bytes dos padrões do 
     const resposta = await callRoute(GET, '/api/clientes', { searchParams: { busca: termo } });
     expect(resposta.data).toMatchObject({ total: 1, clientes: [{ id: 1 }] });
   }
+});
+
+describe('Termo por atendimento', () => {
+  const vincular = async (chave:string) => {
+    const { PUT } = await import('@/app/api/atendimentos/[id]/termo/route');
+    return callRoute(PUT,'/api/atendimentos/1/termo',{method:'PUT',body:{chave}},ctx());
+  };
+  beforeEach(()=>db.sqlite.exec('DELETE FROM termos_atendimento'));
+  test('bloqueia as duas entradas sem modificar pagamento ou destinos',async()=>{
+    const normal=await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx());
+    expect(normal.data).toMatchObject({error:expect.stringMatching(/termo/)});
+    expect((await enviar()).status).toBe(409);
+    expect(one('SELECT status FROM atendimentos')).toEqual({status:'aguardando_pagamento'});
+    expect(one('SELECT valor_pago FROM itens_atendimento')).toEqual({valor_pago:100});
+    expect(one('SELECT count(*) n FROM itens_atendimento_destinos')).toEqual({n:0});
+    expect((await vincular('anexo:1')).status).toBe(200);
+    expect((await enviar()).status).toBe(200);
+  });
+  test('em andamento exige vínculo, inclusive para evolução de atendimento antigo',async()=>{
+    db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=2,status='executando'");
+    mockDentista=true;
+    expect((await registrar()).status).toBe(409);
+    expect((await vincular('anexo:1')).status).toBe(403);
+    mockDentista=false;
+    expect((await vincular('anexo:1')).status).toBe(200);
+    mockDentista=true;
+    expect((await registrar()).status).toBe(201);
+  });
+  test('não aceita anexo de outro cliente e revalida o documento na liberação',async()=>{
+    db.sqlite.exec("INSERT INTO clientes(id,nome) VALUES(2,'Outro'); UPDATE anexos_cliente SET cliente_id=2");
+    expect((await vincular('anexo:1')).status).toBe(409);
+    db.sqlite.exec("UPDATE anexos_cliente SET cliente_id=1");
+    expect((await vincular('anexo:1')).status).toBe(200);
+    db.sqlite.exec('DELETE FROM anexos_cliente');
+    expect((await enviar()).status).toBe(409);
+  });
+  test('só aceita documentos digitais assinados ou concluídos sem recusa', async()=>{
+    db.sqlite.exec(`INSERT INTO termos_digitais(id,cliente_id,unidade_id,termo_slug,termo_titulo,signatario_nome,
+      placeholders_json,html_renderizado,autentique_document_id,autentique_signature_public_id,autentique_short_link)
+      VALUES(1,1,1,'teste','Termo','Teste','{}','texto','a','b','c')`);
+    for(const estado of ['criado','visualizado','recusado','assinado','concluido']) {
+      db.sqlite.prepare('UPDATE termos_digitais SET status=?').run(estado);
+      expect((await vincular('digital:1')).status).toBe(['assinado','concluido'].includes(estado)?200:409);
+    }
+    const {GET} = await import('@/app/api/atendimentos/[id]/termo/route');
+    expect((await callRoute(GET,'/api/atendimentos/1/termo',{},ctx())).data).toMatchObject({
+      documentos:expect.arrayContaining([expect.objectContaining({chave:'digital:1',vinculado:1})])
+    });
+    db.sqlite.exec('UPDATE termos_digitais SET rejected_at=CURRENT_TIMESTAMP');
+    expect((await enviar()).status).toBe(409);
+  });
 });

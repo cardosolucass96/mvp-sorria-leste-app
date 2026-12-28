@@ -1,4 +1,5 @@
 'use client';
+import TermoExecucao from '@/components/domain/TermoExecucao';
 
 import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
 
@@ -1869,6 +1870,9 @@ export default function AtendimentoDetalhePage({
         }
       />
 
+      {atendimento.status === 'em_execucao' && hasRole(['admin','atendente']) && (
+        <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} />
+      )}
       <Card className="-mt-2">
         <StatusPipeline currentStatus={atendimento.status as AtendimentoStatus} tipo={atendimento.tipo as AtendimentoTipo} />
       </Card>

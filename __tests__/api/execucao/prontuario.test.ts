@@ -43,6 +43,7 @@ function makeExecutorPayload() {
 
 beforeEach(() => {
   resetMockDb();
+  mockQueryResponse('SELECT 1 FROM termos_atendimento v', {id:1});
   setupCloudflareContextMock();
   mockVerifyToken.mockResolvedValue(makeExecutorPayload());
   mockExtractToken.mockReturnValue('mock-token');

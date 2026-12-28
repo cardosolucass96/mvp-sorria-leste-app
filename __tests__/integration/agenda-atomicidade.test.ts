@@ -32,6 +32,9 @@ beforeEach(() => {
     INSERT INTO pagamentos(id,atendimento_id,recebido_por_id,valor,metodo) VALUES (1,1,1,100,'pix');
     INSERT INTO pagamentos_alocacoes(id,pagamento_id,item_atendimento_id,valor_alocado) VALUES (1,1,1,100);
     INSERT INTO itens_atendimento_destinos(atendimento_id,item_atendimento_id,destino_status) VALUES (1,1,'fazer_hoje');
+    INSERT INTO anexos_cliente(id,cliente_id,usuario_id,nome_arquivo,tipo_arquivo,caminho,tamanho)
+      VALUES(1,1,1,'Termo','application/pdf','termo.pdf',200);
+    INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id) VALUES(1,'anexo:1',1);
   `);
 });
 afterEach(() => { __resetMocks(); db.sqlite.close(); });

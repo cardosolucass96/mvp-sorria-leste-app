@@ -1,3 +1,4 @@
+import { temTermo, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { anteriores } from '@/lib/helpers/execucaoAnterior';
 import { NextRequest, NextResponse } from 'next/server';
 import { execute, queryOne } from '@/lib/db';
@@ -10,6 +11,7 @@ const MIN_CARACTERES = 10;
 interface ItemContexto {
   id: number;
   atendimento_id: number;
+  atendimento_status: string;
   unidade_id: number;
 }
 
@@ -43,7 +45,7 @@ function podeGerenciarProntuario(context: UnitAuthenticatedContext): boolean {
 
 async function buscarItemDoCliente(clienteId: number, itemId: number): Promise<ItemContexto | null> {
   return queryOne<ItemContexto>(
-    `SELECT i.id, i.atendimento_id, a.unidade_id
+    `SELECT i.id, i.atendimento_id, a.unidade_id, a.status AS atendimento_status
      FROM itens_atendimento i
      INNER JOIN atendimentos a ON a.id = i.atendimento_id
      WHERE i.id = ? AND a.cliente_id = ?`,
@@ -161,6 +163,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if ((await anteriores([itemId])).has(itemId)) {
       return NextResponse.json({error:'O prontuário da execução anterior deve ser preenchido pelo dentista na fila de execução.'},{status:403});
     }
+    if (acesso.item.atendimento_status === 'em_execucao' && !await temTermo(acesso.item.atendimento_id)) {
+      return NextResponse.json({ error: avisoTermo }, { status: 409 });
+    }
+
     const body = await request.json() as { descricao?: unknown; observacoes?: unknown };
     const descricao = typeof body.descricao === 'string' ? body.descricao.trim() : '';
     const observacoes = typeof body.observacoes === 'string' ? body.observacoes.trim() : '';

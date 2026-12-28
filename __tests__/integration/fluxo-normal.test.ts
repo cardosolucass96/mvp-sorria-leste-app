@@ -158,6 +158,7 @@ describe('Integração — Fluxo Normal Completo', () => {
   beforeEach(() => {
     setupCloudflareContextMock();
     resetMockDb();
+    mockQueryResponse('SELECT 1 FROM termos_atendimento v', {id:1});
     jest.mocked(verifyToken).mockResolvedValue(ADMIN_JWT);
   });
 

@@ -31,6 +31,7 @@ import { POST as selecionarHoje } from '@/app/api/atendimentos/[id]/selecionar-h
 
 beforeEach(() => {
   resetMockDb();
+  mockQueryResponse('SELECT 1 FROM termos_atendimento v', {id:1});
   setupCloudflareContextMock();
 });
 
