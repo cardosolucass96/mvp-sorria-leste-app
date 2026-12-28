@@ -102,6 +102,36 @@ test('procedimento antigo quitado antes da criação do modelo mantém o item e 
   const {POST}=await import('@/app/api/execucao/item/[id]/prontuario/route');
   const salvo=await callRoute(POST,'/api/execucao/item/1/prontuario',{method:'POST',body:{descricao:'Registro de teste anterior'}},ctx());
   expect(salvo.status).toBeLessThan(300);
+  db.sqlite.exec("UPDATE prontuario_evolucoes SET created_at='2021-01-12T14:00:00Z'");
   expect((await alterar('concluido')).status).toBe(200);
+  expect(one("SELECT created_at FROM comissoes WHERE tipo='execucao'").created_at).toBe('2021-01-12T14:00:00Z');
   expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain(data);
+});
+
+test('competência da execução segue o primeiro prontuário válido, inclusive nos relatórios antigos', async () => {
+  const { GET } = await import('@/app/api/comissoes/route');
+  const listar = (dia: string, resumo = false) => callRoute(GET, '/api/comissoes', {
+    searchParams: { data_inicio: dia, data_fim: dia, resumo: String(resumo) },
+  });
+  await enviar();
+  mockDentista = true;
+  expect((await registrar()).status).toBe(201);
+  mockDentista = false;
+  expect(one("SELECT created_at FROM comissoes WHERE tipo='execucao'"))
+    .toEqual(one('SELECT created_at FROM prontuario_evolucoes'));
+
+  // Simula lançamento antigo com data clínica em novembro e registro em dezembro (Fortaleza).
+  db.sqlite.exec(`UPDATE comissoes SET created_at='2020-11-07T12:00:00Z';
+    UPDATE prontuario_evolucoes SET created_at='2021-01-01T02:30:00Z', updated_at='2021-02-01T15:00:00Z'`);
+  const dia = '2020-12-31';
+  expect((await listar(data)).data).toMatchObject({ totais: { execucao: 0 } });
+  expect((await listar(dia)).data).toMatchObject({ totais: { execucao: 10 } });
+  expect((await listar(dia, true)).data).toMatchObject([{ usuario_id: 2, total_execucao: 10 }]);
+  expect((await painel(data)).data).toMatchObject({ topExecutores: [], producaoClinica: [{ dia: data }] });
+  expect((await painel(dia)).data).toMatchObject({ topExecutores: [{ total: 10 }], producaoClinica: [] });
+  db.sqlite.exec("UPDATE prontuario_evolucoes SET descricao = '   '");
+  expect((await listar(dia, true)).data).toEqual([]);
+  db.sqlite.exec('DELETE FROM prontuario_evolucao_itens');
+  expect((await listar(dia)).data).toMatchObject({ comissoes: [] });
+  expect((await painel(dia)).data).toMatchObject({ topExecutores: [] });
 });

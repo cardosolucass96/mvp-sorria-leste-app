@@ -1,3 +1,4 @@
+import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { batch, query, queryOne } from '@/lib/db';
 import { gravarTratamento, lerTratamento, rotulo } from '@/lib/procedimentos/tratamentos';
 
@@ -115,11 +116,12 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
       comandos.push({sql:`INSERT INTO comissoes(atendimento_id,item_atendimento_id,usuario_id,tipo,origem,percentual,valor_base,valor_comissao,created_at)
         SELECT atendimento_id,?,?,'execucao','execucao',taxa,
           ROUND(valor*? / ?,2)-ROUND(valor*? / ?,2),
-          ROUND(valor*taxa*? / (100.0*?),2)-ROUND(valor*taxa*? / (100.0*?),2),?
-        FROM (SELECT sessao.atendimento_id,p.comissao_execucao taxa,COALESCE(i.valor_final,i.valor)*1.0 valor
+          ROUND(valor*taxa*? / (100.0*?),2)-ROUND(valor*taxa*? / (100.0*?),2),registrado_em
+        FROM (SELECT registro.created_at registrado_em,sessao.atendimento_id,p.comissao_execucao taxa,COALESCE(i.valor_final,i.valor)*1.0 valor
           FROM itens_atendimento i JOIN procedimentos p ON p.id=i.procedimento_id
-          JOIN itens_atendimento sessao ON sessao.id=? WHERE i.id=?)
-        WHERE taxa>0 AND valor>0`,params:[item.id,item.executor_id,parte,divisor,parte-1,divisor,parte,divisor,parte-1,divisor,agora,item.id,raiz]});
+          JOIN itens_atendimento sessao ON sessao.id=?
+          ${vinculoClinico("sessao.id", "sessao.atendimento_id")} WHERE i.id=?)
+        WHERE taxa>0 AND valor>0`,params:[item.id,item.executor_id,parte,divisor,parte-1,divisor,parte,divisor,parte-1,divisor,item.id,raiz]});
     }
     if (n===total) continue;
     const prox = {...t, ate:undefined, numero:n+1, raiz};

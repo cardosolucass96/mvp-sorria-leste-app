@@ -1,3 +1,5 @@
+import { garantirProntuarioEvolucoesSchema } from './garantirProntuarioEvolucoesSchema';
+import { comissoesElegiveis } from '@/lib/helpers/comissaoProntuario';
 import { execute, query, queryOne } from '@/lib/db';
 import {
   getClinicDayUtcRange,
@@ -771,6 +773,7 @@ export async function garantirSchemaFechamentoCaixa() {
 export async function construirBaseFechamentoCaixa(unidadeId: number, dataReferencia: string): Promise<FechamentoCaixaVisao> {
   await garantirSchemaFechamentoCaixa();
   await garantirSchemaComissoesOrigem();
+  await garantirProntuarioEvolucoesSchema();
   await garantirEsquemaPagamentosGrupos();
   await garantirEsquemaFormasPagamento();
   await garantirSchemaUsuariosValorDiaria();
@@ -997,7 +1000,7 @@ export async function construirBaseFechamentoCaixa(unidadeId: number, dataRefere
        COALESCE(c.origem, CASE WHEN c.tipo = 'execucao' THEN 'execucao' ELSE 'avaliacao' END) as origem,
        c.valor_base,
        c.valor_comissao
-     FROM comissoes c
+     FROM ${comissoesElegiveis} c
      INNER JOIN atendimentos a ON a.id = c.atendimento_id
      INNER JOIN itens_atendimento i ON i.id = c.item_atendimento_id
      INNER JOIN usuarios u ON u.id = c.usuario_id

@@ -160,6 +160,8 @@ export default function ComissoesPage() {
 
       <PageHeader title="Comissões" icon={<Banknote className="w-7 h-7" />} />
 
+      <p className="text-sm text-muted-foreground">A comissão de execução entra na data do primeiro registro do prontuário de cada procedimento. Editar o texto não altera essa data.</p>
+
       {/* Tabs Resumo/Detalhes */}
       <Tabs
         tabs={[

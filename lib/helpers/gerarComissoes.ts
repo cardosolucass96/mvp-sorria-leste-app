@@ -1,6 +1,6 @@
+import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { batch, execute, query, queryOne } from '@/lib/db';
 import { garantirSchemaComissoesOrigem, garantirSchemaProcedimentosComissaoAcrescimo } from '@/lib/helpers/garantirComissaoSchema';
-import { nowUtcIso } from '@/lib/time';
 
 interface ItemExecucaoComComissao {
   id: number;
@@ -27,7 +27,7 @@ function normalizarIds(ids: number[]): number[] {
     .filter((value) => Number.isInteger(value) && value > 0))];
 }
 
-export async function gerarComissoesExecucaoItem(itemId: number, realizado = nowUtcIso()): Promise<void> {
+export async function gerarComissoesExecucaoItem(itemId: number): Promise<void> {
   await garantirSchemaProcedimentosComissaoAcrescimo();
   await garantirSchemaComissoesOrigem();
 
@@ -51,13 +51,15 @@ export async function gerarComissoesExecucaoItem(itemId: number, realizado = now
 
   const valorBase = Number(item.valor || 0);
   const valorComissao = Number((valorBase * (item.comissao_execucao / 100)).toFixed(2));
-  const createdAt = realizado;
 
   await execute(
     `INSERT INTO comissoes
       (atendimento_id, item_atendimento_id, usuario_id, tipo, origem, percentual, valor_base, valor_comissao, created_at)
-     VALUES (?, ?, ?, 'execucao', 'execucao', ?, ?, ?, ?)`,
-    [item.atendimento_id, itemId, item.executor_id, item.comissao_execucao, valorBase, valorComissao, createdAt]
+     SELECT ia.atendimento_id, ia.id, ia.executor_id, 'execucao', 'execucao', ?, ?, ?, registro.created_at
+     FROM itens_atendimento ia
+     ${vinculoClinico('ia.id', 'ia.atendimento_id')}
+     WHERE ia.id = ? AND ia.status = 'concluido'`,
+    [item.comissao_execucao, valorBase, valorComissao, itemId]
   );
 }
 

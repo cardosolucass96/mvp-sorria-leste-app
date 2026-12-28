@@ -1,7 +1,9 @@
+import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
+import { comissoesElegiveis } from '@/lib/helpers/comissaoProntuario';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
-import { getClinicDayUtcRange, getClinicMonthUtcRange, getSqlUtcInstantExpression } from '@/lib/time';
+import { getClinicDayUtcRange, getClinicMonthUtcRange } from '@/lib/time';
 
 interface DashboardStats {
   totalClientes: number;
@@ -20,13 +22,14 @@ interface DashboardStats {
 // GET /api/dashboard?usuario_id=X&role=Y - Dados do dashboard por role (filtrado por unidade)
 export const GET = withUnit(async (request: NextRequest, context: UnitAuthenticatedContext) => {
   try {
+    await garantirProntuarioEvolucoesSchema();
     const { searchParams } = new URL(request.url);
     const usuarioId = searchParams.get('usuario_id');
     const role = searchParams.get('role');
     const uid = context.unidadeId;
     const hojeRange = getClinicDayUtcRange();
     const mesAtualRange = getClinicMonthUtcRange();
-    const comissaoCreatedAtExpr = getSqlUtcInstantExpression('co.created_at');
+    const comissaoCreatedAtExpr = 'co.competencia';
 
     // Stats gerais (clientes são compartilhados, sem filtro de unidade)
     const totalClientes = (await query<{ count: number }>(
@@ -77,7 +80,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     if (usuarioId) {
       // Comissões do usuário (filtrado por unidade via atendimento)
       minhasComissoes = (await query<{ total: number }>(
-        `SELECT COALESCE(SUM(co.valor_comissao), 0) as total FROM comissoes co
+        `SELECT COALESCE(SUM(co.valor_comissao), 0) as total FROM ${comissoesElegiveis} co
          INNER JOIN atendimentos a ON co.atendimento_id = a.id
          WHERE co.usuario_id = ? AND a.unidade_id = ?
          AND ${comissaoCreatedAtExpr} >= ? AND ${comissaoCreatedAtExpr} < ?`,

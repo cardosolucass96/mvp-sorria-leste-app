@@ -1,3 +1,5 @@
+import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
+import { comissoesElegiveis } from '@/lib/helpers/comissaoProntuario';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
@@ -44,6 +46,7 @@ interface ResumoComissao {
 // - resumo: se "true", retorna resumo por usuário
 export const GET = withUnit(async (request: NextRequest, context: UnitAuthenticatedContext) => {
   try {
+    await garantirProntuarioEvolucoesSchema();
     await garantirSchemaComissoesOrigem();
 
     const { searchParams } = new URL(request.url);
@@ -52,7 +55,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     const dataFim = searchParams.get('data_fim');
     const resumo = searchParams.get('resumo') === 'true';
     const origemExpr = "COALESCE(c.origem, CASE WHEN c.tipo = 'execucao' THEN 'execucao' ELSE 'avaliacao' END)";
-    const comissaoCreatedAtExpr = getSqlUtcInstantExpression('c.created_at');
+    const comissaoCreatedAtExpr = 'c.competencia';
     const pagamentoCreatedAtExpr = getSqlUtcInstantExpression('pg.created_at');
     const alocacaoCreatedAtExpr = getSqlUtcInstantExpression('pa.created_at');
     const comissaoDataEfetivaExpr = `CASE
@@ -74,7 +77,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
           SUM(CASE WHEN c.tipo = 'execucao' THEN c.valor_comissao ELSE 0 END) as total_execucao,
           SUM(c.valor_comissao) as total_geral,
           COUNT(*) as quantidade
-        FROM comissoes c
+        FROM ${comissoesElegiveis} c
         LEFT JOIN pagamentos_alocacoes pa ON pa.id = c.pagamento_alocacao_id
         LEFT JOIN pagamentos pg ON pg.id = pa.pagamento_id
         INNER JOIN usuarios u ON c.usuario_id = u.id
@@ -121,7 +124,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         p.nome as procedimento_nome,
         cl.nome as cliente_nome,
         ${comissaoDataEfetivaExpr} as created_at
-      FROM comissoes c
+      FROM ${comissoesElegiveis} c
       LEFT JOIN pagamentos_alocacoes pa ON pa.id = c.pagamento_alocacao_id
       LEFT JOIN pagamentos pg ON pg.id = pa.pagamento_id
       INNER JOIN usuarios u ON c.usuario_id = u.id

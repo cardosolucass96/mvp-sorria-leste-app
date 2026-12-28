@@ -296,7 +296,7 @@ describe('GET /api/dashboard — comissões do usuário', () => {
     // Verifica que filtra por mês corrente
     const queries = getExecutedQueries();
     const comissaoQuery = queries.find(q =>
-      q.sql.includes('comissoes') && q.sql.includes('co.created_at >= ?') && q.sql.includes('co.created_at < ?')
+      q.sql.includes('registro.created_at') && q.sql.includes('co.competencia >= ?') && q.sql.includes('co.competencia < ?')
     );
     expect(comissaoQuery).toBeDefined();
     expect(comissaoQuery!.params).toContain(3);
