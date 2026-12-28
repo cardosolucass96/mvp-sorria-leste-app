@@ -1,4 +1,5 @@
 'use client';
+import { idadeNoTermo, lerResponsavel, erroResponsavel } from '@/lib/helpers/responsavelTermo';
 import VerificarAssinatura, { useAtualizarAssinaturas, useSincronizarPendentes } from '@/components/domain/VerificarAssinatura';
 import TratamentosCliente from '@/components/domain/TratamentosCliente';
 
@@ -405,6 +406,10 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
   const [termoPlaceholders, setTermoPlaceholders] = useState<Record<string, string>>({});
   const [termoPreviewHtml, setTermoPreviewHtml] = useState('');
   const [termoPreviewTitulo, setTermoPreviewTitulo] = useState('');
+  const [responsavel, setResponsavel] = useState(() => lerResponsavel(null));
+  const idadeTermo = idadeNoTermo(cliente?.data_nascimento);
+  const menor = idadeTermo !== null && idadeTermo < 18;
+  const avisoResponsavel = erroResponsavel(idadeTermo, lerResponsavel(responsavel), cliente?.cpf);
   const [termoDigitalGerado, setTermoDigitalGerado] = useState<TermoDigitalGerado | null>(null);
   const [termoTentouGerarDigital, setTermoTentouGerarDigital] = useState(false);
   const [termosDigitais, setTermosDigitais] = useState<TermoDigital[]>([]);
@@ -453,6 +458,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
 
   const fecharModalTermo = useCallback(() => {
     setModalTermoAberto(false);
+    setResponsavel(lerResponsavel(null));
     setTermoSelecionado('');
     resetTermoDigitalState();
   }, [resetTermoDigitalState]);
@@ -537,7 +543,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       const res = await unitFetch(`/api/clientes/${id}/termos/${encodeURIComponent(slug)}/render`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ placeholders }),
+        body: JSON.stringify({ placeholders, responsavel: menor ? responsavel : undefined }),
       });
       const payload = await res.json() as TermoRenderApiResponse | { error?: string };
 
@@ -578,7 +584,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
         setIsCarregandoPreviewTermo(false);
       }
     }
-  }, [arePlaceholderMapsEqual, id, unitFetch]);
+  }, [arePlaceholderMapsEqual, id, unitFetch, menor, responsavel]);
 
   const carregarAnexos = useCallback(async (prontuarios: ItemProntuario[] = []) => {
     setAnexosLoading(true);
@@ -881,7 +887,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     const termoSelecionadoAtual = termos.find((termo) => termo.slug === termoSelecionado);
     const termoPermiteAutentique = termoSelecionadoAtual ? termoSelecionadoAtual.permite_autentique !== 0 : true;
 
-    if (!modalTermoAberto || modoGeracaoTermo !== 'digital' || !termoSelecionado || termoDigitalGerado || !termoPermiteAutentique) {
+    if (avisoResponsavel || !modalTermoAberto || modoGeracaoTermo !== 'digital' || !termoSelecionado || termoDigitalGerado || !termoPermiteAutentique) {
       return;
     }
 
@@ -893,6 +899,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     return () => clearTimeout(timer);
   }, [
     modalTermoAberto,
+    avisoResponsavel,
     modoGeracaoTermo,
     termoSelecionado,
     termos,
@@ -1018,6 +1025,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     try {
       const res = await unitFetch(`/api/clientes/${id}/termos/${encodeURIComponent(termoSelecionado)}/render`, {
         method: 'POST',
+        ...(menor ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify({responsavel})} : {}),
       });
       const data = await res.json();
 
@@ -1086,7 +1094,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       const res = await unitFetch(`/api/clientes/${id}/termos/${encodeURIComponent(termoSelecionado)}/autentique`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ placeholders: termoPlaceholders }),
+        body: JSON.stringify({ placeholders: termoPlaceholders, responsavel: menor ? responsavel : undefined }),
       });
       const data = await res.json() as TermoDigitalGerado & { error?: string };
 
@@ -3388,6 +3396,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                   disabled={
                     isGerandoTermoDigital
                     || !termoSelecionado
+                    || !!avisoResponsavel
                     || !termoSelecionadoPermiteAutentique
                     || isCarregandoPreviewTermo
                     || !termoDraft
@@ -3397,12 +3406,13 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     ? 'Disponível só para impressão'
                     : isGerandoTermoDigital
                     ? 'Gerando link...'
+                    : avisoResponsavel ? 'Gerar link no Autentique'
                     : !termoDraft && termoSelecionado
                       ? 'Preparando revisão...'
                       : 'Gerar link no Autentique'}
                 </Button>
               ) : (
-                <Button onClick={gerarTermoImpressao} disabled={isAbrindoTermo || !termoSelecionado}>
+                <Button onClick={gerarTermoImpressao} disabled={isAbrindoTermo || !termoSelecionado || !!avisoResponsavel}>
                   {isAbrindoTermo ? 'Gerando...' : 'Gerar e abrir'}
                 </Button>
               )}
@@ -3430,6 +3440,29 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
             </Button>
           </div>
 
+          {menor && !termoDigitalGerado && (
+            <fieldset className="space-y-3 rounded-xl border border-border p-4" disabled={isGerandoTermoDigital || isAbrindoTermo}>
+              <legend className="px-1 font-semibold">Responsável legal</legend>
+              <p className="text-sm text-muted">O paciente tem menos de 18 anos. Quem assina é o responsável legal. Confira os dados antes de gerar o termo.</p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {(['nome','cpf','relacao'] as const).map(campo => (
+                  <Input key={campo} name={'responsavel_' + campo} required
+                    label={{nome:'Nome completo do responsável',cpf:'CPF do responsável',relacao:'Relação com o paciente'}[campo]}
+                    mask={campo === 'cpf' ? 'cpf' : undefined}
+                    value={responsavel[campo]}
+                    onChange={valor => {
+                      termoPreviewRequestRef.current++;
+                      setTermoPreviewHtml('');
+                      setTermoDraft(null);
+                      setIsCarregandoPreviewTermo(false);
+                      setResponsavel(prev => ({...prev,[campo]:valor}));
+                    }}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {avisoResponsavel && !termoDigitalGerado && <p className="text-sm text-muted" role="status">{avisoResponsavel}</p>}
           {termos.length === 0 && !isLoadingTermos ? (
             <p className="text-sm text-muted">Nenhum termo ativo disponível no momento.</p>
           ) : (
@@ -3482,7 +3515,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     A referência de implante permanece com linhas e tabela para preenchimento manual, então ela não entra no fluxo digital do Autentique.
                   </p>
                 </div>
-              ) : termoSelecionado ? (
+              ) : avisoResponsavel ? null : termoSelecionado ? (
                 <div className="space-y-4">
                   {isCarregandoPreviewTermo && !termoPreviewHtml ? (
                     <LoadingState mode="spinner" text="Preparando revisão do termo..." />
@@ -3534,6 +3567,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                                 key={campo.key}
                                 label={campo.label}
                                 name={campo.key}
+                                disabled={menor && ['cliente_nome','cliente_cpf','cliente_cpf_raw','cliente_data_nascimento','cliente_data_nascimento_iso'].includes(campo.key)}
                                 value={value}
                                 onChange={(nextValue) => handleChangeCampoTermo(campo.key, nextValue)}
                                 required={campo.required}
