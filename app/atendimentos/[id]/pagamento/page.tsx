@@ -130,6 +130,7 @@ interface FormaPagamentoState {
 }
 
 interface Atendimento {
+  created_at: string;
   id: number;
   cliente_id: number;
   cliente_nome: string;
@@ -947,8 +948,7 @@ export default function PagamentoPage({
   const podeRegistrarCobranca = atendimento.status === 'aguardando_pagamento';
   const podeGerenciarDestinos = podeRegistrarCobranca;
   const modoSomenteHistorico = !podeRegistrarCobranca;
-  const dispensaTermo = resumoDestinos.fazer_hoje === 0 && resumoDestinos.anterior > 0 &&
-    Object.values(anteriores).every(r => antesDaObrigatoriedade(r.dia));
+  const dispensaTermo = antesDaObrigatoriedade(atendimento.created_at);
   const temItensHojePlanejados = resumoDestinos.fazer_hoje + resumoDestinos.anterior > 0;
   const totalFinanceiro = roundMoney(atendimento.total);
   const pagoFinanceiro = roundMoney(atendimento.total_pago);
@@ -1668,7 +1668,7 @@ export default function PagamentoPage({
             </div>
 
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
-            {dispensaTermo && <p className="text-sm font-medium">Termo dispensado para procedimentos anteriores a 28/12/2026.</p>}
+            {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
             <Button disabled={temItensHojePlanejados && !dispensaTermo && !termoOk} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}

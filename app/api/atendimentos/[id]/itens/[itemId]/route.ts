@@ -1,4 +1,4 @@
-import { temTermo, avisoTermo } from '@/lib/helpers/termoExecucao';
+import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
@@ -172,7 +172,7 @@ export const PUT = withUnit(async (
       }
     }
 
-    if (['executando', 'concluido'].includes(status) && !await temTermo(parseInt(id), [parseInt(itemId)])) {
+    if (['executando', 'concluido'].includes(status) && !await temTermoOuDispensa(parseInt(id))) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 
