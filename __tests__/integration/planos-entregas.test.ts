@@ -300,9 +300,10 @@ describe('Planos de Ortodontia antigos',()=>{
     db.sqlite.exec('DELETE FROM anexos_cliente');
     expect((await operar({acao:'manutencao',saldo:1})).status).toBe(409);
   });
-  test('desfazer chegada arquiva só a visita livre e permite reabrir a mesma manutenção',async()=>{
+  test.each(['aguardando_pagamento','em_execucao'])('desfazer chegada em %s arquiva só a visita livre e permite reabrir a mesma manutenção',async etapa=>{
     await operar({acao:'saldo',saldo:7,referencia:'2020-07-21'});
     expect((await operar({acao:'manutencao',saldo:7})).status).toBe(200);
+    db.sqlite.prepare('UPDATE atendimentos SET status=? WHERE id=2').run(etapa);
     const desfazer=(visita=2)=>operar({acao:'desfazer_chegada',visita});
     expect((await desfazer(1)).status).toBe(409);
     db.sqlite.exec('UPDATE itens_atendimento SET executor_id=2 WHERE id=2');
@@ -313,6 +314,7 @@ describe('Planos de Ortodontia antigos',()=>{
     expect(one('SELECT status FROM atendimentos WHERE id=2').status).toBe('encerrado');
     expect(one('SELECT count(*) n FROM itens_atendimento').n).toBe(1);
     expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(600);
+    expect(one('SELECT estado_anterior FROM orto_chegadas_arquivadas').estado_anterior).toBe(etapa);
     expect(one('SELECT plano_numero FROM orto_chegadas_arquivadas').plano_numero).toBe(6);
     expect(await saldo()).toMatchObject({saldo:7,visita:null});
     expect((await operar({acao:'manutencao',saldo:7})).status).toBe(200);

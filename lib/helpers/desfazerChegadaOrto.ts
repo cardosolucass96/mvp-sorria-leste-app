@@ -14,7 +14,7 @@ export async function desfazerChegadaOrto(raiz:number,visita:number,unidade:numb
     ${joins}`;
   const motivo=`CASE
     WHEN venda.unidade_id<>a.unidade_id OR venda.cliente_id<>a.cliente_id OR venda.id=a.id OR i.procedimento_id<>original.procedimento_id THEN 'Compra divergente'
-    WHEN a.tipo<>'sessao' OR a.status<>'em_execucao' OR a.finalizado_at IS NOT NULL THEN 'Situação da visita mudou'
+    WHEN a.tipo<>'sessao' OR a.status NOT IN ('em_execucao','aguardando_pagamento') OR a.finalizado_at IS NOT NULL THEN 'Situação da visita mudou'
     WHEN i.status<>'pago' OR i.executor_id IS NOT NULL OR i.concluido_at IS NOT NULL THEN 'Sessão já assumida'
     WHEN i.valor<>0 OR coalesce(i.valor_final,i.valor)<>0 OR i.valor_pago<>0 THEN 'Visita possui valor'
     WHEN a.agendamento_id IS NOT NULL OR i.origem_agendamento_id IS NOT NULL THEN 'Visita vinculada a agendamento'
