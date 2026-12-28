@@ -11,12 +11,12 @@ const mockToast = { success: jest.fn(), error: jest.fn(), warning: jest.fn() };
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 3, nome: 'Avaliador de teste' } }),
+  useAuth: () => ({ hasRole: () => false, user: { id: 3, nome: 'Avaliador de teste' } }),
 }));
 jest.mock('@/lib/hooks/useUnitFetch', () => ({ useUnitFetch: () => mockUnitFetch }));
 jest.mock('@/lib/utils/usePageTitle', () => jest.fn());
 jest.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: mockToast }) }));
-jest.mock('@/components/domain', () => ({ AnexosGallery: () => null }));
+jest.mock('@/components/domain', () => ({ AnexosGallery: jest.requireActual('@/components/domain/AnexosGallery').default }));
 jest.mock('@/components/ui', () => ({
   Alert: jest.requireActual('@/components/ui/Alert').default,
   Button: jest.requireActual('@/components/ui/Button').default,
@@ -110,6 +110,7 @@ beforeEach(() => {
       { id: 73, nome: 'Montagem de aparelho', valor: 200, por_dente: 0, tem_etapas: 0, tem_face: 0 },
     ]);
     if (url === '/api/usuarios?roles=executor,ortodontista') return resposta([{ id: 4, nome: 'Executor de teste', role: 'executor' }]);
+    if (url === '/api/clientes/7/anexos?avaliacao=10') return resposta({id: 5});
     if (url === '/api/clientes/7/anexos') return resposta([]);
     throw new Error(`Requisição inesperada: ${url}`);
   }) as jest.Mock;
@@ -214,4 +215,12 @@ test('bloqueia novas inclusões durante a finalização e libera o formulário s
   expect(screen.getByRole('button', { name: 'Selecione...' })).toBeEnabled();
   expect(botaoFinalizar()).toBeEnabled();
   expect(mockPush).not.toHaveBeenCalled();
+});
+
+test('envia radiografia da avaliação para a ficha sem selecionar procedimento', async () => {
+  await abrirAvaliacao();
+  const file = new File(['imagem'], 'rx.png', {type:'image/png'});
+  await userEvent.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, file);
+  await waitFor(()=>expect(mockToast.success).toHaveBeenCalledWith('Anexo adicionado à ficha do paciente'));
+  expect(global.fetch).toHaveBeenCalledWith('/api/clientes/7/anexos?avaliacao=10',expect.objectContaining({method:'POST', body:expect.any(FormData)}));
 });

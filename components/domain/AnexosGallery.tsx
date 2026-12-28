@@ -32,7 +32,7 @@ export interface AnexoUploadData {
 export interface AnexosGalleryProps {
   anexos: AnexoData[];
   onUpload: (upload: AnexoUploadData) => Promise<void>;
-  onDelete: (anexo: AnexoData) => Promise<void>;
+  onDelete?: (anexo: AnexoData) => Promise<void>;
   onUpdate?: (anexo: AnexoData, data: { titulo?: string; descricao?: string }) => Promise<void>;
   readOnly?: boolean;
   loading?: boolean;
@@ -121,7 +121,7 @@ export default function AnexosGallery({
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    await onDelete(deleteTarget);
+    await onDelete?.(deleteTarget);
     setDeleteTarget(null);
   };
 
@@ -230,7 +230,7 @@ export default function AnexosGallery({
                 )}
               </div>
 
-              {!readOnly && (
+              {!readOnly && onDelete && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();

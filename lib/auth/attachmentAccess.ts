@@ -11,10 +11,18 @@ function denied() {
   return NextResponse.json({ error: 'Acesso não autorizado ao anexo' }, { status: 403 });
 }
 
-export async function checkPatientAttachmentAccess(user: JwtPayload, clienteId: number, mode: AccessMode) {
+export async function checkPatientAttachmentAccess(user: JwtPayload, clienteId: number, mode: AccessMode | 'upload', avaliacao?: number) {
   const roles = getUserRoles(user);
   // Cadastro de cliente é global; profissionais consultam os documentos no prontuário.
   if (roles.includes('admin') || roles.includes('atendente')) return null;
+  if (mode === 'upload') {
+    if (!roles.includes('avaliador') || !avaliacao || !Number.isSafeInteger(avaliacao) || avaliacao < 1) return denied();
+    const atendimento = await queryOne<{ unidade_id: number }>(
+      `SELECT unidade_id FROM atendimentos WHERE id=? AND cliente_id=? AND avaliador_id=? AND status='avaliacao'`,
+      [avaliacao, clienteId, user.sub],
+    );
+    return atendimento && user.unidade_ids?.includes(atendimento.unidade_id) ? null : denied();
+  }
   if (mode === 'write' || !roles.some(role => CLINICAL_ROLES.includes(role))) return denied();
 
   const unidades = user.unidade_ids ?? [];

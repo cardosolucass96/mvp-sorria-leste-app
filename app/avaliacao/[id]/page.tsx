@@ -96,7 +96,8 @@ export default function AvaliacaoDetalhePage({
   usePageTitle('Detalhes da Avaliação');
   const { id } = use(params);
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const gerenciaAnexos = hasRole(['admin', 'atendente']);
   const { toast } = useToast();
   const unitFetch = useUnitFetch();
 
@@ -223,9 +224,9 @@ export default function AvaliacaoDetalhePage({
     try {
       const formData = new FormData();
       formData.append('arquivo', file);
-      formData.append('usuario_id', user.id.toString());
+      formData.append('descricao', `Avaliação #${atendimento.id}`);
 
-      const res = await fetch(`/api/clientes/${atendimento.cliente_id}/anexos`, {
+      const res = await fetch(`/api/clientes/${atendimento.cliente_id}/anexos?avaliacao=${atendimento.id}`, {
         method: 'POST',
         body: formData,
       });
@@ -237,7 +238,7 @@ export default function AvaliacaoDetalhePage({
       }
 
       await carregarAnexosCliente(atendimento.cliente_id);
-      toast.success('Foto adicionada com sucesso');
+      toast.success('Anexo adicionado à ficha do paciente');
     } catch {
       toast.error('Erro ao enviar anexo');
     } finally {
@@ -674,11 +675,13 @@ export default function AvaliacaoDetalhePage({
               <Paperclip className="h-4 w-4 text-muted-foreground" />
               <h3 className="text-sm font-semibold text-foreground">Fotos e anexos da avaliação</h3>
             </div>
+            <p className="mb-2 text-sm text-muted-foreground">Adicione radiografias, fotos ou PDFs de até 10 MB à ficha do paciente.</p>
             <AnexosGallery
               anexos={anexosCliente}
               onUpload={handleUploadAnexoCliente}
-              onDelete={handleDeleteAnexoCliente}
-              onUpdate={handleUpdateAnexoCliente}
+              readOnly={finalizando || (!gerenciaAnexos && !(user?.id === atendimento.avaliador_id && atendimento.status === 'avaliacao'))}
+              onDelete={gerenciaAnexos ? handleDeleteAnexoCliente : undefined}
+              onUpdate={gerenciaAnexos ? handleUpdateAnexoCliente : undefined}
               loading={anexosClienteLoading}
               uploading={anexosClienteUploading}
               maxSizeMB={10}
@@ -927,7 +930,7 @@ export default function AvaliacaoDetalhePage({
           )}
           <Button
             onClick={handleFinalizarAvaliacao}
-            disabled={formularioBloqueado || !!procedimentoId}
+            disabled={formularioBloqueado || anexosClienteUploading || !!procedimentoId}
             loading={finalizando}
             className="w-full text-lg py-3 shadow-lg"
           >
