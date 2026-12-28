@@ -1,3 +1,4 @@
+import { categoriaDaSessaoSql } from '@/lib/helpers/planosAntigos';
 import { temTermoOuDispensa } from '@/lib/helpers/termoExecucao';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
@@ -65,7 +66,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         cp.nome as criado_por_nome,
         c.nome as cliente_nome,
         c.id as cliente_id,
-        COALESCE(p.categoria_id, a.categoria_id) as categoria_id,
+        ${categoriaDaSessaoSql} as categoria_id,
         COALESCE(i.valor_final, i.valor) as valor,
         i.valor_final,
         i.valor_pago,

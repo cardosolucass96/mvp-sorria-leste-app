@@ -1,3 +1,4 @@
+import { categoriaDaSessaoSql } from '@/lib/helpers/planosAntigos';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
 import { NextRequest, NextResponse } from 'next/server';
@@ -93,7 +94,7 @@ export const GET = withUnit(async (
       LEFT JOIN usuarios e ON i.executor_id = e.id
       WHERE a.status = 'em_execucao'
         AND a.unidade_id = ?
-        AND COALESCE(p.categoria_id, a.categoria_id) = ?
+        AND ${categoriaDaSessaoSql} = ?
         AND i.status IN ('pago', 'executando')
         AND (i.executor_id = ? OR i.executor_id IS NULL)
         AND (NOT EXISTS (

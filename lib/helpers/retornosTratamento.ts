@@ -14,7 +14,7 @@ async function instalado() {
   return row?.name === 'tratamento_retornos';
 }
 
-async function preparar() {
+export async function prepararRetornos() {
   if (await instalado()) return;
   await batch([
     {sql: `CREATE TABLE IF NOT EXISTS tratamento_execucoes (
@@ -72,13 +72,13 @@ export async function retornos(ids: number[]) {
 export async function concluirTratamentos(itens: Item[], agora: string, beneficios: Record<string, string[]> = {}, avancos: Record<string, number> = {}): Promise<Lote> {
   const comandos: Lote = [];
   if (!itens.some(i => lerTratamento(i.etapas_valores))) return comandos;
-  await preparar();
+  await prepararRetornos();
   for (const item of itens) {
     const t = lerTratamento(item.etapas_valores);
     if (!t) continue;
     const realizados = beneficios?.[item.id] ?? [];
     if (!Array.isArray(realizados) || new Set(realizados).size !== realizados.length ||
-        realizados.some(b => b==='Limpeza' ? !t.limpezas : b==='Clareamento' ? !t.clareamento : true)) {
+        realizados.some(b => t.legado ? !t.extras?.includes(b) : b==='Limpeza' ? !t.limpezas : b==='Clareamento' ? !t.clareamento : true)) {
       throw new Error('Benefício indisponível');
     }
     const ate = avancos?.[item.id] ?? t.numero;
@@ -106,7 +106,9 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
           WHERE i.id=? AND i.executor_id=? AND i.status='concluido' AND a.status='em_execucao'
           AND a.unidade_id=venda.unidade_id AND a.cliente_id=venda.cliente_id AND origem.procedimento_id=i.procedimento_id
           AND (origem.valor_pago+0.001>=COALESCE(origem.valor_final,origem.valor) OR (i.id=origem.id AND i.adicionado_em_execucao=1))
-          AND (i.id=origem.id OR EXISTS (SELECT 1 FROM tratamento_retornos WHERE item_id=i.id AND ativo=1 AND raiz=origem.id AND numero=?))
+          AND ${t.legado
+            ? 'EXISTS (SELECT 1 FROM orto_visitas WHERE item_id=i.id AND raiz=origem.id AND numero=?)'
+            : '(i.id=origem.id OR EXISTS (SELECT 1 FROM tratamento_retornos WHERE item_id=i.id AND ativo=1 AND raiz=origem.id AND numero=?))'}
         ))`, params:[raiz,t.numero,item.id,item.executor_id,agora,raiz,item.id,item.executor_id,t.numero]
     });
     if (t.tipo==='manutencao' || n===total) {
@@ -123,7 +125,7 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
           ${vinculoClinico("sessao.id", "sessao.atendimento_id")} WHERE i.id=?)
         WHERE taxa>0 AND valor>0`,params:[item.id,item.executor_id,parte,divisor,parte-1,divisor,parte,divisor,parte-1,divisor,item.id,raiz]});
     }
-    if (n===total) continue;
+    if (n===total || t.legado) continue;
     const prox = {...t, ate:undefined, numero:n+1, raiz};
     comandos.push({sql:`INSERT INTO agendamentos(cliente_id,unidade_id,atendimento_origem_id,procedimento_id,observacoes,pago,valor,valor_pago,status)
       SELECT a.cliente_id,a.unidade_id,a.id,i.procedimento_id,?,1,0,0,'pendente'

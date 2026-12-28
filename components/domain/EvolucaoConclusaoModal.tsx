@@ -235,11 +235,12 @@ export default function EvolucaoConclusaoModal({
                 hint="Marque para liberar o retorno sem nova cobrança e deixar a comissão para a conclusão."
                 checked={avancos[i.id]===t.numero+1} disabled={salvando} onChange={v=>avancar({...avancos,[i.id]:t.numero+Number(v)})}/>
               : <p>{(avancos[i.id]??t.numero)===t.etapas.length ? (t.tipo==='entrega'?'Entrega final. A comissão integral de execução será atribuída ao executor.':'Última manutenção do plano.')
-                : 'Após esta evolução, a próxima sessão ficará disponível na Agenda, sem nova cobrança.'}</p>}
-              {(['Limpeza','Clareamento'] as const).map(b=>{
+                : t.legado ? 'A próxima manutenção ficará disponível em Planos de Ortodontia, sem nova cobrança.' : 'Após esta evolução, a próxima sessão ficará disponível na Agenda, sem nova cobrança.'}</p>}
+              {t.legado && t.extras?.length ? <p>Confira o histórico anterior. Marque apenas os benefícios realizados nesta visita.</p> : null}
+              {(t.extras ?? ['Limpeza','Clareamento']).map(b=>{
                 const saldo=b==='Limpeza'?t.limpezas:t.clareamento;
-                if (!saldo) return null;
-                return <Checkbox key={b} label={b+' realizado no pacote ('+saldo+' disponível)'} name={'beneficio-'+i.id+b}
+                if (!saldo && !t.legado) return null;
+                return <Checkbox key={b} label={t.legado ? b : b+' realizado no pacote ('+saldo+' disponível)'} name={'beneficio-'+i.id+b}
                   checked={!!beneficios[i.id]?.includes(b)} disabled={salvando}
                   onChange={v=>selecionarBeneficios(old=>({...old,[i.id]:v?[...(old[i.id]??[]),b]:(old[i.id]??[]).filter(x=>x!==b)}))}/>;
               })}
