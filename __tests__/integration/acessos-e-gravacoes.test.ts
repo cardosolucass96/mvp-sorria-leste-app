@@ -146,3 +146,25 @@ test('profissional sem vínculo com o procedimento não altera seus anexos', asy
   expect(result.status).toBe(403);
   expect(storage.delete).not.toHaveBeenCalled();
 });
+
+test('avaliador envia apenas na própria avaliação ativa da unidade e o raio X não libera execução', async () => {
+  login('avaliador', 4);
+  const enviar = (cliente: number, avaliacao: number) => {
+    const form = new FormData();
+    form.append('arquivo', new File(['foto'], 'raio-x.png', { type: 'image/png' }));
+    form.append('usuario_id','1');
+    return enviarCliente(new NextRequest(`http://localhost/api/clientes/${cliente}/anexos?avaliacao=${avaliacao}`, { method: 'POST', body: form }), createRouteContext({ id: String(cliente) }));
+  };
+  expect((await enviar(1,1)).status).toBe(403);
+  db.sqlite.exec("UPDATE atendimentos SET status='avaliacao'");
+  expect((await enviar(2,2)).status).toBe(403);
+  expect((await enviar(2,1)).status).toBe(403);
+  db.sqlite.exec("UPDATE atendimentos SET avaliador_id=NULL WHERE id=1");
+  expect((await enviar(1,1)).status).toBe(403);
+  db.sqlite.exec("UPDATE atendimentos SET avaliador_id=4 WHERE id=1");
+  expect((await enviar(1,1)).status).toBe(201);
+  const foto = db.sqlite.prepare('SELECT * FROM anexos_cliente ORDER BY id DESC LIMIT 1').get();
+  expect(foto).toMatchObject({cliente_id:1,usuario_id:4});
+  const { documentosSql } = await import('@/lib/helpers/termoExecucao');
+  expect(db.sqlite.prepare(`SELECT * FROM (${documentosSql}) WHERE chave=?`).get('anexo:'+foto.id)).toBeUndefined();
+});

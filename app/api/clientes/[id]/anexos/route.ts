@@ -81,7 +81,8 @@ export const POST = withAuth(async (request: NextRequest, context) => {
     if (!Number.isSafeInteger(targetId) || targetId <= 0) {
       return NextResponse.json({ error: 'ID inválido' }, { status: 400 });
     }
-    const forbidden = await checkPatientAttachmentAccess(context.user, targetId, 'write');
+    const avaliacao = Number(new URL(request.url).searchParams.get('avaliacao'));
+    const forbidden = await checkPatientAttachmentAccess(context.user, targetId, 'upload', avaliacao);
     if (forbidden) return forbidden;
     const clienteId = parseInt(id, 10);
     if (isNaN(clienteId)) {
@@ -130,7 +131,8 @@ export const POST = withAuth(async (request: NextRequest, context) => {
     // Gera chave única no R2
     const timestamp = crypto.randomUUID();
     const ext = file.name.split('.').pop() || 'bin';
-    const r2Key = `clientes/${clienteId}/${timestamp}.${ext}`;
+    const prefixo = Number.isSafeInteger(avaliacao) && avaliacao > 0 ? `avaliacao-${avaliacao}-` : '';
+    const r2Key = `clientes/${clienteId}/${prefixo}${timestamp}.${ext}`;
 
     const r2 = getR2Bucket();
     const arrayBuffer = await file.arrayBuffer();

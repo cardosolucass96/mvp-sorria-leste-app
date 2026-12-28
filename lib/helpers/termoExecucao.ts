@@ -24,7 +24,7 @@ export const documentosSql = `
   FROM termos_digitais WHERE status IN ('assinado','concluido') AND rejected_at IS NULL
   UNION ALL
   SELECT 'anexo:' || id, cliente_id, nome_arquivo, created_at
-  FROM anexos_cliente WHERE tamanho > 0 AND trim(caminho) <> ''
+  FROM anexos_cliente WHERE tamanho > 0 AND trim(caminho) <> '' AND caminho NOT LIKE 'clientes/%/avaliacao-%'
     AND (tipo_arquivo LIKE 'image/%' OR tipo_arquivo IN
       ('application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'))`;
 
