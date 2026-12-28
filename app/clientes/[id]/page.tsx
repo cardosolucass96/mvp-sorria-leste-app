@@ -3604,7 +3604,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                   type="text"
                   value={transferBusca}
                   onChange={(e) => setTransferBusca(e.target.value)}
-                  placeholder="Buscar por nome ou CPF..."
+                  placeholder="Nome, CPF ou telefone..."
                   className="input w-full"
                   autoFocus
                 />

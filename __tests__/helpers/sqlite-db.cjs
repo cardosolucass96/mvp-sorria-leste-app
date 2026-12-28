@@ -16,7 +16,11 @@ function createSqliteDb() {
       all: async () => ({ results: sqlite.prepare(sql).all(...params), success: true }),
       raw: async () => sqlite.prepare(sql).all(...params).map(Object.values),
       run: () => {
-        const result = sqlite.prepare(sql).run(...params);
+        const stmt = sqlite.prepare(sql);
+        if (/^\s*SELECT\b/i.test(sql)) {
+          return { results: stmt.all(...params), success: true, meta: { changes: 0 } };
+        }
+        const result = stmt.run(...params);
         return { results: [], success: true, meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) } };
       },
     };

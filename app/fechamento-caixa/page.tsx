@@ -45,6 +45,7 @@ import {
 } from '@/components/ui';
 import {
   applyFechamentoCaixaDraft,
+  execucoesIncluidas,
   calculateFechamentoFormaLiquido,
   calculateFechamentoPagamentoTotais,
   createEmptyFechamentoCaixaDraft,
@@ -683,10 +684,18 @@ export default function FechamentoCaixaPage() {
           <div class="summary-box">
             <div><strong>Status:</strong> ${dentista.included ? 'Incluído' : 'Excluído do fechamento'}</div>
             <div><strong>Diária:</strong> ${formatarMoeda(dentista.valor_diaria)}</div>
-            <div><strong>Comissões pagas no dia:</strong> ${formatarMoeda(dentista.comissao_avaliacao)}</div>
+            <div><strong>Avaliação e acréscimos</strong> ${formatarMoeda(dentista.comissao_avaliacao)}</div>
+            <div><strong>Comissão de execução</strong> ${formatarMoeda(dentista.comissao_execucao)}</div>
             <div><strong>Lançamentos manuais:</strong> ${formatarMoeda(dentista.lancamentos_manuais.reduce((sum, item) => sum + item.valor, 0))}</div>
             <div><strong>Total do dia:</strong> ${formatarMoeda(dentista.total_dia)}</div>
           </div>
+          ${execucoesIncluidas(dentista).length ? `
+            <h3>Comissões de execução por registro do prontuário</h3>
+            <table><thead><tr><th>Cliente</th><th>Procedimento</th><th>Realização</th><th>Registro</th><th>Comissão</th></tr></thead>
+            <tbody>${execucoesIncluidas(dentista).map(item => `<tr>
+              <td>${escapeHtml(item.cliente)}</td><td>${escapeHtml(item.procedimento)}</td>
+              <td>${escapeHtml(formatarData(item.realizado_em))}</td><td>${escapeHtml(formatarDataHora(item.registrado_em))}</td>
+              <td>${formatarMoeda(item.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
           <table>
             <thead>
               <tr>
@@ -792,7 +801,8 @@ export default function FechamentoCaixaPage() {
             <div class="summary-card"><strong>Procedimentos executados</strong><div class="summary-value">${resultado.resumo.procedimentos_executados}</div></div>
             <div class="summary-card"><strong>Resultado final</strong><div class="summary-value">${formatarMoeda(resultado.resumo.total_final)}</div></div>
             <div class="summary-card"><strong>Diárias</strong><div class="summary-value">${formatarMoeda(resultado.resumo.total_diarias)}</div></div>
-            <div class="summary-card"><strong>Comissões pagas no dia</strong><div class="summary-value">${formatarMoeda(resultado.resumo.total_comissao_avaliacao)}</div></div>
+            <div class="summary-card"><strong>Avaliação e acréscimos</strong><div class="summary-value">${formatarMoeda(resultado.resumo.total_comissao_avaliacao)}</div></div>
+            <div class="summary-card"><strong>Comissões de execução</strong><div class="summary-value">${formatarMoeda(resultado.resumo.total_comissao_execucao)}</div></div>
           </div>
 
           <section class="section">
@@ -1245,13 +1255,14 @@ export default function FechamentoCaixaPage() {
           </Card>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
           <StatCard icon={<Banknote className="w-6 h-6" />} label="Total bruto" value={formatarMoeda(resultado.resumo.total_bruto)} color="border-success-500" />
           <StatCard icon={<Wallet className="w-6 h-6" />} label="Total líquido" value={formatarMoeda(resultado.resumo.total_liquido)} color="border-info-500" />
           <StatCard icon={<ClipboardList className="w-6 h-6" />} label="Procedimentos executados" value={resultado.resumo.procedimentos_executados} color="border-primary-500" />
           <StatCard icon={<Wallet className="w-6 h-6" />} label="Resultado final" value={formatarMoeda(resultado.resumo.total_final)} color="border-evaluation-500" />
           <StatCard icon={<Lock className="w-6 h-6" />} label="Diárias" value={formatarMoeda(resultado.resumo.total_diarias)} color="border-warning-500" />
-          <StatCard icon={<ShieldCheck className="w-6 h-6" />} label="Comissões pagas no dia" value={formatarMoeda(resultado.resumo.total_comissao_avaliacao)} color="border-success-500" />
+          <StatCard icon={<ShieldCheck className="w-6 h-6" />} label="Comissões de execução" value={formatarMoeda(resultado.resumo.total_comissao_execucao)} color="border-info-500" />
+          <StatCard icon={<ShieldCheck className="w-6 h-6" />} label="Avaliação e acréscimos" value={formatarMoeda(resultado.resumo.total_comissao_avaliacao)} color="border-success-500" />
         </div>
 
         <Card className="space-y-4">
@@ -1690,7 +1701,7 @@ export default function FechamentoCaixaPage() {
                             )}
                           </div>
                           <p className="text-sm text-muted-foreground">
-                            Diária {formatarMoeda(dentista.valor_diaria)} · Comissões pagas {formatarMoeda(dentista.comissao_avaliacao)} · {procedimentosAvaliados.length} comissão(ões) paga(s) no dia · {dentista.procedimentos_executados.length} executado(s) · Ajustes {formatarMoeda(manualLaunchTotal)}
+                            Diária {formatarMoeda(dentista.valor_diaria)} · Avaliação e acréscimos {formatarMoeda(dentista.comissao_avaliacao)} · Execução {formatarMoeda(dentista.comissao_execucao)} · {dentista.procedimentos_executados.length} executado(s) · Ajustes {formatarMoeda(manualLaunchTotal)}
                           </p>
                         </div>
                       </div>
@@ -1812,6 +1823,23 @@ export default function FechamentoCaixaPage() {
                           <p className="text-sm text-muted-foreground">Sem procedimentos pagos no dia com comissão de avaliação ou acréscimo.</p>
                         )}
                       </div>
+
+                      {execucoesIncluidas(dentista).length > 0 && (
+                        <div className="space-y-3">
+                          <h4 className="text-sm font-semibold">Comissões de execução por registro do prontuário</h4>
+                          <Table
+                            data={execucoesIncluidas(dentista)}
+                            keyExtractor={item => String(item.item_id)}
+                            columns={[
+                              { key: 'cliente', label: 'Cliente' },
+                              { key: 'procedimento', label: 'Procedimento' },
+                              { key: 'realizado_em', label: 'Realização', render: item => formatarData(item.realizado_em) },
+                              { key: 'registrado_em', label: 'Registro', render: item => formatarDataHora(item.registrado_em) },
+                              { key: 'valor', label: 'Comissão', align: 'right', render: item => formatarMoeda(item.valor) },
+                            ]}
+                          />
+                        </div>
+                      )}
 
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-3">

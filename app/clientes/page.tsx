@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Cliente } from '@/lib/types';
@@ -37,8 +37,9 @@ export default function ClientesPage() {
     setConfirmDialog({ ...config, isOpen: true });
   };
 
-  // Carregar clientes
+  const ultimaBusca = useRef(0);
   const loadClientes = async (searchTerm = '', pageNum = 1) => {
+    const pedido = ++ultimaBusca.current;
     try {
       setIsLoading(true);
       const params = new URLSearchParams({ page: String(pageNum) });
@@ -46,14 +47,15 @@ export default function ClientesPage() {
 
       const response = await fetch(`/api/clientes?${params}`);
       const data = await response.json();
+      if (pedido !== ultimaBusca.current) return;
       setClientes(data.clientes);
       setTotal(data.total);
       setTotalPages(data.totalPages);
       if (data.limit) setLimit(data.limit);
     } catch {
-      setError('Erro ao carregar clientes');
+      if (pedido === ultimaBusca.current) setError('Erro ao carregar clientes');
     } finally {
-      setIsLoading(false);
+      if (pedido === ultimaBusca.current) setIsLoading(false);
     }
   };
 
