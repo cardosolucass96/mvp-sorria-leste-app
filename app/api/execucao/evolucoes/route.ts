@@ -1,4 +1,4 @@
-import { temTermo, avisoTermo } from '@/lib/helpers/termoExecucao';
+import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
@@ -168,7 +168,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (body.realizado_em !== undefined && (!executorResponsavelLogado || historico.size || !diaAnteriorValido(body.realizado_em))) {
       return NextResponse.json({error:'A data deve ser anterior a hoje e não pode substituir a data informada pela recepção.'},{status:400});
     }
-    if (!await temTermo(atendimentoId, itemIds)) {
+    if (!await temTermoOuDispensa(atendimentoId)) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 

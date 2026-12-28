@@ -68,7 +68,6 @@ interface ProgressoEtapa {
 }
 
 interface ItemAtendimento {
-  created_at: string;
   realizado_em?: string;
   etapas_valores?: string | null;
   procedimento_id: number;
@@ -1873,10 +1872,8 @@ export default function AtendimentoDetalhePage({
       />
 
       {atendimento.status === 'em_execucao' && hasRole(['admin','atendente']) && (
-        atendimento.itens.some(i => !i.em_orcamento) && atendimento.itens.every(i => i.em_orcamento ||
-          (i.realizado_em ? antesDaObrigatoriedade(i.realizado_em) :
-            antesDaObrigatoriedade(atendimento.liberado_em) && antesDaObrigatoriedade(i.created_at)))
-          ? <p className="text-sm font-medium">Termo dispensado para procedimentos anteriores a 28/12/2026.</p>
+        antesDaObrigatoriedade(atendimento.created_at)
+          ? <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>
           : <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} />
       )}
       <Card className="-mt-2">

@@ -1,4 +1,4 @@
-import { temTermo, avisoTermo, prepararVinculos, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
+import { temTermoOuDispensa, avisoTermo, prepararVinculos, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, semPendenciaClinicaSql, identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento, progressoClinico } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
@@ -505,14 +505,14 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
     const resultadoUpdate = await execute(
       `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?
         ${exigeTermo || encerrar ? 'AND unidade_id = ?' : ''}
-        ${exigeTermo ? `AND ${await termoOuDispensaSql()}` : ''}
+        ${exigeTermo ? `AND ${termoOuDispensaSql}` : ''}
         ${encerrar ? `AND ${await semPendenciaClinicaSql()}` : ''}
         ${precisaProcedimento ? `AND EXISTS (
           SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${await itemForaDaVisitaSql()}
         )` : ''}`,
       exigeTermo || encerrar ? [...updateParams, context.unidadeId] : updateParams
     );
-    if (exigeTermo && resultadoUpdate.changes === 0 && (!encerrar || !await temTermo(parseInt(id)))) {
+    if (exigeTermo && resultadoUpdate.changes === 0 && (!encerrar || !await temTermoOuDispensa(parseInt(id)))) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 

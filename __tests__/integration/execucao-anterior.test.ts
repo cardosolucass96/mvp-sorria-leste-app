@@ -203,8 +203,26 @@ test('Clientes encontra nomes sem estourar o limite de 50 bytes dos padrões do 
 const liberarHoje=()=>callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
   acao_final:'liberar_execucao',destinos:[{item_id:1,destino_status:'fazer_hoje'}]}},ctx());
 
+function abrirHojeSemTermo() {
+  db.sqlite.exec("DELETE FROM termos_atendimento; UPDATE atendimentos SET created_at='2026-12-28T03:00:00Z'");
+}
+
+test('atendimento novo exige termo mesmo se tudo foi realizado antes do corte',async()=>{
+  abrirHojeSemTermo();
+  expect((await enviar()).status).toBe(409);
+  expect(one('SELECT status FROM atendimentos')).toEqual({status:'aguardando_pagamento'});
+});
+
+test('atendimento antigo permite seleção e entrada hoje sem termo ou prontuário fictício',async()=>{
+  db.sqlite.exec("DELETE FROM termos_atendimento; UPDATE itens_atendimento SET created_at='2026-12-28T12:00:00Z'");
+  expect((await liberarHoje()).status).toBe(200);
+  expect((await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx())).status).toBe(200);
+  expect((await fechar()).status).toBe(409);
+});
+
 test('misturar retroativo antigo com execução de hoje não dispensa o termo do conjunto',async()=>{
-  db.sqlite.exec(`DELETE FROM termos_atendimento;
+  abrirHojeSemTermo();
+  db.sqlite.exec(`
     INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final,valor_pago,status)
     VALUES(2,1,1,1,100,100,100,'pago')`);
   const resposta=await callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
@@ -227,11 +245,14 @@ test('retroativo antes do corte dispensa o termo mas exige fila e prontuário',a
 });
 
 test.each([
-  ['2026-12-28T02:59:59Z','2026-12-27',201],
-  ['2026-12-28T03:00:00Z','2026-12-27',409],
-  ['2026-12-28T02:59:59Z','2026-12-28T03:01:00Z',409],
-] as const)('fila %s com procedimento de %s',async(fila,criacao,status)=>{
-  db.sqlite.exec("DELETE FROM termos_atendimento; UPDATE atendimentos SET status='em_execucao',liberado_em='"+fila+"'; UPDATE itens_atendimento SET executor_id=2,status='executando',created_at='"+criacao+"'");
+  ['2026-12-28T02:59:59Z',201],
+  ['2026-12-28T03:00:00Z',409],
+  ['2026-12-27',201],
+  ['2026-12-28',409],
+  ['sem-data',409],
+] as const)('abertura %s com entrada e procedimento novos',async(abertura,status)=>{
+  db.sqlite.exec("DELETE FROM termos_atendimento; UPDATE itens_atendimento SET executor_id=2,status='executando',created_at='2026-12-28T11:00:00Z'");
+  db.sqlite.prepare("UPDATE atendimentos SET status='em_execucao',liberado_em='2026-12-28T12:00:00Z',created_at=?").run(abertura);
   mockDentista=true;
   expect((await registrar()).status).toBe(status);
 });
@@ -241,7 +262,7 @@ describe('Termo por atendimento', () => {
     const { PUT } = await import('@/app/api/atendimentos/[id]/termo/route');
     return callRoute(PUT,'/api/atendimentos/1/termo',{method:'PUT',body:{chave}},ctx());
   };
-  beforeEach(()=>db.sqlite.exec('DELETE FROM termos_atendimento'));
+  beforeEach(abrirHojeSemTermo);
   test('bloqueia as duas entradas sem modificar pagamento ou destinos',async()=>{
     const normal=await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx());
     expect(normal.data).toMatchObject({error:expect.stringMatching(/termo/)});
@@ -252,7 +273,7 @@ describe('Termo por atendimento', () => {
     expect((await vincular('anexo:1')).status).toBe(200);
     expect((await liberarHoje()).status).toBe(200);
   });
-  test('em andamento exige vínculo, inclusive para evolução de atendimento antigo',async()=>{
+  test('atendimento novo em andamento exige vínculo para evolução',async()=>{
     db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=2,status='executando'");
     mockDentista=true;
     expect((await registrar()).status).toBe(409);
@@ -292,7 +313,8 @@ test('consulta pontual confirma somente a assinatura do paciente e ainda exige o
   const {PUT} = await import('@/app/api/atendimentos/[id]/termo/route');
   const {__setMockEnv} = await import('../../__mocks__/opennextjs-cloudflare');
   __setMockEnv({AUTENTIQUE_API_TOKEN:'teste'});
-  db.sqlite.exec(`DELETE FROM termos_atendimento;
+  abrirHojeSemTermo();
+  db.sqlite.exec(`
     INSERT INTO termos_digitais(id,cliente_id,unidade_id,termo_slug,termo_titulo,signatario_nome,
       placeholders_json,html_renderizado,autentique_document_id,autentique_signature_public_id,autentique_short_link)
       VALUES(1,1,1,'teste','Termo','Teste','{}','texto','doc','paciente','link')`);
@@ -319,7 +341,8 @@ describe('Sincronização automática de assinatura',()=>{
   beforeEach(async()=>{
     const {__setMockEnv} = await import('../../__mocks__/opennextjs-cloudflare');
     __setMockEnv({AUTENTIQUE_API_TOKEN:'teste',AUTENTIQUE_WEBHOOK_SECRET:'teste-webhook'});
-    db.sqlite.exec(`DELETE FROM termos_atendimento;
+    abrirHojeSemTermo();
+    db.sqlite.exec(`
       INSERT INTO termos_digitais(id,cliente_id,unidade_id,termo_slug,termo_titulo,signatario_nome,
         placeholders_json,html_renderizado,autentique_document_id,autentique_signature_public_id,autentique_short_link)
         VALUES(1,1,1,'teste','Termo','Teste','{}','texto','doc','paciente','link')`);

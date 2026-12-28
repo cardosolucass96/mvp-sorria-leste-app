@@ -1,4 +1,4 @@
-import { temTermo, avisoTermo } from '@/lib/helpers/termoExecucao';
+import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, execute } from '@/lib/db';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
@@ -160,7 +160,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
-    if (!await temTermo(item.atendimento_id, [itemId])) {
+    if (!await temTermoOuDispensa(item.atendimento_id)) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 
