@@ -163,7 +163,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if ((await anteriores([itemId])).has(itemId)) {
       return NextResponse.json({error:'O prontuário da execução anterior deve ser preenchido pelo dentista na fila de execução.'},{status:403});
     }
-    if (acesso.item.atendimento_status === 'em_execucao' && !await temTermo(acesso.item.atendimento_id)) {
+    if (acesso.item.atendimento_status === 'em_execucao' && !await temTermo(acesso.item.atendimento_id, [itemId])) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 

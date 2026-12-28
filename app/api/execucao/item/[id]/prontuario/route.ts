@@ -160,7 +160,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
-    if (!await temTermo(item.atendimento_id)) {
+    if (!await temTermo(item.atendimento_id, [itemId])) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 

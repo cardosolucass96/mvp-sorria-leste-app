@@ -200,6 +200,42 @@ test('Clientes encontra nomes sem estourar o limite de 50 bytes dos padrões do 
   }
 });
 
+const liberarHoje=()=>callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
+  acao_final:'liberar_execucao',destinos:[{item_id:1,destino_status:'fazer_hoje'}]}},ctx());
+
+test('misturar retroativo antigo com execução de hoje não dispensa o termo do conjunto',async()=>{
+  db.sqlite.exec(`DELETE FROM termos_atendimento;
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final,valor_pago,status)
+    VALUES(2,1,1,1,100,100,100,'pago')`);
+  const resposta=await callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
+    acao_final:'liberar_execucao',destinos:[
+      {item_id:1,destino_status:'fazer_hoje',realizado_em:data,executor_id:2},
+      {item_id:2,destino_status:'fazer_hoje'}
+    ]}},ctx());
+  expect(resposta.status).toBe(409);
+  expect(resposta.data).toMatchObject({error:expect.stringMatching(/termo/)});
+  expect(one('SELECT status FROM atendimentos')).toEqual({status:'aguardando_pagamento'});
+});
+
+test('retroativo antes do corte dispensa o termo mas exige fila e prontuário',async()=>{
+  db.sqlite.exec('DELETE FROM termos_atendimento');
+  expect((await enviar()).status).toBe(200);
+  expect((await fechar()).status).toBe(409);
+  mockDentista=true;
+  expect((await registrar()).status).toBe(201);
+  expect(one('SELECT count(*) n FROM termos_atendimento')).toEqual({n:0});
+});
+
+test.each([
+  ['2026-12-28T02:59:59Z','2026-12-27',201],
+  ['2026-12-28T03:00:00Z','2026-12-27',409],
+  ['2026-12-28T02:59:59Z','2026-12-28T03:01:00Z',409],
+] as const)('fila %s com procedimento de %s',async(fila,criacao,status)=>{
+  db.sqlite.exec("DELETE FROM termos_atendimento; UPDATE atendimentos SET status='em_execucao',liberado_em='"+fila+"'; UPDATE itens_atendimento SET executor_id=2,status='executando',created_at='"+criacao+"'");
+  mockDentista=true;
+  expect((await registrar()).status).toBe(status);
+});
+
 describe('Termo por atendimento', () => {
   const vincular = async (chave:string) => {
     const { PUT } = await import('@/app/api/atendimentos/[id]/termo/route');
@@ -209,12 +245,12 @@ describe('Termo por atendimento', () => {
   test('bloqueia as duas entradas sem modificar pagamento ou destinos',async()=>{
     const normal=await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx());
     expect(normal.data).toMatchObject({error:expect.stringMatching(/termo/)});
-    expect((await enviar()).status).toBe(409);
+    expect((await liberarHoje()).status).toBe(409);
     expect(one('SELECT status FROM atendimentos')).toEqual({status:'aguardando_pagamento'});
     expect(one('SELECT valor_pago FROM itens_atendimento')).toEqual({valor_pago:100});
     expect(one('SELECT count(*) n FROM itens_atendimento_destinos')).toEqual({n:0});
     expect((await vincular('anexo:1')).status).toBe(200);
-    expect((await enviar()).status).toBe(200);
+    expect((await liberarHoje()).status).toBe(200);
   });
   test('em andamento exige vínculo, inclusive para evolução de atendimento antigo',async()=>{
     db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=2,status='executando'");
@@ -232,7 +268,7 @@ describe('Termo por atendimento', () => {
     db.sqlite.exec("UPDATE anexos_cliente SET cliente_id=1");
     expect((await vincular('anexo:1')).status).toBe(200);
     db.sqlite.exec('DELETE FROM anexos_cliente');
-    expect((await enviar()).status).toBe(409);
+    expect((await liberarHoje()).status).toBe(409);
   });
   test('só aceita documentos digitais assinados ou concluídos sem recusa', async()=>{
     db.sqlite.exec(`INSERT INTO termos_digitais(id,cliente_id,unidade_id,termo_slug,termo_titulo,signatario_nome,
@@ -247,7 +283,7 @@ describe('Termo por atendimento', () => {
       documentos:expect.arrayContaining([expect.objectContaining({chave:'digital:1',vinculado:1})])
     });
     db.sqlite.exec('UPDATE termos_digitais SET rejected_at=CURRENT_TIMESTAMP');
-    expect((await enviar()).status).toBe(409);
+    expect((await liberarHoje()).status).toBe(409);
   });
 });
 
@@ -273,9 +309,9 @@ test('consulta pontual confirma somente a assinatura do paciente e ainda exige o
     expect((await consultar()).status).toBe(502);
     expect((await vincular()).status).toBe(409);
     expect((await consultar()).data).toMatchObject({status:'assinado'});
-    expect((await enviar()).status).toBe(409);
+    expect((await liberarHoje()).status).toBe(409);
     expect((await vincular()).status).toBe(200);
-    expect((await enviar()).status).toBe(200);
+    expect((await liberarHoje()).status).toBe(200);
   } finally { api.mockRestore(); }
 });
 
@@ -306,7 +342,7 @@ describe('Sincronização automática de assinatura',()=>{
     expect((await notificar('paciente')).status).toBe(200);
     expect(one('SELECT status, signed_at FROM termos_digitais')).toEqual({status:'assinado',signed_at:assinatura});
     expect(await (await notificar('paciente')).json()).toMatchObject({duplicate:true});
-    expect((await enviar()).status).toBe(409);
+    expect((await liberarHoje()).status).toBe(409);
   });
   test('sem notificação, sincroniza o registro correto e evita repetir consultas entre abas',async()=>{
     const {POST} = await import('@/app/api/clientes/[id]/termos-digitais/route');
@@ -322,7 +358,7 @@ describe('Sincronização automática de assinatura',()=>{
       expect((await consultar()).data).toMatchObject({status:'assinado'});
       await consultar();
       expect(api).toHaveBeenCalledTimes(2);
-      expect((await enviar()).status).toBe(409);
+      expect((await liberarHoje()).status).toBe(409);
     } finally { api.mockRestore(); }
   });
 });

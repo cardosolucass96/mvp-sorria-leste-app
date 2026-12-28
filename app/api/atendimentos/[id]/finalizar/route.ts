@@ -1,4 +1,4 @@
-import { prepararVinculos, termoValidoSql, avisoTermo } from '@/lib/helpers/termoExecucao';
+import { prepararVinculos, termoOuDispensaSql, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext } from '@/lib/auth/middleware';
@@ -86,7 +86,7 @@ export const POST = withUnit(async (
     await prepararVinculos();
     const saida = await execute(
       `UPDATE atendimentos SET status = 'finalizado', finalizado_at = ?, motivo_saida = ? WHERE id = ?
-        AND status='em_execucao' AND ${termoValidoSql} AND NOT EXISTS (SELECT 1 FROM itens_atendimento WHERE atendimento_id=atendimentos.id)`,
+        AND status='em_execucao' AND ${await termoOuDispensaSql()} AND NOT EXISTS (SELECT 1 FROM itens_atendimento WHERE atendimento_id=atendimentos.id)`,
       [nowUtcIso(), motivo_saida, atendimentoId]
     );
 

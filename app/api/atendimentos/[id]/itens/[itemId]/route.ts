@@ -172,7 +172,7 @@ export const PUT = withUnit(async (
       }
     }
 
-    if (['executando', 'concluido'].includes(status) && !await temTermo(parseInt(id))) {
+    if (['executando', 'concluido'].includes(status) && !await temTermo(parseInt(id), [parseInt(itemId)])) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 
