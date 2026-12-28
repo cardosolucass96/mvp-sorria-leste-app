@@ -1,6 +1,6 @@
 import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { batch, query, queryOne } from '@/lib/db';
-import { gravarTratamento, lerTratamento, rotulo } from '@/lib/procedimentos/tratamentos';
+import { beneficiosDaSessao, gravarTratamento, lerTratamento, rotulo } from '@/lib/procedimentos/tratamentos';
 
 type Lote = Parameters<typeof batch>[0];
 type Item = { id: number; executor_id: number | null; etapas_valores?: string | null };
@@ -78,7 +78,7 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
     if (!t) continue;
     const realizados = beneficios?.[item.id] ?? [];
     if (!Array.isArray(realizados) || new Set(realizados).size !== realizados.length ||
-        realizados.some(b => t.legado ? !t.extras?.includes(b) : b==='Limpeza' ? !t.limpezas : b==='Clareamento' ? !t.clareamento : true)) {
+        realizados.some(b => !beneficiosDaSessao(t).includes(b))) {
       throw new Error('Benefício indisponível');
     }
     const ate = avancos?.[item.id] ?? t.numero;
@@ -111,7 +111,7 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
             : '(i.id=origem.id OR EXISTS (SELECT 1 FROM tratamento_retornos WHERE item_id=i.id AND ativo=1 AND raiz=origem.id AND numero=?))'}
         ))`, params:[raiz,t.numero,item.id,item.executor_id,agora,raiz,item.id,item.executor_id,t.numero]
     });
-    if (t.tipo==='manutencao' || n===total) {
+    if (n>0 && (t.tipo==='manutencao' || n===total)) {
       // Diferenças acumuladas em centavos evitam sobras no rateio de uma compra.
       const divisor = t.tipo==='manutencao' ? total : 1;
       const parte = divisor===1 ? 1 : n;

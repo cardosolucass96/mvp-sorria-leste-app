@@ -17,12 +17,12 @@ export async function listarPlanos(unidade: number, inicio: string, fim: string)
   return query<ResumoPlano>(`WITH periodo AS (SELECT julianday(?) de, julianday(?) ate),
     planos AS (SELECT value nome FROM json_each(?)),
     itens AS (
-      SELECT i.id, p.nome, COALESCE(i.valor_final,i.valor) valor, i.status,i.executor_id,
+      SELECT i.id, planos.nome, COALESCE(i.valor_final,i.valor) valor, i.status,i.executor_id,
         CASE WHEN json_valid(i.etapas_valores) THEN COALESCE(json_extract(i.etapas_valores,'$.tratamento.raiz'),i.id) END raiz,
         CASE WHEN json_valid(i.etapas_valores) THEN json_array_length(i.etapas_valores,'$.tratamento.etapas') END total,
-        julianday(i.concluido_at) conclusao, i.etapas_valores LIKE '{"tratamento":%' AS rastreado
+        julianday(i.concluido_at) conclusao, CASE WHEN json_valid(i.etapas_valores) THEN json_extract(i.etapas_valores,'$.tratamento.numero')>0 END AS rastreado
       FROM itens_atendimento i JOIN procedimentos p ON i.procedimento_id=p.id
-      JOIN atendimentos a ON a.id=i.atendimento_id JOIN planos ON planos.nome=p.nome
+      JOIN atendimentos a ON a.id=i.atendimento_id JOIN planos ON planos.nome=p.nome COLLATE NOCASE
       WHERE a.unidade_id=?
     ), receitas AS (
       SELECT i.id, julianday(pg.created_at) dia, ROUND(pa.valor_alocado*100) centavos
@@ -38,10 +38,10 @@ export async function listarPlanos(unidade: number, inicio: string, fim: string)
       SELECT id, MIN(dia) venda, SUM(CASE WHEN dia>=de AND dia<ate THEN centavos ELSE 0 END) recebido
       FROM receitas CROSS JOIN periodo GROUP BY id
     ), saldos AS (
-      SELECT i.raiz, i.total-COUNT(CASE WHEN i.status='concluido' AND i.conclusao<ate THEN 1 END) saldo,
+      SELECT i.raiz, i.total-COUNT(CASE WHEN i.rastreado AND i.status='concluido' AND i.conclusao<ate THEN 1 END) saldo,
         MAX(i.conclusao) ultima_data
       FROM itens i JOIN compras v ON v.id=i.raiz CROSS JOIN periodo
-      WHERE i.rastreado AND v.venda<ate GROUP BY i.raiz,i.total
+      WHERE i.total IS NOT NULL AND v.venda<ate GROUP BY i.raiz,i.total
     ), equipe AS (
       SELECT i.nome,u.nome profissional,COUNT(*) quantidade
       FROM itens i JOIN usuarios u ON u.id=i.executor_id CROSS JOIN periodo

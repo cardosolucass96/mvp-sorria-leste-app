@@ -8,7 +8,9 @@ import type { ControlePlano } from '@/lib/helpers/planosAntigos';
 import { Button } from '@/components/ui';
 import ManutencaoOrto from './ManutencaoOrto';
 
-type Plano = ControlePlano & {agendamento?:number; status?:string};
+export type PlanoAgenda = ControlePlano & {montagem?:number;previsoes?:{dia:string;numero:number;beneficios:string[]}[];agendamento?:number; status?:string};
+
+type Plano=PlanoAgenda;
 
 export default function AgendaOrto({busca,ocupado,chegar}:{
   busca:string; ocupado:boolean; chegar:(p:Plano,id:number)=>void;
@@ -36,7 +38,7 @@ export default function AgendaOrto({busca,ocupado,chegar}:{
 
   const linhas=planos.filter(p=>p.inicioPrevisao && p.saldo && p.cliente.toLowerCase().includes(busca.toLowerCase()))
     .flatMap(p=>Array.from({length:p.saldo!},(_,idx)=>({
-      p,idx,dia:addDaysToClinicDateKey(p.inicioPrevisao,idx*30)
+      p,idx,dia:p.previsoes?.[idx]?.dia??addDaysToClinicDateKey(p.inicioPrevisao,idx*30)
     }))).sort((a,b)=>a.dia.localeCompare(b.dia));
   const meses=Array.from(new Set(linhas.map(l=>l.dia.slice(0,7))));
   const filtro=meses.includes(mes)?mes:'';
@@ -59,9 +61,11 @@ export default function AgendaOrto({busca,ocupado,chegar}:{
               <time dateTime={dia} className="tabular-nums">{dia.split('-').reverse().join('/')}</time>
               <div className="flex-1 min-w-48"><strong>{p.cliente}</strong>
                 <p className="text-muted-foreground">{p.plano} · Quitado · #{p.atendimento_id}</p>
+                {!!p.previsoes?.[idx]?.beneficios.length && <p className="text-primary">{p.previsoes[idx].beneficios.join(' · ')}</p>}
               </div>
               <span>Manutenção {p.total-p.saldo!+idx+1}/{p.total}</span>
-              {idx===0 && (p.visita ? <Link href={'/atendimentos/'+p.visita}>Em atendimento</Link> :
+              {idx===0 && (p.montagem ? <Link href={'/atendimentos/'+p.atendimento_id}>Aguardando montagem</Link> :
+                p.visita ? <Link href={'/atendimentos/'+p.visita}>Em atendimento</Link> :
                 p.status==='faltou' ? 'Reagendar na Agenda' : p.aberto ? 'Atendimento aberto' :
                 <Button disabled={ocupado} onClick={()=>p.agendamento?chegar(p,p.agendamento):setAtivo(p)}>Chegou</Button>)}
             </div>)}

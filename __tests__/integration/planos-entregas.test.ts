@@ -67,12 +67,14 @@ async function chegar() {
 }
 test.each([[1,6,300],[3,12,500]])('plano %i mantém uma venda e paga somente o executor de cada manutenção',async (proc,n,valor)=>{
   await venda(proc,valor);
+  await concluir(1,2);
+  expect(one("SELECT COUNT(*) n FROM comissoes WHERE tipo='execucao'").n).toBe(0);
   for(let i=1;i<=n;i++){
-    if(i>1) await chegar();
+    await chegar();
     expect(one("SELECT COUNT(*) n FROM comissoes WHERE tipo='execucao'").n).toBe(i-1);
-    await concluir(i,2+i%2);
+    await concluir(i+1,2+i%2);
     expect(one("SELECT usuario_id FROM comissoes WHERE tipo='execucao' ORDER BY id DESC LIMIT 1").usuario_id).toBe(2+i%2);
-    expect((await registrar(i)).status).toBeGreaterThanOrEqual(400);
+    expect((await registrar(i+1)).status).toBeGreaterThanOrEqual(400);
   }
   expect(one("SELECT COUNT(*) n FROM agendamentos WHERE status='pendente'").n).toBe(0);
   expect(one("SELECT COUNT(*) n, ROUND(SUM(valor_comissao),2) valor FROM comissoes WHERE tipo='execucao'")).toEqual({n,valor:valor/10});
@@ -96,7 +98,7 @@ test('falta, reagendamento, cancelamento e passagem de tempo preservam a sessão
   expect(outro.status).toBe(201);
   const cancel=await callRoute(alterar,'/api/agendamentos/2',{method:'PUT',body:{status:'cancelado',motivo_cancelamento:'Indisponível'}},ctx(2));
   expect(cancel.status).toBe(200);
-  expect(one('SELECT agendamento_id,numero FROM tratamento_retornos WHERE ativo=1')).toEqual({agendamento_id:3,numero:2});
+  expect(one('SELECT agendamento_id,numero FROM tratamento_retornos WHERE ativo=1')).toEqual({agendamento_id:3,numero:1});
   await chegar();
   expect(one('SELECT COUNT(*) n FROM tratamento_execucoes').n).toBe(1);
   await concluir(2,3);
@@ -113,20 +115,23 @@ test('a compra aparece uma vez em janeiro, sem repetir em fevereiro quando há e
   db.sqlite.exec(`UPDATE pagamentos SET created_at='2026-01-05T12:00:00Z';
     UPDATE itens_atendimento SET concluido_at=CASE WHEN id=1 THEN '2026-01-05T12:00:00Z' ELSE '2026-02-05T12:00:00Z' END;`);
   const mes=async(m:string,dia:string)=>(await listarPlanos(1,'2026-'+m+'-01','2026-'+m+'-'+dia)).find(p=>p.nome==='Manutenção Semestral');
-  expect(await mes('01','31')).toMatchObject({vendidos:1,contratado:300,recebido:300,realizadas:1,ativos:1,restantes:5,profissionais:'A (1)'});
-  expect(await mes('02','28')).toMatchObject({vendidos:0,contratado:0,recebido:0,realizadas:1,ativos:1,restantes:4,profissionais:'B (1)'});
+  expect(await mes('01','31')).toMatchObject({vendidos:1,contratado:300,recebido:300,realizadas:0,ativos:1,restantes:6,profissionais:null});
+  expect(await mes('02','28')).toMatchObject({vendidos:0,contratado:0,recebido:0,realizadas:1,ativos:1,restantes:5,profissionais:'B (1)'});
   expect((await listarPlanos(2,'2026-01-01','2026-01-31')).every(p=>p.vendidos===0 && p.realizadas===0)).toBe(true);
 });
 
-test('limpeza e clareamento são opcionais e têm saldo independente',async()=>{
+test('montagem não consome benefícios e clareamento fica para a última manutenção',async()=>{
   await venda(3,500);
-  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=2");
-  const registrarExtras=(extras:string[])=>callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{
-    item_ids:[1],descricao:'Testando os benefícios do plano',beneficios:{1:extras}}});
-  expect((await registrarExtras(['Clareamento','Clareamento'])).status).toBe(409);
-  expect((await registrarExtras(['Limpeza','Clareamento'])).status).toBe(201);
+  await concluir(1,2);
   await chegar();
-  expect(lerTratamento(one('SELECT etapas_valores FROM itens_atendimento WHERE id=2').etapas_valores)).toMatchObject({numero:2,limpezas:11,clareamento:0});
+  db.sqlite.exec("INSERT INTO termos_atendimento VALUES(2,'anexo:1',1,CURRENT_TIMESTAMP); UPDATE atendimentos SET status='em_execucao' WHERE id=2; UPDATE itens_atendimento SET executor_id=2 WHERE id=2");
+  const registrarExtras=(extras:string[])=>callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{
+    item_ids:[2],descricao:'Testando os benefícios do plano',beneficios:{2:extras}}});
+  expect((await registrarExtras(['Clareamento','Clareamento'])).status).toBe(409);
+  expect((await registrarExtras(['Clareamento'])).status).toBe(409);
+  expect((await registrarExtras(['Limpeza'])).status).toBe(201);
+  await chegar();
+  expect(lerTratamento(one('SELECT etapas_valores FROM itens_atendimento WHERE id=3').etapas_valores)).toMatchObject({numero:2,limpezas:11,clareamento:1});
   expect(one('SELECT COUNT(*) n FROM pagamentos').n).toBe(1);
   expect((await listarPlanos(1,getClinicDateKey(),getClinicDateKey())).find(p=>p.nome==='Pacote Orto Anual')).toMatchObject({vendidos:1,realizadas:1});
 });
@@ -150,7 +155,8 @@ test('abertura direta pela fila de orto vincula seis sessões à venda com desco
   const pular=await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[1],descricao:'Controle de sessão',avancos:{1:6}}});
   expect(pular.status).toBe(409);
   expect((await registrar(1)).status).toBe(201);
-  expect(one("SELECT valor_base,valor_comissao FROM comissoes WHERE tipo='execucao'")).toEqual({valor_base:40,valor_comissao:4});
+  expect(one("SELECT COUNT(*) n FROM comissoes WHERE tipo='execucao'").n).toBe(0);
+  expect(one('SELECT numero FROM tratamento_retornos').numero).toBe(1);
 });
 
 test('duas etapas na mesma visita e remuneração somente na entrega',async()=>{
@@ -323,17 +329,18 @@ describe('Planos de Ortodontia antigos',()=>{
     expect((await operar({acao:'manutencao',saldo:2,termo:'anexo:1'})).status).toBe(200);
     const extras=()=>lerTratamento(one('SELECT etapas_valores FROM itens_atendimento ORDER BY id DESC LIMIT 1').etapas_valores)?.extras;
     expect(extras()).toContain('Profilaxia');
-    expect(extras()?.includes('Contenção inferior')).toBe(proc===5);
+    expect(extras()).toEqual(['Profilaxia']);
     expect(extras()).not.toContain('Limpeza profunda');
     db.sqlite.exec('UPDATE itens_atendimento SET executor_id=2 WHERE id=2');
     const registro=await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{
-      item_ids:[2],descricao:'Registro de manutenção de teste',beneficios:{2:['Clareamento','Profilaxia']}}});
+      item_ids:[2],descricao:'Registro de manutenção de teste',beneficios:{2:['Profilaxia']}}});
     expect(registro.status).toBe(201);
     const {addDaysToClinicDateKey}=await import('@/lib/time');
     expect((await saldo()).proxima).toBe(addDaysToClinicDateKey(getClinicDateKey(),30));
     expect((await operar({acao:'manutencao',saldo:1,termo:'anexo:1'})).status).toBe(200);
     expect(extras()).toContain('Limpeza profunda');
-    expect(extras()).not.toContain('Clareamento');
+    expect(extras()).toContain('Clareamento');
+    expect(extras()?.includes('Contenção inferior')).toBe(proc===5);
   });
 });
 
@@ -343,9 +350,36 @@ test('Agenda prevê o saldo da compra e reaproveita o termo na manutenção',asy
   db.sqlite.exec("UPDATE itens_atendimento SET concluido_at='2026-12-28 14:00:00' WHERE id=1");
   const {GET}=await import('@/app/api/ortodontia/planos/route');
   const r=await callRoute(GET,'/api/ortodontia/planos?agenda=1',{});
-  expect(r.data).toMatchObject([{saldo:5,total:6,agendamento:1}]);
+  expect(r.data).toMatchObject([{saldo:6,total:6,agendamento:1}]);
   const res=await callRoute(chegou,'/api/agendamentos/1/chegou',{method:'POST',body:{via_agenda:true,agendamento_ids:[1]}},ctx(1));
   expect(res.status).toBe(201);
   expect(one('SELECT status FROM atendimentos WHERE id=2').status).toBe('em_execucao');
   expect(one('SELECT documento FROM termos_atendimento WHERE atendimento_id=2').documento).toBe('anexo:1');
+});
+
+test.each(['PLANO ANUAL','Pacote Anual Prime','PLANO SEMESTRAL'])('ficha prevê %s desde a quitação, sem reserva',async nome=>{
+  db.sqlite.prepare('UPDATE procedimentos SET nome=? WHERE id=3').run(nome);
+  await venda(3,500);
+  const {GET}=await import('@/app/api/ortodontia/planos/route');
+  const ficha=async(id=1)=>(await callRoute<{saldo:number;visita:number;previsoes:{dia:string;beneficios:string[]}[]}[]>(
+    GET,'/api/ortodontia/planos?agenda=1&cliente_id='+id,{})).data;
+  db.sqlite.exec("UPDATE pagamentos SET created_at='2026-01-01 12:00:00'; UPDATE itens_atendimento SET valor_pago=200");
+  expect(await ficha()).toEqual([]);
+  db.sqlite.exec("UPDATE itens_atendimento SET valor_pago=500");
+  expect(await ficha(2)).toEqual([]);
+  const total=nome.includes('SEMESTRAL')?6:12;
+  const [plano]=await ficha();
+  expect(plano.previsoes).toHaveLength(total);
+  expect(plano.previsoes[0].dia).toBe('2026-01-31');
+  expect(plano.previsoes[0].beneficios).not.toContain('Clareamento');
+  if(total===12) expect(plano.previsoes[11].beneficios).toEqual(expect.arrayContaining(['Profilaxia','Clareamento','Limpeza profunda']));
+  expect(plano.previsoes[total-1].beneficios.includes('Remoção')).toBe(nome.endsWith('Prime'));
+  expect(one('SELECT count(*) n FROM agendamentos').n).toBe(0);
+  await concluir(1,2);
+  db.sqlite.exec("UPDATE tratamento_execucoes SET concluido_em='2026-01-08 12:00:00'");
+  expect((await ficha())[0].previsoes[0].dia).toBe('2026-02-07');
+  await chegar();
+  expect(await ficha()).toMatchObject([{visita:2,saldo:total}]);
+  await concluir(2,2);
+  expect(await ficha()).toMatchObject([{saldo:total-1}]);
 });

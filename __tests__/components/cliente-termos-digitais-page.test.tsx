@@ -90,7 +90,7 @@ jest.mock('@/components/ui', () => ({
     activeTab,
     onTabChange,
   }: {
-    tabs: Array<{ key: string; label: string }>;
+    tabs: Array<{ key: string; label: string; count?: number }>;
     activeTab: string;
     onTabChange: (value: string) => void;
   }) => (
@@ -102,7 +102,7 @@ jest.mock('@/components/ui', () => ({
           aria-pressed={activeTab === tab.key}
           onClick={() => onTabChange(tab.key)}
         >
-          {tab.label}
+          {tab.label}{tab.key==='agendamentos' && tab.count}
         </button>
       ))}
     </div>
@@ -238,6 +238,7 @@ describe('ClienteDetalhePage', () => {
     }) as jest.Mock;
 
     mockUnitFetch.mockImplementation(async (input: string, init?: RequestInit) => {
+      if(input.startsWith('/api/ortodontia/planos')) return jsonResponse([]);
       if (input.startsWith('/api/agendamentos')) {
         return jsonResponse([]);
       }
@@ -307,6 +308,23 @@ describe('ClienteDetalhePage', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('mostra as previsões e o benefício final na ficha sem contar duas vezes o retorno agendado',async()=>{
+    const anterior=mockUnitFetch.getMockImplementation()!;
+    mockUnitFetch.mockImplementation(async (url:string,init?:RequestInit)=>{
+      if(url==='/api/ortodontia/planos?agenda=1&cliente_id=10') return jsonResponse([{
+        cliente_id:10,plano:'PLANO ANUAL',raiz:15,agendamento:22,total:12,saldo:2,atendimento_id:8,
+        previsoes:[{numero:11,dia:'2027-01-01',beneficios:['Profilaxia']},{numero:12,dia:'2027-01-31',beneficios:['Clareamento']}]
+      }]);
+      if(url.startsWith('/api/agendamentos?')) return jsonResponse([{id:22,status:'pendente',tipo:'procedimento'}]);
+      return anterior(url,init);
+    });
+    render(<ClienteDetalhePage params={Promise.resolve({id:'10'})}/>);
+    fireEvent.click(await screen.findByRole('button',{name:/Agendamentos.*2/}));
+    expect(await screen.findByText('Manutenção 12/12')).toBeVisible();
+    expect(screen.getByText('31/01/2027')).toBeVisible();
+    expect(screen.getByText('Clareamento')).toBeVisible();
   });
 
   it('permite orçar apenas o procedimento com saldo de uma visita encerrada da unidade atual', async () => {

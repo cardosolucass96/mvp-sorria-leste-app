@@ -1,6 +1,7 @@
 'use client';
 import { idadeNoTermo, lerResponsavel, erroResponsavel } from '@/lib/helpers/responsavelTermo';
 import VerificarAssinatura, { useAtualizarAssinaturas, useSincronizarPendentes } from '@/components/domain/VerificarAssinatura';
+import AgendaPlanoCliente, {useAgendaPlanoCliente} from '@/components/domain/AgendaPlanoCliente';
 import TratamentosCliente from '@/components/domain/TratamentosCliente';
 
 import { useOrcamentoAberto } from '@/components/domain/useOrcamentoAberto';
@@ -368,6 +369,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
   const [modalPagamento, setModalPagamento] = useState<Pagamento | null>(null);
   const [pagamentoParaCancelar, setPagamentoParaCancelar] = useState<PagamentoParaCancelar | null>(null);
   const [vinculos, setVinculos] = useState<VinculoCliente[]>([]);
+  const agendaPlano=useAgendaPlanoCliente(id,!!currentUnidade && hasRole(['admin','atendente']));
   const [agendamentos, setAgendamentos] = useState<AgendamentoCompleto[]>([]);
   const [followups, setFollowups] = useState<FollowupTarefaCompleta[]>([]);
   const [modalAddVinculo, setModalAddVinculo] = useState(false);
@@ -1982,7 +1984,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     { key: 'atendimentos', label: 'Atendimentos', count: ficha?.atendimentos.length },
     { key: 'procedimentos', label: 'Procedimentos', count: (ficha?.procedimentos.length ?? 0) + (ficha?.procedimentos_agendados?.length ?? 0) },
     { key: 'pagamentos', label: 'Pagamentos', count: ficha?.pagamentos.filter(p => !p.cancelado).length },
-    { key: 'agendamentos', label: 'Agendamentos', count: agendamentos.length },
+    { key: 'agendamentos', label: 'Agendamentos', count: agendamentos.length + agendaPlano.planos.reduce((n,p)=>
+      n+(p.previsoes?.length??0)-(p.agendamento && agendamentos.some(a=>a.id===p.agendamento)?1:0),0) },
     { key: 'prontuario', label: 'Prontuário', count: ficha?.prontuarios.length },
     { key: 'anexos', label: 'Anexos' },
     { key: 'historico', label: 'Histórico', count: ficha?.historico.length },
@@ -2607,7 +2610,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               <Plus className="w-4 h-4 mr-1.5" /> Novo Agendamento
             </Button>
           </div>
-          {!agendamentos.length ? (
+          <AgendaPlanoCliente key={id+'-'+currentUnidade} {...agendaPlano}/>
+          {!agendamentos.length ? agendaPlano.planos.length || agendaPlano.erro ? null : (
             <p className="text-center py-8 text-muted">Nenhum agendamento registrado</p>
           ) : (
             <table className="detail-table">
