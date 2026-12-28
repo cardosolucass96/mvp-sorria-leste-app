@@ -7,17 +7,30 @@ export function buscaCliente(termo: string, restrito: boolean, alias: '' | 'c.' 
     campos.push(alias + 'cpf', alias + 'telefone');
     if (!alias) campos.push('email');
   }
-  const partes = campos.map(campo => `${campo} LIKE ? ESCAPE '!'`);
-  const params = campos.map(() => like);
-  // O LIKE do SQLite não trata acentos. O padrão continua parametrizado.
+  // D1 limita cada padrão LIKE ou GLOB a 50 bytes, incluindo os curingas.
+  const curto = new TextEncoder().encode(like).length <= 50;
+  const partes = campos.map(campo => curto
+    ? `${campo} LIKE ? ESCAPE '!'`
+    : `instr(LOWER(${campo}), ?) > 0`);
+  const params = campos.map(() => curto ? like : texto.toLowerCase());
+
+  // Remover acentos do campo em grupos pequenos evita padrões expansivos
+  // e expressões profundas. Só as letras relevantes à consulta precisam de conversão.
   const nome = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (/[aeioucn]/.test(nome) && !/[?*\[\]]/.test(nome)) {
-    const letras: Record<string, string> = {
-      a: 'aáàâãäÁÀÂÃÄ', e: 'eéêèëÉÊÈË', i: 'iíìîïÍÌÎÏ',
-      o: 'oóôõòöÓÔÕÒÖ', u: 'uúùûüÚÙÛÜ', c: 'cçÇ', n: 'nñÑ',
-    };
-    partes.push(`LOWER(${alias}nome) GLOB ?`);
-    params.push('*' + nome.replace(/[aeioucn]/g, letra => '[' + letras[letra] + ']') + '*');
+  const acentos = { a: 'áàâãä', e: 'éêèë', i: 'íìîï', o: 'óôõòö', u: 'úùûü', c: 'ç', n: 'ñ' };
+  let origem = '';
+  let coluna = `LOWER(${alias}nome)`;
+  for (const [letra, variantes] of Object.entries(acentos)) {
+    if (!nome.includes(letra)) continue;
+    for (const variante of variantes + variantes.toUpperCase()) {
+      coluna = `replace(${coluna}, '${variante}', '${letra}')`;
+    }
+    origem = ` FROM (SELECT ${coluna} AS normalizado${origem})`;
+    coluna = 'normalizado';
+  }
+  if (origem) {
+    partes.push(`(SELECT instr(normalizado, ?)${origem}) > 0`);
+    params.push(nome);
   }
   const digitos = texto.replace(/\D/g, '');
   if (!restrito && digitos && /^[\d\s()+./-]+$/.test(texto)) {
