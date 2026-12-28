@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -362,7 +364,10 @@ export default function FechamentoCaixaPage() {
   const readOnly = meta?.status === 'fechado';
   const dirty = JSON.stringify(draft) !== savedDraftJson;
 
+  const ultimaConsulta = useRef(0);
+  const [falhaConsulta, setFalhaConsulta] = useState(false);
   const fetchData = useCallback(async (date: string) => {
+    const pedido = ++ultimaConsulta.current;
     setLoading(true);
     setError('');
     try {
@@ -373,6 +378,9 @@ export default function FechamentoCaixaPage() {
       }
 
       const typed = data as FechamentoCaixaResponse;
+      if (pedido !== ultimaConsulta.current) return;
+      if (!typed?.fechamento || !typed.resultado?.resumo || !Array.isArray(typed.resultado.dentistas)) throw new Error('Resposta inválida');
+      setFalhaConsulta(false);
       setMeta(typed.fechamento);
       setBase(typed.base);
       setResultado(typed.resultado);
@@ -381,10 +389,12 @@ export default function FechamentoCaixaPage() {
       setSavedDraftJson(JSON.stringify(typed.draft));
       setExpanded(new Set(typed.resultado.dentistas.filter((item) => item.manualmente_editado).map((item) => item.usuario_id)));
     } catch (fetchError) {
+      if (pedido !== ultimaConsulta.current) return;
+      setFalhaConsulta(true);
       console.error('Erro ao buscar fechamento de caixa:', fetchError);
       setError(fetchError instanceof Error ? fetchError.message : 'Erro ao carregar fechamento de caixa');
     } finally {
-      setLoading(false);
+      if (pedido === ultimaConsulta.current) setLoading(false);
     }
   }, [unitFetch]);
 
@@ -1090,6 +1100,7 @@ export default function FechamentoCaixaPage() {
     return null;
   }
 
+  if (!loading && falhaConsulta) return <FalhaConsulta dados="o fechamento de caixa" repetir={() => fetchData(selectedDate)} />;
   if (loading || !resultado || !meta) {
     return <LoadingState text="Carregando fechamento de caixa..." />;
   }

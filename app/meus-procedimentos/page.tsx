@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import { useAuth } from '@/contexts/AuthContext';
 import { ClipboardList, Search, Activity, FileText, Layers3, ListTree } from 'lucide-react';
-import { PageHeader, StatCard, Badge, LoadingState, Tabs, Alert, Table, Button, Input, Select } from '@/components/ui';
+import { PageHeader, StatCard, Badge, LoadingState, Tabs, Table, Button, Input, Select } from '@/components/ui';
 import type { TableColumn } from '@/components/ui/Table';
 import { StatusBadge, ProntuarioDrawer } from '@/components/domain';
 import { formatarData, formatarDentes, formatarMoeda } from '@/lib/utils/formatters';
@@ -47,6 +49,7 @@ export default function MeusProcedimentosPage() {
   const unitFetch = useUnitFetch();
   const [procedimentos, setProcedimentos] = useState<Procedimento[]>([]);
   const [loading, setLoading] = useState(true);
+  const pedidoAtual = useRef(0);
   const [error, setError] = useState('');
   const [filtro, setFiltro] = useState<string>('todos');
   const [drawerClienteId, setDrawerClienteId] = useState<number | null>(null);
@@ -59,15 +62,20 @@ export default function MeusProcedimentosPage() {
   const carregarProcedimentos = useCallback(async () => {
     if (!user) return;
     
+    const pedido = ++pedidoAtual.current;
     try {
       const res = await unitFetch(`/api/meus-procedimentos?usuario_id=${user.id}`);
       const data = await res.json();
+      if (pedido !== pedidoAtual.current) return;
+      if (!res.ok || !(Array.isArray(data))) throw new Error('Resposta inválida');
+      setError('');
       setProcedimentos(data);
     } catch (error) {
+      if (pedido !== pedidoAtual.current) return;
       console.error('Erro ao carregar procedimentos:', error);
       setError('Erro ao carregar procedimentos');
     } finally {
-      setLoading(false);
+      if (pedido === pedidoAtual.current) setLoading(false);
     }
   }, [user, unitFetch]);
 
@@ -178,9 +186,10 @@ export default function MeusProcedimentosPage() {
     return <LoadingState mode="spinner" text="Carregando..." />;
   }
 
+  if (error) return <FalhaConsulta dados="os procedimentos" repetir={carregarProcedimentos} />;
+
   return (
     <div className="space-y-6">
-      {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}
 
       <PageHeader
         title="Meus Procedimentos"

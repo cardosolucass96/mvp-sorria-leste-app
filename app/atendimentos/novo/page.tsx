@@ -1,5 +1,7 @@
 'use client';
 
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -127,17 +129,24 @@ function NovoAtendimentoForm() {
     errorRef.current.focus({ preventScroll: true });
   }, [error, errorSequence]);
 
-  // Busca clientes via API
+  const buscaAtual = useRef(0);
+  const [falhaClientes, setFalhaClientes] = useState(false);
   const buscarClientes = useCallback(async (termo: string) => {
+    const pedido = ++buscaAtual.current;
     setLoadingClientes(true);
     try {
       const params = new URLSearchParams({ limit: '10', ordem: 'recente' });
       if (termo) params.set('busca', termo);
-      const res = await fetch(`/api/clientes?${params}`);
+      const res = await apiFetch(`/api/clientes?${params}`);
       const data = await res.json();
-      setClientes(data.clientes ?? []);
+      if (pedido !== buscaAtual.current) return;
+      if (!res.ok || !Array.isArray(data?.clientes)) throw new Error('Resposta inválida');
+      setFalhaClientes(false);
+      setClientes(data.clientes);
+    } catch {
+      if (pedido === buscaAtual.current) setFalhaClientes(true);
     } finally {
-      setLoadingClientes(false);
+      if (pedido === buscaAtual.current) setLoadingClientes(false);
     }
   }, []);
 
@@ -491,6 +500,8 @@ function NovoAtendimentoForm() {
               <div className="border rounded-lg divide-y max-h-60 overflow-y-auto">
                 {loadingClientes ? (
                   <div className="p-4 text-center text-sm text-muted">Buscando...</div>
+                ) : falhaClientes ? (
+                  <FalhaConsulta dados="os clientes" repetir={() => buscarClientes(buscaCliente)} />
                 ) : clientes.length === 0 ? (
                   <div className="p-4 text-center text-sm text-muted">Nenhum cliente encontrado</div>
                 ) : (

@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
+import { useRef, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import { useRouter } from 'next/navigation';
 import { Banknote, DollarSign, Wrench } from 'lucide-react';
-import { PageHeader, Alert, StatCard, Badge, Tabs, Table, LoadingState, Button, FilterBar } from '@/components/ui';
+import { PageHeader, StatCard, Badge, Tabs, Table, LoadingState, Button, FilterBar } from '@/components/ui';
 import type { TableColumn } from '@/components/ui/Table';
 import { formatarMoeda, formatarData } from '@/lib/utils/formatters';
 import usePageTitle from '@/lib/utils/usePageTitle';
@@ -61,6 +63,7 @@ export default function ComissoesPage() {
   const [resumo, setResumo] = useState<ResumoComissao[]>([]);
   const [detalhes, setDetalhes] = useState<ComissoesData | null>(null);
   const [loading, setLoading] = useState(true);
+  const pedidoAtual = useRef(0);
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState<'resumo' | 'detalhes'>('resumo');
   const [filtroUsuario, setFiltroUsuario] = useState<string>('');
@@ -74,10 +77,11 @@ export default function ComissoesPage() {
       return;
     }
     carregarDados();
-  }, [user, viewMode, filtroUsuario, filtroDataInicio, filtroDataFim]);
+  }, [user, viewMode, filtroUsuario, filtroDataInicio, filtroDataFim, unitFetch, isAdmin]);
 
   async function carregarDados() {
     setLoading(true);
+    const pedido = ++pedidoAtual.current;
     try {
       const params = new URLSearchParams();
       
@@ -89,17 +93,24 @@ export default function ComissoesPage() {
         params.append('resumo', 'true');
         const response = await unitFetch(`/api/comissoes?${params}`);
         const data = await response.json();
+        if (pedido !== pedidoAtual.current) return;
+        if (!response.ok || !(Array.isArray(data))) throw new Error('Resposta inválida');
+        setError('');
         setResumo(data);
       } else {
         const response = await unitFetch(`/api/comissoes?${params}`);
         const data = await response.json();
+        if (pedido !== pedidoAtual.current) return;
+        if (!response.ok || !(Array.isArray(data?.comissoes) && data?.totais)) throw new Error('Resposta inválida');
+        setError('');
         setDetalhes(data);
       }
     } catch (error) {
+      if (pedido !== pedidoAtual.current) return;
       console.error('Erro ao carregar comissões:', error);
       setError('Erro ao carregar comissões');
     } finally {
-      setLoading(false);
+      if (pedido === pedidoAtual.current) setLoading(false);
     }
   }
 
@@ -154,9 +165,10 @@ export default function ComissoesPage() {
 
   if (loading) return <LoadingState />;
 
+  if (error) return <FalhaConsulta dados="as comissões" repetir={carregarDados} />;
+
   return (
     <div className="space-y-6">
-      {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}
 
       <PageHeader title="Comissões" icon={<Banknote className="w-7 h-7" />} />
 

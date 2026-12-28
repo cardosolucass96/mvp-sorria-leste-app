@@ -1,4 +1,6 @@
 'use client';
+
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
 import { getClinicDateKey } from '@/lib/time';
 
 import { useEffect, useState, useRef } from 'react';
@@ -131,11 +133,13 @@ export default function ExecucaoProcedimentoPage() {
     setConfirmDialog({ ...cfg, isOpen: true });
 
   // Procedimentos disponíveis (para adicionar novo)
+  const [falhaProcedimentos, setFalhaProcedimentos] = useState(false);
   const [procedimentos, setProcedimentos] = useState<Procedimento[]>([]);
   const [showNovoProcedimento, setShowNovoProcedimento] = useState(false);
   const [novoProcId, setNovoProcId] = useState('');
 
   // Anexos
+  const [falhaAnexos, setFalhaAnexos] = useState(false);
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [enviandoAnexo, setEnviandoAnexo] = useState(false);
   const [descricaoAnexo, setDescricaoAnexo] = useState('');
@@ -205,13 +209,27 @@ export default function ExecucaoProcedimentoPage() {
   }
 
   async function carregarProcedimentos() {
-    const res = await fetch('/api/procedimentos');
-    setProcedimentos(await res.json());
+    try {
+      const res = await fetch('/api/procedimentos');
+      const lista = await res.json();
+      if (!res.ok || !Array.isArray(lista)) throw new Error('Resposta inválida');
+      setProcedimentos(lista);
+      setFalhaProcedimentos(false);
+    } catch {
+      setFalhaProcedimentos(true);
+    }
   }
 
   async function carregarAnexos() {
-    const res = await unitFetch(`/api/execucao/item/${params.id}/anexos`);
-    setAnexos(await res.json());
+    try {
+      const res = await unitFetch(`/api/execucao/item/${params.id}/anexos`);
+      const lista = await res.json();
+      if (!res.ok || !Array.isArray(lista)) throw new Error('Resposta inválida');
+      setAnexos(lista);
+      setFalhaAnexos(false);
+    } catch {
+      setFalhaAnexos(true);
+    }
   }
 
   async function carregarProntuario() {
@@ -589,6 +607,8 @@ export default function ExecucaoProcedimentoPage() {
         breadcrumb={[{ label: 'Execução', href: '/execucao' }, { label: item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome }]}
       />
 
+      {falhaProcedimentos && <FalhaConsulta dados="os procedimentos" repetir={carregarProcedimentos} />}
+      {falhaAnexos && <FalhaConsulta dados="os anexos" repetir={carregarAnexos} />}
       {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}
 
       {falhaProntuario && <Button variant="secondary" onClick={carregarProntuario} disabled={carregandoProntuario}>Tentar carregar prontuário novamente</Button>}

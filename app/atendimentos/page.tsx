@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
+import { useRef, useState, useEffect, useCallback } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 import Link from 'next/link';
 import { ClipboardList, Clock } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import LoadingState from '@/components/ui/LoadingState';
-import Alert from '@/components/ui/Alert';
 import Table, { TableColumn } from '@/components/ui/Table';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -44,12 +45,14 @@ export default function AtendimentosPage() {
   const unitFetch = useUnitFetch();
   const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
   const [loading, setLoading] = useState(true);
+  const pedidoAtual = useRef(0);
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState<'kanban' | 'lista'>('kanban');
   const [busca, setBusca] = useState('');
   const [filtroPeriodo, setFiltroPeriodo] = useState('hoje_ou_fluxo');
   const [filtroStatus, setFiltroStatus] = useState<string>('');
   const carregarAtendimentos = useCallback(async () => {
+    const pedido = ++pedidoAtual.current;
     try {
       const params = new URLSearchParams();
       if (filtroPeriodo) params.append('periodo', filtroPeriodo);
@@ -58,12 +61,16 @@ export default function AtendimentosPage() {
       
       const res = await unitFetch(`/api/atendimentos?${params}`);
       const data = await res.json();
+      if (pedido !== pedidoAtual.current) return;
+      if (!res.ok || !(Array.isArray(data))) throw new Error('Resposta inválida');
+      setError('');
       setAtendimentos(data);
     } catch (error) {
+      if (pedido !== pedidoAtual.current) return;
       console.error('Erro ao carregar atendimentos:', error);
       setError('Erro ao carregar atendimentos');
     } finally {
-      setLoading(false);
+      if (pedido === pedidoAtual.current) setLoading(false);
     }
   }, [busca, filtroPeriodo, filtroStatus, unitFetch]);
 
@@ -103,7 +110,6 @@ export default function AtendimentosPage() {
 
   return (
     <div className="space-y-6">
-      {error && <Alert type="error" dismissible onDismiss={() => setError('')}>{error}</Alert>}
 
       <PageHeader
         title="Atendimentos"
@@ -164,75 +170,77 @@ export default function AtendimentosPage() {
         </form>
       </div>
 
-      {/* Kanban */}
-      {viewMode === 'kanban' && (
-        <div className="flex gap-4 overflow-x-auto pb-4">
-          {kanbanStatuses.map((status) => {
-            const cfg = STATUS_CONFIG[status];
-            return (
-              <div key={status} className="flex-shrink-0 w-72 bg-surface-muted rounded-lg">
-                <div className={`p-3 rounded-t-lg ${cfg.bgCor}`}>
-                  <div className="flex justify-between items-center">
-                    <h3 className={`font-semibold ${cfg.cor}`}>{cfg.label}</h3>
-                    <span className={`text-sm px-2 py-0.5 rounded-full ${cfg.bgCor} ${cfg.cor}`}>
-                      {atendimentosPorStatus[status].length}
-                    </span>
+      {error ? <FalhaConsulta dados="os atendimentos" repetir={carregarAtendimentos} /> : (<>
+        {/* Kanban */}
+        {viewMode === 'kanban' && (
+          <div className="flex gap-4 overflow-x-auto pb-4">
+            {kanbanStatuses.map((status) => {
+              const cfg = STATUS_CONFIG[status];
+              return (
+                <div key={status} className="flex-shrink-0 w-72 bg-surface-muted rounded-lg">
+                  <div className={`p-3 rounded-t-lg ${cfg.bgCor}`}>
+                    <div className="flex justify-between items-center">
+                      <h3 className={`font-semibold ${cfg.cor}`}>{cfg.label}</h3>
+                      <span className={`text-sm px-2 py-0.5 rounded-full ${cfg.bgCor} ${cfg.cor}`}>
+                        {atendimentosPorStatus[status].length}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-2 space-y-2 max-h-[60vh] overflow-y-auto">
+                    {atendimentosPorStatus[status].length === 0 ? (
+                      <div className="p-4 text-center text-sm text-muted-foreground">Nenhum atendimento</div>
+                    ) : (
+                      atendimentosPorStatus[status].map((atendimento) => {
+                        const inicioEtapa = atendimento.status === 'em_execucao' && atendimento.liberado_em
+                          ? atendimento.liberado_em
+                          : atendimento.created_at;
+                        return (
+                          <Link key={atendimento.id} href={`/atendimentos/${atendimento.id}`}
+                            className="block rounded-lg border border-border bg-card p-3 shadow-sm transition-all hover:bg-accent/35 hover:shadow-md">
+                            <div className="font-medium text-foreground mb-1">{atendimento.cliente_nome}</div>
+                            {atendimento.procedimentos_resumo && (
+                              <div className="mb-1 truncate text-xs text-muted-foreground" title={atendimento.procedimentos_resumo}>
+                                🦷 {atendimento.procedimentos_resumo}
+                              </div>
+                            )}
+                            {atendimento.executores_resumo && (
+                              <div className="text-xs text-muted mb-1 truncate" title={atendimento.executores_resumo}>
+                                👤 {atendimento.executores_resumo}
+                              </div>
+                            )}
+                            <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+                              <span>#{atendimento.id}</span>
+                              <span className="flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                <ElapsedTime inicio={inicioEtapa} />
+                              </span>
+                            </div>
+                          </Link>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
-                <div className="p-2 space-y-2 max-h-[60vh] overflow-y-auto">
-                  {atendimentosPorStatus[status].length === 0 ? (
-                    <div className="p-4 text-center text-sm text-muted-foreground">Nenhum atendimento</div>
-                  ) : (
-                    atendimentosPorStatus[status].map((atendimento) => {
-                      const inicioEtapa = atendimento.status === 'em_execucao' && atendimento.liberado_em
-                        ? atendimento.liberado_em
-                        : atendimento.created_at;
-                      return (
-                        <Link key={atendimento.id} href={`/atendimentos/${atendimento.id}`}
-                          className="block rounded-lg border border-border bg-card p-3 shadow-sm transition-all hover:bg-accent/35 hover:shadow-md">
-                          <div className="font-medium text-foreground mb-1">{atendimento.cliente_nome}</div>
-                          {atendimento.procedimentos_resumo && (
-                            <div className="mb-1 truncate text-xs text-muted-foreground" title={atendimento.procedimentos_resumo}>
-                              🦷 {atendimento.procedimentos_resumo}
-                            </div>
-                          )}
-                          {atendimento.executores_resumo && (
-                            <div className="text-xs text-muted mb-1 truncate" title={atendimento.executores_resumo}>
-                              👤 {atendimento.executores_resumo}
-                            </div>
-                          )}
-                          <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                            <span>#{atendimento.id}</span>
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              <ElapsedTime inicio={inicioEtapa} />
-                            </span>
-                          </div>
-                        </Link>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        )}
+
+        {/* Lista */}
+        {viewMode === 'lista' && (
+          <Table
+            columns={listaColumns}
+            data={atendimentos}
+            keyExtractor={(a) => a.id}
+            emptyMessage="Nenhum atendimento encontrado"
+            caption="Atendimentos"
+          />
+        )}
+
+        <div className="text-sm text-muted">
+          Total: {atendimentos.length} atendimento(s)
         </div>
-      )}
-
-      {/* Lista */}
-      {viewMode === 'lista' && (
-        <Table
-          columns={listaColumns}
-          data={atendimentos}
-          keyExtractor={(a) => a.id}
-          emptyMessage="Nenhum atendimento encontrado"
-          caption="Atendimentos"
-        />
-      )}
-
-      <div className="text-sm text-muted">
-        Total: {atendimentos.length} atendimento(s)
-      </div>
+      </>)}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 'use client';
 
+import FalhaConsulta from '@/components/ui/FalhaConsulta';
+
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { apiFetch } from '@/lib/utils/apiFetch';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Cliente } from '@/lib/types';
@@ -37,6 +40,7 @@ export default function ClientesPage() {
     setConfirmDialog({ ...config, isOpen: true });
   };
 
+  const [falhaBusca, setFalhaBusca] = useState(false);
   const ultimaBusca = useRef(0);
   const loadClientes = async (searchTerm = '', pageNum = 1) => {
     const pedido = ++ultimaBusca.current;
@@ -45,15 +49,17 @@ export default function ClientesPage() {
       const params = new URLSearchParams({ page: String(pageNum) });
       if (searchTerm) params.set('busca', searchTerm);
 
-      const response = await fetch(`/api/clientes?${params}`);
+      const response = await apiFetch(`/api/clientes?${params}`);
       const data = await response.json();
       if (pedido !== ultimaBusca.current) return;
+      if (!response.ok || !Array.isArray(data?.clientes)) throw new Error('Resposta inválida');
+      setFalhaBusca(false);
       setClientes(data.clientes);
       setTotal(data.total);
       setTotalPages(data.totalPages);
       if (data.limit) setLimit(data.limit);
     } catch {
-      if (pedido === ultimaBusca.current) setError('Erro ao carregar clientes');
+      if (pedido === ultimaBusca.current) setFalhaBusca(true);
     } finally {
       if (pedido === ultimaBusca.current) setIsLoading(false);
     }
@@ -199,22 +205,28 @@ export default function ClientesPage() {
         placeholder="Buscar por nome, CPF, telefone ou email..."
       />
 
-      {/* Tabela */}
-      <Table
-        columns={columns}
-        data={clientes}
-        loading={isLoading}
-        keyExtractor={(c) => c.id}
-        emptyMessage={busca ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}
-        caption="Lista de clientes"
-      />
+      {falhaBusca && !isLoading ? (
+        <FalhaConsulta dados="os clientes" repetir={() => loadClientes(busca, page)} />
+      ) : (
+        <>
+          {/* Tabela */}
+          <Table
+            columns={columns}
+            data={clientes}
+            loading={isLoading}
+            keyExtractor={(c) => c.id}
+            emptyMessage={busca ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}
+            caption="Lista de clientes"
+          />
 
-      <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
+          <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
 
-      {!isLoading && total > 0 && (
-        <p className="text-sm text-muted text-center">
-          {((page - 1) * limit) + 1}–{Math.min(page * limit, total)} de {total} cliente(s)
-        </p>
+          {!isLoading && total > 0 && (
+            <p className="text-sm text-muted text-center">
+              {((page - 1) * limit) + 1}–{Math.min(page * limit, total)} de {total} cliente(s)
+            </p>
+          )}
+        </>
       )}
 
       <ConfirmDialog
