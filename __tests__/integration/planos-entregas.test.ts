@@ -200,8 +200,8 @@ test('editor mantém sessões existentes, inclui novas e respeita desativação'
   expect((await tratamentoDoCadastro(proc))?.etapas).toEqual(['Prova','Entrega']);
   expect((await salvar([])).status).toBe(200);
   expect(await tratamentoDoCadastro(proc)).toBeNull();
-  expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=1').n).toBe(6);
-  expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=3').n).toBe(12);
+  expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=1').n).toBe(7);
+  expect(one('SELECT COUNT(*) n FROM procedimento_etapas_modelo WHERE procedimento_id=3').n).toBe(13);
 });
 
 test('procedimento novo e renomeado leva as sessões do editor à evolução e aos retornos', async () => {
@@ -413,4 +413,24 @@ test('chegada pela ficha exige vínculo e encaminha somente a sessão para a fil
   expect((await abrir(1)).data).toMatchObject({categoria_id:2,status:'em_execucao'});
   expect((await abrir(1)).status).not.toBe(201);
   expect(one('SELECT count(*) n FROM pagamentos').n).toBe(1);
+});
+
+test('catálogo já instalado recebe montagem e benefícios, sem duplicar ou reescrever alterações posteriores',async()=>{
+  db.sqlite.exec(`CREATE TABLE catalogo_sessoes_v1(id INTEGER PRIMARY KEY,aplicado INTEGER);
+    INSERT INTO procedimentos(id,nome,valor) VALUES (4,'Pacote Anual Prime',840),(5,'plano semestral',300),(6,'Pacote Orto Semestral',300);
+    INSERT INTO procedimento_etapas_modelo(id,procedimento_id,nome,ordem) VALUES (99,3,'Manutenção 1',0)`);
+  const {preencherSessoes,tratamentoDoCadastro}=await import('@/lib/helpers/sessoesCatalogo');
+  await preencherSessoes();
+  const etapa=(proc:number,idx:number)=>one('SELECT nome FROM procedimento_etapas_modelo WHERE procedimento_id='+proc+' AND ordem='+idx).nome;
+  expect(etapa(3,0)).toBe('Montagem do aparelho');
+  expect(etapa(3,12)).toContain('Clareamento');
+  expect(etapa(4,12)).toContain('Contenção inferior');
+  expect(etapa(5,6)).toBe('Manutenção 6');
+  expect(etapa(6,6)).toBe('Manutenção 6 · Profilaxia');
+  db.sqlite.exec("UPDATE procedimento_etapas_modelo SET nome='Manutenção personalizada' WHERE id=99");
+  await preencherSessoes();
+  const modelo=await tratamentoDoCadastro({id:3,nome:'Pacote Orto Anual'});
+  expect(modelo?.numero).toBe(0);
+  expect(modelo?.etapas).toHaveLength(12);
+  expect(modelo?.etapas[0]).toBe('Manutenção personalizada');
 });

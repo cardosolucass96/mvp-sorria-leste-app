@@ -77,6 +77,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     const hojeRange = getClinicDayUtcRange();
     const body = await request.json().catch(() => ({})) as {
       via_agenda?: boolean;
+      somente_quitados?:boolean;
       plano_orto?: number;
       cliente_id?: number;
       termo?: string;
@@ -642,6 +643,10 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
       }
     }
 
+    if(body.somente_quitados && (!quitado || agendamento.cliente_id!==body.cliente_id ||
+        agendamentosHoje.some(ag=>ag.tipo!=='procedimento' || (!vinculos.has(ag.id) && !(Number(ag.valor)>0))))){
+      return NextResponse.json({error:'Confira o paciente e a quitação dos procedimentos.'},{status:409});
+    }
     // Antes do lote, a recepção pode escolher o documento sem criar uma visita incompleta.
     if (quitado) {
       await prepararVinculos();

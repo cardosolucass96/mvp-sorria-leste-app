@@ -1,4 +1,5 @@
 'use client';
+import RetornosPagos from '@/components/domain/RetornosPagos';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -353,6 +354,7 @@ export default function AgendaPage() {
   const LIMIT = 50;
 
   // Loading por grupo (clienteId_dataKey)
+  const [retorno,setRetorno]=useState<GrupoCliente>();
   const [termoChegada,setTermoChegada]=useState<{grupo:Chegada; dentes:Record<number,DenteFaceInput[]>; documentos:DocumentoChegada[]}|null>(null);
   const [docEscolhido,setDocEscolhido]=useState('');
   const [grupoLoading, setGrupoLoading] = useState<string | null>(null);
@@ -1580,6 +1582,8 @@ export default function AgendaPage() {
               <FileText className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Prontuário</span>
             </button>
+            {isAdminOrAtendente && grupo.agendamentos.some(a=>a.tipo==='procedimento' && ['pendente','agendado'].includes(a.status)) &&
+              <Button variant="secondary" size="sm" onClick={e=>{e.stopPropagation();setRetorno(grupo);}}>Retornos pagos</Button>}
             {isAdminOrAtendente && grupo.cliente_telefone && (
               <a
                 href={gerarLinkWhatsApp(grupo)}
@@ -1955,6 +1959,9 @@ export default function AgendaPage() {
 
       {/* ─── Dialogs ─────────────────────────────────────────────── */}
 
+      {retorno && <Modal isOpen title={retorno.cliente_nome} onClose={()=>setRetorno(undefined)}>
+        <RetornosPagos key={currentUnidade+'-'+retorno.cliente_id} cliente={retorno.cliente_id} nome={retorno.cliente_nome} planos/>
+      </Modal>}
       {termoChegada && <Modal isOpen title="Termo para execução" onClose={()=>setTermoChegada(null)}>
         <div className="space-y-4">
           <p>{termoChegada.grupo.cliente_nome} · Procedimento quitado</p>

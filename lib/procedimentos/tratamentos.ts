@@ -9,6 +9,7 @@ export type Tratamento = {
   legado?: boolean;
   filaOrto?: boolean;
   montagemAnterior?: boolean;
+  montagem?: string;
   prime?: boolean;
   extras?: string[];
   limpezas?: number;
@@ -61,7 +62,7 @@ export function modeloTratamento(nome?: string): Tratamento | null {
   return Object.hasOwn(protocolos, chave) ? { tipo: 'entrega', numero: 1, etapas: protocolos[chave] } : null;
 }
 export function rotulo(t: Tratamento) {
-  if (t.tipo==='manutencao' && t.numero===0) return 'Montagem do aparelho';
+  if (t.tipo==='manutencao' && t.numero===0) return t.montagem || 'Montagem do aparelho';
   if (t.tipo==='variavel') return t.etapas[t.numero-1];
   if (t.ate && t.ate>t.numero) return t.numero+'–'+t.ate+'/'+t.etapas.length+' · '+t.etapas.slice(t.numero-1,t.ate).join(' + ');
   return t.numero + '/' + t.etapas.length + ' · ' + t.etapas[t.numero - 1];

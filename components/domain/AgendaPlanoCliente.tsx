@@ -59,7 +59,7 @@ export default function AgendaPlanoCliente({planos,erro,atualizar,admin=false,re
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{p.plano} · Quitado · <Link className="underline" href={'/atendimentos/'+p.atendimento_id}>#{p.atendimento_id}</Link></h3>
         {p.inicial===null ? <Button onClick={()=>setAtivo(p)}>Conferir saldo</Button> :
-          <span>{p.saldo} de {p.total} manutenções restantes</span>}
+          <span>{p.total-p.saldo!} realizadas · {p.saldo} de {p.total} manutenções restantes</span>}
       </div>
       <p className="my-2 text-muted-foreground">{p.inicial===null ?
         'Confirme o histórico para gerar as previsões das sessões restantes.' :

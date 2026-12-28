@@ -1,10 +1,10 @@
 import { batch, query, queryOne } from '@/lib/db';
-import { modeloTratamento, nomesComSessoes, type Tratamento } from '@/lib/procedimentos/tratamentos';
+import { planosOrto, beneficiosDaSessao, modeloTratamento, nomesComSessoes, type Tratamento } from '@/lib/procedimentos/tratamentos';
 
 // Uma única carga. Não recriar sessões que a equipe editar ou desativar.
 export async function preencherSessoes() {
   const existe = await queryOne<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name='catalogo_sessoes_v1'");
-  if (existe?.name === 'catalogo_sessoes_v1') return;
+  if (existe?.name === 'catalogo_sessoes_v1') return preencherPlanos();
   const modelos = nomesComSessoes.map(nome => {
     const t = modeloTratamento(nome)!;
     return { nome, etapas: t.etapas.map((e,i) => t.tipo === 'manutencao' ? e+' '+(i+1) : e) };
@@ -26,6 +26,43 @@ export async function preencherSessoes() {
       params:[JSON.stringify(nomesComSessoes)]},
     {sql:'UPDATE catalogo_sessoes_v1 SET aplicado=1 WHERE id=1'},
   ]);
+  await preencherPlanos();
+}
+
+// Atualização única por procedimento. Preserva IDs, taxas, valores e nomes personalizados.
+async function preencherPlanos(){
+  if((await queryOne<{name:string}>("SELECT name FROM sqlite_master WHERE name='catalogo_orto_v2'"))?.name==='catalogo_orto_v2') return;
+  const procs=await query<{id:number;nome:string}>('SELECT id,nome FROM procedimentos WHERE ativo=1');
+  const lote:Parameters<typeof batch>[0]=[
+    {sql:'CREATE TABLE IF NOT EXISTS catalogo_orto_v2 (procedimento_id INTEGER PRIMARY KEY)'}
+  ];
+  for(const proc of procs){
+    const plano=Object.keys(planosOrto).find(k=>k.toUpperCase()===proc.nome.trim().toUpperCase());
+    if(!plano) continue;
+    const t=modeloTratamento(plano)!;
+    const antigas=await query<{id:number;nome:string}>('SELECT id,nome FROM procedimento_etapas_modelo WHERE procedimento_id=? ORDER BY ordem,id',[proc.id]);
+    const montagem=antigas.find(e=>/^(montagem|instalação)/i.test(e.nome));
+    const manutencoes=antigas.filter(e=>e!==montagem);
+    const nomes=['Montagem do aparelho',...t.etapas.map((_,i)=>['Manutenção '+(i+1),
+      ...beneficiosDaSessao(t,i+1).map(b=>b==='Limpeza'?'Profilaxia':b)].join(' · '))];
+    const pendente='NOT EXISTS(SELECT 1 FROM catalogo_orto_v2 WHERE procedimento_id=?)';
+    nomes.forEach((nome,idx)=>{
+      const atual=idx===0?montagem:manutencoes[idx-1];
+      if(atual){
+        const padrao=/^Manutenção\s*\d*$/i.test(atual.nome.trim());
+        lote.push({sql:`UPDATE procedimento_etapas_modelo SET nome=?,ordem=? WHERE id=? AND procedimento_id=? AND ${pendente}`,
+          params:[padrao?nome:atual.nome,idx,atual.id,proc.id,proc.id]});
+      } else {
+        lote.push({sql:`INSERT INTO procedimento_etapas_modelo
+          (procedimento_id,nome,valor,comissao_venda,comissao_acrescimo,comissao_execucao,ordem)
+          SELECT id,?,NULL,comissao_venda,comissao_acrescimo,CASE WHEN ?=0 THEN 0 ELSE comissao_execucao END,?
+          FROM procedimentos WHERE id=? AND ${pendente}`,params:[nome,idx,idx,proc.id,proc.id]});
+      }
+    });
+    lote.push({sql:`UPDATE procedimentos SET tem_etapas=1 WHERE id=? AND ${pendente}`,params:[proc.id,proc.id]},
+      {sql:'INSERT OR IGNORE INTO catalogo_orto_v2 VALUES(?)',params:[proc.id]});
+  }
+  await batch(lote);
 }
 
 // A compra preserva as sessões vigentes no momento da inclusão.
@@ -45,6 +82,11 @@ export async function tratamentoDoCadastro(proc: {id:number; nome:string}): Prom
   }
 
   const etapas = linhas.map(e => e.nome);
+  if(modelo?.tipo==='manutencao' && etapas.length>1 &&
+     (/^(montagem|instalação)/i.test(etapas[0]) || etapas.length===modelo.etapas.length+1)){
+    const [montagem,...mensais]=etapas;
+    return {...modelo,montagem,etapas:mensais};
+  }
   if (modelo?.tipo === 'manutencao' || (modelo?.tipo === 'variavel' && etapas.length === 1)) {
     return { ...modelo, etapas };
   }
