@@ -168,7 +168,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     if (body.realizado_em !== undefined && (!executorResponsavelLogado || historico.size || !diaAnteriorValido(body.realizado_em))) {
       return NextResponse.json({error:'A data deve ser anterior a hoje e não pode substituir a data informada pela recepção.'},{status:400});
     }
-    if (!await temTermo(atendimentoId)) {
+    if (!await temTermo(atendimentoId, itemIds)) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
     }
 
