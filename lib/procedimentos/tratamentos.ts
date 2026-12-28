@@ -15,7 +15,8 @@ export type Tratamento = {
   limpezas?: number;
   clareamento?: number;
   realizados?: string[];
-  historico?: {dia:string;executor_id:number;autor:number;registro:string}[];
+  programadas?: Record<number,string>;
+  historico?: {dia:string|null;executor_id:number|null;autor:number;registro:string}[];
 };
 export const planosOrto: Record<string, number> = {
   'PLANO ANUAL':12, 'PLANO ANUAL PRIME':12, 'PACOTE ANUAL PRIME':12, 'PLANO SEMESTRAL':6,
