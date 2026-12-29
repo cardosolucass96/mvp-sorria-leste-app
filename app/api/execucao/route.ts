@@ -1,3 +1,4 @@
+import { quitacaoSql, statusClinicoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { categoriaDaSessaoSql } from '@/lib/helpers/planosAntigos';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
@@ -49,6 +50,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     // Busca PROCEDIMENTOS PAGOS individuais:
     // 1. Já atribuídos ao executor (meus)
     // 2. Sem executor definido (disponíveis para pegar)
+    const programado = await quitacaoSql();
     const procedimentos = await query<ProcedimentoExecucao>(
       `SELECT
         i.id,
@@ -62,7 +64,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         e.nome as executor_nome,
         c.id as cliente_id,
         c.nome as cliente_nome,
-        i.status,
+        ${statusClinicoSql(programado)} AS status,
         COALESCE(i.valor_final, i.valor) as valor,
         i.valor_final,
         i.valor_pago,
@@ -77,7 +79,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       LEFT JOIN usuarios e ON i.executor_id = e.id
       WHERE a.status = 'em_execucao'
       AND a.unidade_id = ?
-      AND i.status IN ('pago', 'executando')
+      AND (i.status IN ('pago', 'executando') OR (i.status='pendente' AND ${programado}))
       AND NOT ${await itemForaDaVisitaSql()}
       AND (i.executor_id = ? OR i.executor_id IS NULL)
       AND (${categoriaDaSessaoSql} IS NULL OR EXISTS (

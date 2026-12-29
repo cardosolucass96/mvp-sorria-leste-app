@@ -1,3 +1,4 @@
+import { quitacaoSql, statusClinicoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { categoriaDaSessaoSql } from '@/lib/helpers/planosAntigos';
 import { temTermoOuDispensa } from '@/lib/helpers/termoExecucao';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
@@ -50,6 +51,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     const id = params.id as string;
     await garantirProntuarioEvolucoesSchema();
 
+    const programado = await quitacaoSql();
     const itens = await query<ItemAtendimento>(
       `SELECT
         i.id,
@@ -73,7 +75,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         i.adicionado_em_execucao,
         i.dentes,
         i.quantidade,
-        i.status,
+        ${statusClinicoSql(programado)} AS status,
         i.created_at,
         i.concluido_at,
         i.etapa_modelo_id,
@@ -129,7 +131,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         i.atendimento_id,
         p.nome as procedimento_nome,
         i.etapa_label, i.etapas_valores,
-        i.status,
+        ${statusClinicoSql(programado)} AS status,
         i.concluido_at,
         CASE WHEN EXISTS (
           SELECT 1
@@ -145,7 +147,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       WHERE i.atendimento_id = ?
         AND a.unidade_id = ?
         AND i.executor_id = ?
-        AND i.status IN ('pago', 'executando')
+        AND (i.status IN ('pago', 'executando') OR (i.status='pendente' AND ${programado}))
         AND (p.tem_etapas = 0 OR COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%')
         AND pei.evolucao_id IS NULL
       ORDER BY

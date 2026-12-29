@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { batch, query, queryOne } from '@/lib/db';
 import { beneficiosDaSessao, gravarTratamento, lerTratamento, rotulo } from '@/lib/procedimentos/tratamentos';
@@ -62,7 +63,7 @@ export async function retornos(ids: number[]) {
   const rows = await query<Retorno>(`SELECT r.agendamento_id,r.raiz,r.numero,r.roteiro,i.dentes,i.dente_unico,
       a.cliente_id,a.unidade_id,i.procedimento_id,
       (r.ativo=1 AND r.item_id IS NULL AND i.status='concluido'
-        AND i.valor_pago+0.001>=COALESCE(i.valor_final,i.valor)
+        AND (i.valor_pago+0.001>=COALESCE(i.valor_final,i.valor) OR ${await quitacaoSql()})
         AND (json_extract(r.roteiro,'$.tratamento.programadas') IS NULL OR EXISTS(
           SELECT 1 FROM tratamento_execucoes e WHERE e.raiz=r.raiz AND e.numero=r.numero-1))) AS valido
       FROM tratamento_retornos r JOIN itens_atendimento i ON i.id=r.raiz
@@ -107,7 +108,7 @@ export async function concluirTratamentos(itens: Item[], agora: string, benefici
           JOIN prontuario_evolucao_itens e ON e.item_atendimento_id=i.id
           WHERE i.id=? AND i.executor_id=? AND i.status='concluido' AND a.status='em_execucao'
           AND a.unidade_id=venda.unidade_id AND a.cliente_id=venda.cliente_id AND origem.procedimento_id=i.procedimento_id
-          AND (origem.valor_pago+0.001>=COALESCE(origem.valor_final,origem.valor) OR (i.id=origem.id AND i.adicionado_em_execucao=1))
+          AND (origem.valor_pago+0.001>=COALESCE(origem.valor_final,origem.valor) OR ${await quitacaoSql('origem')} OR (i.id=origem.id AND i.adicionado_em_execucao=1))
           AND ${t.legado
             ? 'EXISTS (SELECT 1 FROM orto_visitas WHERE item_id=i.id AND raiz=origem.id AND numero=?)'
             : '(i.id=origem.id OR EXISTS (SELECT 1 FROM tratamento_retornos WHERE item_id=i.id AND ativo=1 AND raiz=origem.id AND numero=?))'}

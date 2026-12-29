@@ -69,6 +69,7 @@ interface ProgressoEtapa {
 }
 
 interface ItemAtendimento {
+  quitacao_dinheiro?: string | null;
   realizado_em?: string;
   etapas_valores?: string | null;
   procedimento_id: number;
@@ -1568,8 +1569,8 @@ export default function AtendimentoDetalhePage({
     if (Number(item.possui_agendamento_ativo ?? 0) === 1) return 'Agendado para outra sessão';
     if (!item.executor_id) return 'Defina um executor';
     if (item.executor_habilitado === 0) return 'Selecione um dentista como executor';
-    if (item.status === 'pendente') return 'Aguardando pagamento';
-    if (!['pago', 'executando'].includes(item.status)) return 'Indisponível nesta etapa';
+    if (item.status === 'pendente' && !item.quitacao_dinheiro) return 'Aguardando pagamento';
+    if (!['pago', 'executando'].includes(item.status) && !item.quitacao_dinheiro) return 'Indisponível nesta etapa';
     return null;
   };
 
@@ -2182,7 +2183,7 @@ export default function AtendimentoDetalhePage({
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">{renderValorCell(item)}</td>
-                        <td className="px-4 py-3 text-center"><StatusBadge type="item" status={item.status} item={item} /></td>
+                        <td className="px-4 py-3 text-center"><StatusBadge type="item" status={item.quitacao_dinheiro && item.status==='pendente' ? 'programado' : item.status} item={item} /></td>
                         {podeConcluirAssistido && (
                           <td className="px-4 py-3 text-center">{renderAcaoClinica([item])}</td>
                         )}
@@ -2295,7 +2296,7 @@ export default function AtendimentoDetalhePage({
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2 text-right">{renderValorCell(item, true)}</td>
-                          <td className="px-4 py-2 text-center"><StatusBadge type="item" status={item.status} item={item} size="sm" /></td>
+                          <td className="px-4 py-2 text-center"><StatusBadge type="item" status={item.quitacao_dinheiro && item.status==='pendente' ? 'programado' : item.status} item={item} size="sm" /></td>
                           {podeConcluirAssistido && (
                             <td className="px-4 py-2 text-center">{renderAcaoClinica([item])}</td>
                           )}
@@ -2349,7 +2350,7 @@ export default function AtendimentoDetalhePage({
           label: nomeProcedimentoItem(item), etapas_valores: item.etapas_valores,
           executor_id: item.executor_id,
           executor_nome: item.executor_nome,
-          status: item.status,
+          status: item.quitacao_dinheiro && item.status==='pendente' ? 'programado' : item.status,
           possui_agendamento_ativo: item.possui_agendamento_ativo,
         }))}
         onSuccess={handleEvolucaoAssistidaConcluida}

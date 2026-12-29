@@ -1,4 +1,5 @@
 import 'server-only';
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { queryOne } from '@/lib/db';
 import { nowUtcIso } from '@/lib/time';
@@ -8,6 +9,7 @@ import { CreditoErro, centavos, transacionarCredito } from './credito-transacao'
 import type { NormalizedAlocacao, PagamentoFormaResolvedInput } from '../contracts/pagamentos';
 
 export function receberComCredito(input: {
+  quitar?: number; agendamento?: {sql:string;params:unknown[]};
   clienteId: number; unidadeId: number; atendimentoId: number; recebidoPorId: number;
   observacoes: string | null; valorTotal: number; formas: PagamentoFormaResolvedInput[];
   alocacoes: NormalizedAlocacao[]; body: unknown; rastrear: boolean; chave?: string;
@@ -15,7 +17,7 @@ export function receberComCredito(input: {
   const { clienteId, unidadeId, atendimentoId, recebidoPorId, observacoes, valorTotal, formas, alocacoes, chave } = input;
   return transacionarCredito(clienteId, 'recebimento', { unidadeId, atendimentoId, recebidoPorId, body: input.body }, chave, async tx => {
     const at = await queryOne<{ status: string }>('SELECT status FROM atendimentos WHERE id=? AND cliente_id=? AND unidade_id=?', [atendimentoId, clienteId, unidadeId]);
-    if (at?.status !== 'aguardando_pagamento') throw new CreditoErro('Só é possível registrar pagamento em Aguardando Pagamento.', 400);
+    if (at?.status !== 'aguardando_pagamento' && !(input.quitar && at && ['em_execucao','finalizado','encerrado'].includes(at.status))) throw new CreditoErro('Só é possível registrar pagamento em Aguardando Pagamento.', 400);
     const total = centavos(valorTotal);
     if (!Number.isSafeInteger(total) || total <= 0 || formas.reduce((s,f)=>s+centavos(f.valor),0) !== total || alocacoes.reduce((s,a)=>s+centavos(a.valor),0) !== total) throw new CreditoErro('Formas e alocações devem corresponder ao valor recebido', 400);
     if (input.rastrear) await tx.conta(clienteId);
@@ -32,6 +34,10 @@ export function receberComCredito(input: {
       const pedido = alocacoes.filter(a=>a.item_id === itemId);
       const soma = pedido.reduce((s,a)=>s+centavos(a.valor),0);
       if (soma > centavos(obterValorEfetivoItem(cobertura.item))-cobertura.pago) throw new CreditoErro('Valor recebido ultrapassa o restante do procedimento', 400);
+      if (input.quitar && (itemId!==input.quitar || soma!==centavos(obterValorEfetivoItem(cobertura.item))-cobertura.pago ||
+          !await queryOne(`SELECT i.id FROM itens_atendimento i WHERE i.id=? AND ${await quitacaoSql()}`,[itemId]))) {
+        throw new CreditoErro('Saldo programado alterado. Atualize o atendimento.');
+      }
       const etapas = await etapasDoItemCredito(cobertura.item);
       for (const etapaId of new Set(pedido.map(a=>a.etapa_modelo_id))) {
         if (etapaId === null && !etapas.length) continue;
@@ -41,6 +47,11 @@ export function receberComCredito(input: {
           +cobertura.creditos.filter(a=>a.etapa_modelo_id===etapaId).reduce((s,a)=>s+a.valor_centavos,0);
         if (pedido.filter(a=>a.etapa_modelo_id===etapaId).reduce((s,a)=>s+centavos(a.valor),0) > centavos(etapa.valor ?? 0)-pago) throw new CreditoErro('Valor recebido ultrapassa o restante da sessão', 400);
       }
+    }
+    if (input.agendamento) {
+      tx.add(input.agendamento.sql, input.agendamento.params);
+      // A falha da restrição desfaz o lote se a programação perdeu a validade.
+      tx.add('INSERT INTO quitacoes_dinheiro(item_id,dia,registrado_por) SELECT NULL,NULL,NULL WHERE changes()<>1');
     }
     const grupoId = await tx.proximoId('pagamentos_grupos'), createdAt = nowUtcIso();
     tx.add('INSERT INTO pagamentos_grupos(id,atendimento_id,recebido_por_id,valor_total,observacoes,created_at) VALUES (?,?,?,?,?,?)', [grupoId,atendimentoId,recebidoPorId,valorTotal,observacoes,createdAt]);

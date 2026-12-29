@@ -1,6 +1,6 @@
 import 'server-only';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
-import { execute, query, queryOne } from '@/lib/db';
+import { batch, execute, query, queryOne } from '@/lib/db';
 import { getSqlUtcInstantExpression, nowUtcIso } from '@/lib/time';
 import { roundMoney } from '@/shared/money';
 import type { Atendimento, Pagamento, PagamentoAgrupadoRow, PagamentoAlocacaoResponse, PagamentoFormaResolvedInput, NormalizedAlocacao, ItemPagamentoRow } from '../contracts/pagamentos';
@@ -56,8 +56,9 @@ export async function criarGrupoDePagamentos({
   valorTotal,
   formas,
   alocacoes,
-  itensMap,
+  itensMap, quitar, agendamento,
 }: {
+  quitar?: number; agendamento?: {sql:string;params:unknown[]};
   atendimentoId: number;
   recebidoPorId: number;
   observacoes: string | null;
@@ -67,8 +68,11 @@ export async function criarGrupoDePagamentos({
   itensMap: Map<number, ItemPagamentoRow>;
 }) {
   const createdAt = nowUtcIso();
-  const grupoResult = await execute(
-    `INSERT INTO pagamentos_grupos (
+  const guarda = quitar ? `a.status IN ('aguardando_pagamento','em_execucao','finalizado','encerrado')
+    AND EXISTS (SELECT 1 FROM quitacoes_dinheiro q JOIN itens_atendimento i ON i.id=q.item_id
+      WHERE i.atendimento_id=a.id AND i.id=? AND ROUND(COALESCE(i.valor_final,i.valor)-i.valor_pago,2)=?)`
+    : "a.status = 'aguardando_pagamento'";
+  const sqlGrupo = `INSERT INTO pagamentos_grupos (
       atendimento_id,
       recebido_por_id,
       valor_total,
@@ -76,16 +80,20 @@ export async function criarGrupoDePagamentos({
       created_at
     )
     SELECT a.id, ?, ?, ?, ? FROM atendimentos a
-    WHERE a.id = ? AND a.status = 'aguardando_pagamento'
+    WHERE a.id = ? AND ${guarda} ${agendamento ? 'AND changes()=1' : ''}
       AND NOT EXISTS (
         SELECT 1 FROM itens_atendimento i
         WHERE i.atendimento_id = a.id AND i.id IN (SELECT value FROM json_each(?)) AND ${await itemForaDaVisitaSql()}
-      )`,
-    [recebidoPorId, valorTotal, observacoes, createdAt, atendimentoId, JSON.stringify([...itensMap.keys()])]
-  );
+      )`;
+  const params = [recebidoPorId, valorTotal, observacoes, createdAt, atendimentoId,
+    ...(quitar ? [quitar,valorTotal] : []), JSON.stringify([...itensMap.keys()])];
+  const grupoResult = agendamento
+    ? (await batch([agendamento,{sql:sqlGrupo,params}]))[1].meta
+    : await execute(sqlGrupo, params);
+  if (!grupoResult) return null;
   if (grupoResult.changes === 0) return null;
 
-  const pagamentoGrupoId = Number(grupoResult.lastInsertRowid);
+  const pagamentoGrupoId = Number('lastInsertRowid' in grupoResult ? grupoResult.lastInsertRowid : grupoResult.last_row_id);
   const alocacoesRestantes = alocacoes.map((alocacao) => ({
     ...alocacao,
     restante: alocacao.valor,

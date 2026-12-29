@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
 
 type Item = {
+  quitacao_dinheiro?: string | null;
   id: number;
   atendimento_id?: number;
   procedimento_nome: string;
@@ -19,7 +20,7 @@ type Item = {
 };
 
 export function podeOrcar(item: Item) {
-  return !item.em_orcamento && (item.status === 'pendente' || (item.status === 'pago' && item.valor_pago > 0))
+  return !item.quitacao_dinheiro && !item.em_orcamento && (item.status === 'pendente' || (item.status === 'pago' && item.valor_pago > 0))
     && (item.valor_pago ?? 0) + 0.001 < (item.valor_final ?? item.valor);
 }
 

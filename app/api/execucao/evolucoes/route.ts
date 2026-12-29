@@ -1,3 +1,4 @@
+import { quitacaoSql, statusClinicoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
 import { comProntuario, diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
@@ -66,6 +67,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
+    const programado = await quitacaoSql();
     const foraDaVisita = await itemForaDaVisitaSql();
     const idsSql = placeholders(itemIds.length);
     const itens = await query<ItemElegivelRow>(
@@ -75,7 +77,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
          a.status as atendimento_status,
          a.unidade_id,
          i.executor_id,
-         i.status,
+         ${statusClinicoSql(programado)} AS status,
          p.tem_etapas, i.etapas_valores,
          pei.evolucao_id,
          CASE WHEN EXISTS (
@@ -145,7 +147,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
-    if (itens.some((item) => !['pago', 'executando'].includes(item.status))) {
+    if (itens.some((item) => !['pago', 'programado', 'executando'].includes(item.status))) {
       return NextResponse.json(
         { error: 'Só é possível concluir procedimentos pagos ou em execução' },
         { status: 400 }
@@ -183,7 +185,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     const agendado=`EXISTS(SELECT 1 FROM agendamentos g WHERE g.item_atendimento_origem_id=i.id
       AND g.atendimento_origem_id=i.atendimento_id AND g.status IN ('pendente','agendado'))`;
     const pagar=`EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id
-      AND NOT ${foraDaVisita} AND NOT ${agendado} AND i.valor_pago+0.001<coalesce(i.valor_final,i.valor))`;
+      AND NOT ${foraDaVisita} AND NOT ${agendado} AND NOT ${programado} AND i.valor_pago+0.001<coalesce(i.valor_final,i.valor))`;
     const statements = [
       {
         sql: `INSERT INTO prontuario_evolucoes
@@ -277,7 +279,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           AND NOT EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id AND NOT ${foraDaVisita}
             AND (i.status='executando' OR (i.status='concluido' AND NOT ${comProntuario})
               OR (i.status IN ('pago','pendente') AND NOT ${agendado}
-                AND (i.status='pago' OR i.valor_pago+0.001>=coalesce(i.valor_final,i.valor)))))`,
+                AND (i.status='pago' OR ${programado} OR i.valor_pago+0.001>=coalesce(i.valor_final,i.valor)))))`,
         params:[now,atendimentoId]},
     ];
 

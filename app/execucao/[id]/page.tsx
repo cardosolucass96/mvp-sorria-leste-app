@@ -624,7 +624,7 @@ export default function ExecucaoProcedimentoPage() {
         breadcrumb={[{ label: 'Execução', href: '/execucao' }, { label: item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome }]}
       />
 
-      {item.termo_pendente && ['pago', 'executando'].includes(item.status) && (
+      {item.termo_pendente && ['pago', 'programado', 'executando'].includes(item.status) && (
         <Alert type="warning" title="Termo pendente">
           Peça à recepção para vincular o termo no atendimento antes de continuar.
           <Button variant="secondary" onClick={() => void carregarItem()}>Verificar novamente</Button>
@@ -680,7 +680,7 @@ export default function ExecucaoProcedimentoPage() {
             <FileText className="w-4 h-4 mr-1.5 inline-block" />
             Ver histórico do paciente
           </Button>
-          {Number(item.possui_agendamento_ativo) === 1 && item.status === 'pago' && (
+          {Number(item.possui_agendamento_ativo) === 1 && ['pago','programado'].includes(item.status) && (
             <Alert type="warning" title="Agendamento precisa ser revisado">
               {item.possui_agendamento_vencido === 1
                 ? 'Este procedimento tem um agendamento de data passada ainda aberto.'
@@ -694,12 +694,12 @@ export default function ExecucaoProcedimentoPage() {
               <strong>Sessão sendo executada:</strong> {item.etapa_label}
             </div>
           )}
-          {isDisponivel && podeExecutar && item.status === 'pago' && (
+          {isDisponivel && podeExecutar && ['pago','programado'].includes(item.status) && (
             <Button onClick={pegarProcedimento} disabled={alterandoItem || Number(item.possui_agendamento_ativo) === 1} variant="secondary" className="w-full text-lg py-3">
               Pegar Este Procedimento
             </Button>
           )}
-          {isMeu && podeExecutar && item.executor_habilitado !== 0 && item.status === 'pago' && (
+          {isMeu && podeExecutar && item.executor_habilitado !== 0 && ['pago','programado'].includes(item.status) && (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">Inicie a execução para preencher o prontuário.</p>
               <Button onClick={iniciarExecucao} disabled={alterandoItem || bloqueioProntuario || Number(item.possui_agendamento_ativo) === 1} className="w-full text-lg py-3">

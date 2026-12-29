@@ -1,3 +1,4 @@
+import { quitacaoSql, statusClinicoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, execute } from '@/lib/db';
@@ -28,6 +29,7 @@ interface ItemProntuarioContexto {
 }
 
 async function buscarContextoItem(itemId: number): Promise<ItemProntuarioContexto | null> {
+  const programado = await quitacaoSql();
   return queryOne<ItemProntuarioContexto>(
     `SELECT
        i.id,
@@ -35,7 +37,7 @@ async function buscarContextoItem(itemId: number): Promise<ItemProntuarioContext
        a.unidade_id,
        i.atendimento_id,
        a.status as atendimento_status,
-       i.status as item_status
+       ${statusClinicoSql(programado)} as item_status
      FROM itens_atendimento i
      INNER JOIN atendimentos a ON a.id = i.atendimento_id
      WHERE i.id = ?`,
@@ -131,7 +133,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
-    if (item.atendimento_status !== 'em_execucao' || !['pago', 'executando'].includes(item.item_status)) {
+    if (item.atendimento_status !== 'em_execucao' || !['pago', 'programado', 'executando'].includes(item.item_status)) {
       return NextResponse.json(
         { error: 'O prontuário só pode ser preenchido durante a execução do procedimento' },
         { status: 400 }

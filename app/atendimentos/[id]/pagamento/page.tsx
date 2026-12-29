@@ -86,6 +86,7 @@ function etapasPendentes(item:ItemAtendimento){
   return t.numero===0 ? [t.montagem||'Montagem do aparelho',...t.etapas] : t.etapas.slice(t.numero-1);
 }
 interface ItemAtendimento {
+  quitacao_dinheiro?: string;
   bonus?: {avaliador_id:number;nome:string;valor:number};
   etapa_modelo_id?:number|null;
   etapas_valores?: string | null;
@@ -336,6 +337,10 @@ export default function PagamentoPage({
   const [executores, setExecutores] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [acordo, setAcordo] = useState<number | null>(null);
+  const [entrada, setEntrada] = useState('0');
+  const [diaQuitacao, setDiaQuitacao] = useState('');
+  const [formaEntrada, setFormaEntrada] = useState('');
   const [registrando, setRegistrando] = useState(false);
   const [termoOk, setTermoOk] = useState(false);
   const [salvandoDestinos, setSalvandoDestinos] = useState(false);
@@ -412,7 +417,7 @@ export default function PagamentoPage({
             const saldo = item.valor_pago + 0.001 >= (item.valor_final ?? item.valor)
             ? 0 : etapa.saldo ?? Math.max(0, (etapa.valor ?? 0) - (etapa.valor_pago ?? 0));
             novasSelecoes[key] = {
-              selected: saldo > 0,
+              selected: saldo > 0 && !item.quitacao_dinheiro,
             };
             novosDestinos[key] = {
               status: mapDestinoStatusParaAcao(
@@ -434,7 +439,7 @@ export default function PagamentoPage({
         const key = linhaKey(item.id, null);
         const saldo = item.saldo ?? Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago);
         novasSelecoes[key] = {
-          selected: saldo > 0,
+          selected: saldo > 0 && !item.quitacao_dinheiro,
         };
         novosDestinos[key] = {
           status: mapDestinoStatusParaAcao(
@@ -453,14 +458,14 @@ export default function PagamentoPage({
 
       setSelecoesPagamento(novasSelecoes);
       for(const item of atendimentoData.itens){
-        if(item.em_orcamento || !['pago','pendente'].includes(item.status) || item.valor_pago+0.001<(item.valor_final??item.valor)) continue;
+        if(item.em_orcamento || !['pago','pendente'].includes(item.status) || (!item.quitacao_dinheiro && item.valor_pago+0.001<(item.valor_final??item.valor))) continue;
         const nomes=etapasPendentes(item);
         iniciais[item.id]=(nomes.length?nomes:['']).map((nome,idx)=>{
           const etapa=item.etapas?.[idx];
           const destino=etapa?.destino_status??(idx===0?item.destino_status:null);
           const data=toClinicDateTimeLocalInput(etapa?.data_agendada??(idx===0?item.destino_data_agendada:null));
           const executor=etapa?.executor_destino_id??(idx===0?item.destino_executor_id??item.executor_id:null);
-          return {nome,acao:destino?mapDestinoStatusParaAcao(destino,'pago',0):idx===0?'fazer_hoje':'deixar_data_em_aberto',
+          return {nome,acao:item.quitacao_dinheiro && idx===0?'fazer_hoje':destino?mapDestinoStatusParaAcao(destino,'pago',0):idx===0?'fazer_hoje':'deixar_data_em_aberto',
             dia:data.slice(0,10),hora:data.slice(11,16),dentista:executor?String(executor):''};
         });
       }
@@ -664,6 +669,7 @@ export default function PagamentoPage({
   const itensPagamentoPendentes = useMemo(() => {
     if (!atendimento) return [];
     return atendimento.itens.filter((item) => {
+      if (item.quitacao_dinheiro) return false;
       const itemLinhas = linhasPorItem.get(item.id) ?? [];
       return itemLinhas.some((linha) => linha.saldo > 0);
     });
@@ -671,7 +677,7 @@ export default function PagamentoPage({
 
   const orcamento = useOrcamentoAberto(carregarDados, Number(id));
   const enviandoOrcamento = orcamento.enviando;
-  const itensParaOrcamento = atendimento?.itens.filter(i => !(i.orcamento_retomavel ?? i.em_orcamento) && podeOrcar(i)) ?? [];
+  const itensParaOrcamento = atendimento?.itens.filter(i => !i.quitacao_dinheiro && !(i.orcamento_retomavel ?? i.em_orcamento) && podeOrcar(i)) ?? [];
 
   const resumoDestinos = useMemo(() => {
     const contados = new Set<number>();
@@ -843,9 +849,51 @@ export default function PagamentoPage({
     });
   };
 
+  async function salvarQuitacao(item: ItemAtendimento) {
+    const quitar = !!item.quitacao_dinheiro;
+    const saldo = roundMoney((item.valor_final ?? item.valor) - item.valor_pago);
+    const valor = quitar ? saldo : parseValor(entrada);
+    if (registrando || !atendimento) return;
+    if (!quitar && (!diaQuitacao || diaQuitacao <= getClinicDateKey() ||
+        !/^\d+([.,]\d{1,2})?$/.test(entrada) || valor < 0 || valor >= saldo || (valor>0 && !formaEntrada))) {
+      setError('Confira o valor da entrada, a forma de recebimento e a data futura de quitação.');
+      return;
+    }
+    let restante = valor;
+    const alocacoes = [];
+    for (const linha of linhasPorItem.get(item.id) ?? []) {
+      if (linha.saldo <= 0 || restante <= 0) continue;
+      const parcela = roundMoney(Math.min(restante,linha.saldo));
+      alocacoes.push({item_id:item.id,etapa_modelo_id:linha.etapaModeloId,valor:parcela});
+      restante = roundMoney(restante-parcela);
+    }
+    if (restante > 0) { setError('Confira o saldo das etapas antes de receber.'); return; }
+    const body = JSON.stringify({
+      valor, alocacoes,
+      ...(quitar ? {quitar_item:item.id,metodo:'dinheiro'} :
+        {programar_dinheiro:{item_id:item.id,dia:diaQuitacao},
+          ...(valor>0 ? {forma_pagamento_id:Number(formaEntrada)} : {})}),
+    });
+    const operacao = 'quitacao:'+id+':'+item.id;
+    setRegistrando(true);
+    setError('');
+    try {
+      const res = await unitFetch(`/api/atendimentos/${id}/pagamentos`, {
+        method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':chavesFinanceiras.obter(operacao,body)},body,
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Não foi possível registrar a quitação.');
+      chavesFinanceiras.concluir(operacao,body);
+      setAcordo(null);
+      await carregarDados();
+      toast.success(quitar ? 'Saldo recebido em dinheiro.' : 'Quitação programada. Confira o destino do procedimento.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao salvar a quitação.');
+    } finally { setRegistrando(false); }
+  }
+
   const handleRegistrarPagamento = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (salvandoBonus || bonusAberto !== null) return;
+    if (salvandoBonus || bonusAberto !== null || acordo !== null) return;
     if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
     if (cortesia) {
       if (itemCortesia && avaliadorBonus && !salvandoDestinos) await salvarBonus(itemCortesia);
@@ -1120,7 +1168,21 @@ export default function PagamentoPage({
         </div>)}
       </Card>}
 
-      {modoSomenteHistorico && (
+      {hasRole(['admin','atendente']) && atendimento.itens.some(i=>i.quitacao_dinheiro) && <Card>
+        <h2 className="font-semibold">Quitações em dinheiro</h2>
+        {atendimento.itens.map(item=>item.quitacao_dinheiro && <div key={item.id} id={'quitacao-'+item.id}
+          className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t py-3 text-sm">
+          <div><strong>{nomeProcedimentoItem(item)}</strong>
+            <p>{item.quitacao_dinheiro<getClinicDateKey()?'Em atraso · ':''}{item.quitacao_dinheiro.split('-').reverse().join('/')} · Saldo {formatarMoeda((item.valor_final??item.valor)-item.valor_pago)}</p>
+          </div>
+          {acordo===item.id ? <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={registrando} onClick={()=>setAcordo(null)}>Cancelar</Button>
+            <Button loading={registrando} onClick={()=>void salvarQuitacao(item)}>Confirmar recebimento em dinheiro</Button>
+          </div> : <Button variant="outline" disabled={registrando || salvandoDestinos || salvandoBonus}
+            onClick={()=>setAcordo(item.id)}>Receber saldo</Button>}
+        </div>)}
+      </Card>}
+      {modoSomenteHistorico && !atendimento.itens.some(i=>i.quitacao_dinheiro) && (
         <Alert type="info">{mensagemModoHistorico}</Alert>
       )}
 
@@ -1156,7 +1218,7 @@ export default function PagamentoPage({
           <CardContent className="flex flex-col gap-4 pt-6">
             {itensPagamentoPendentes.length === 0 && (
               <div className="rounded-xl border border-border bg-success-500/10 p-6 text-sm text-success-600">
-                Nenhum procedimento com pagamento pendente nesta etapa.
+                Nenhum outro valor para receber agora.
               </div>
             )}
 
@@ -1243,12 +1305,17 @@ export default function PagamentoPage({
                         </div>
                         <div className="flex flex-col items-end gap-1 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-2">
+                            {hasRole(['admin','atendente']) && ['pendente','pago'].includes(item.status) &&
+                              <Button variant="outline" size="xs" disabled={registrando || salvandoBonus || salvandoDestinos || enviandoOrcamento}
+                                onClick={()=>{setAcordo(item.id);setEntrada('0');setFormaEntrada('');setDiaQuitacao('');setBonusAberto(null);setError('');}}>
+                                Programar quitação em dinheiro
+                              </Button>}
                             <TrocarProcedimento atendimento={atendimento} item={item} atualizar={carregarDados}
                               disabled={registrando || salvandoDestinos || enviandoOrcamento} />
                             {orcamento.botao([item], false, registrando || salvandoDestinos)}
                             {!cortesia && item.valor_pago===0 && ['pago','pendente'].includes(item.status) && !lerTratamento(item.etapas_valores)?.raiz && hasRole(['admin','atendente']) &&
                               <Button type="button" variant="outline" size="xs" disabled={salvandoBonus||registrando||salvandoDestinos||enviandoOrcamento}
-                                onClick={()=>{setAvaliadorBonus('');setBonusAberto(bonusAberto===item.id?null:item.id);setDescontosAbertos(prev=>({...prev,[item.id]:false}));}}>
+                                onClick={()=>{setAcordo(null);setAvaliadorBonus('');setBonusAberto(bonusAberto===item.id?null:item.id);setDescontosAbertos(prev=>({...prev,[item.id]:false}));}}>
                                 Bônus do avaliador
                               </Button>}
                             {lerTratamento(item.etapas_valores)?.raiz ? <Badge color="green">Incluído no tratamento</Badge> : <Button
@@ -1286,6 +1353,23 @@ export default function PagamentoPage({
                         </div>
                       </div>
 
+                      {acordo===item.id && <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+                        <p className="font-semibold">Programar quitação em dinheiro</p>
+                        <p className="text-sm">Informe zero se o paciente pagar tudo na volta. Só o valor recebido hoje entra no caixa.</p>
+                        <Input label="Entrada recebida hoje (R$)" name="entrada_hoje" value={entrada}
+                          inputMode="decimal" onChange={setEntrada} disabled={registrando} required/>
+                        {parseValor(entrada)>0 && <Select label="Forma da entrada" name="forma_entrada"
+                          options={formasPagamentoOptions} value={formaEntrada} onChange={setFormaEntrada} required/>}
+                        <Input label="Data da quitação em dinheiro" name="data_quitacao" type="date"
+                          min={addDaysToClinicDateKey(getClinicDateKey(),1)} value={diaQuitacao} onChange={setDiaQuitacao} required/>
+                        <p className="text-sm">Saldo para a volta <strong>{formatarMoeda(Math.max(0,itemSaldo-(parseValor(entrada)||0)))}</strong></p>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button variant="outline" disabled={registrando} onClick={()=>setAcordo(null)}>Cancelar</Button>
+                          <Button loading={registrando} disabled={!diaQuitacao || diaQuitacao<=getClinicDateKey() ||
+                            !/^\d+([.,]\d{1,2})?$/.test(entrada) || parseValor(entrada)>=itemSaldo || (parseValor(entrada)>0&&!formaEntrada)}
+                            onClick={()=>void salvarQuitacao(item)}>Confirmar programação</Button>
+                        </div>
+                      </div>}
                       {bonusAberto===item.id && <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
                         <p className="text-sm">Cortesia integral de <strong>{formatarMoeda(item.valor_final??item.valor)}</strong>. O paciente não será cobrado por este procedimento.</p>
                         <Select label="Avaliador que concedeu o bônus" name={'avaliador-bonus-'+item.id} required
@@ -1633,7 +1717,7 @@ export default function PagamentoPage({
                   variant="secondary"
                   loading={registrando}
                   disabled={
-                    salvandoBonus || bonusAberto !== null || formasPagamentoDisponiveis.length === 0 ||
+                    acordo !== null || salvandoBonus || bonusAberto !== null || formasPagamentoDisponiveis.length === 0 ||
                     totalSelecionado <= 0 ||
                     (multiplasFormas && Math.abs(totalFormasPagamento - totalSelecionado) > 0.01)
                   }
@@ -1701,7 +1785,7 @@ export default function PagamentoPage({
                               {e.nome && <p className="text-sm font-medium">{idx+1}. {e.nome}</p>}
                               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                 <Select label="Destino" name={'destino-'+chave}
-                                  options={[...(hasRole(['admin','atendente'])?[{value:'anterior',label:'Realizado anteriormente'}]:[]),...DESTINO_OPTIONS]}
+                                  options={item.quitacao_dinheiro && idx===0 ? [{value:'fazer_hoje',label:'Fazer hoje'}] : [...(hasRole(['admin','atendente']) && !item.quitacao_dinheiro?[{value:'anterior',label:'Realizado anteriormente'}]:[]),...DESTINO_OPTIONS]}
                                   value={e.acao} onChange={valor=>atualizar({acao:valor as Escolha['acao'],dia:'',hora:''})}/>
                                 {(passada||agendar) && <div className="space-y-2">
                                   <Input key={e.acao} type="date" autoFocus name={'data-'+chave} label={passada?'Data da realização':'Data do agendamento'} required
@@ -1814,7 +1898,7 @@ export default function PagamentoPage({
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
             {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
-            <Button disabled={salvandoBonus || bonusAberto !== null || (temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
+            <Button disabled={acordo !== null || registrando || salvandoBonus || bonusAberto !== null || (temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
           </CardFooter>

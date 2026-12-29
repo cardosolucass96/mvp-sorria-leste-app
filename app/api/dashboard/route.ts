@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
 import { comissoesElegiveis } from '@/lib/helpers/comissaoProntuario';
 import { NextRequest, NextResponse } from 'next/server';
@@ -32,6 +33,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     const comissaoCreatedAtExpr = 'co.competencia';
 
     // Stats gerais (clientes são compartilhados, sem filtro de unidade)
+    const programado = await quitacaoSql();
     const totalClientes = (await query<{ count: number }>(
       'SELECT COUNT(*) as count FROM clientes'
     ))[0]?.count || 0;
@@ -93,7 +95,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
           `SELECT COUNT(*) as count FROM itens_atendimento i
            INNER JOIN atendimentos a ON i.atendimento_id = a.id
            WHERE a.status = 'em_execucao' AND a.unidade_id = ?
-           AND i.status IN ('pago', 'executando')
+           AND (i.status IN ('pago', 'executando') OR (i.status='pendente' AND ${programado}))
            AND i.executor_id = ?`,
           [uid, parseInt(usuarioId)]
         ))[0]?.count || 0;
@@ -102,7 +104,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
           `SELECT COUNT(*) as count FROM itens_atendimento i
            INNER JOIN atendimentos a ON i.atendimento_id = a.id
            WHERE a.status = 'em_execucao' AND a.unidade_id = ?
-           AND i.status IN ('pago', 'executando')
+           AND (i.status IN ('pago', 'executando') OR (i.status='pendente' AND ${programado}))
            AND i.executor_id IS NULL`,
           [uid]
         ))[0]?.count || 0;

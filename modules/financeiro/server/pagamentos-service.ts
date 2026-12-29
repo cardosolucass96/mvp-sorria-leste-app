@@ -1,7 +1,8 @@
 import 'server-only';
 import { normalizarFormasPagamento } from './formas-pagamento-service';
 import { validarAlocacoes } from './alocacoes-service';
-import { queryOne } from '@/lib/db';
+import { execute, queryOne } from '@/lib/db';
+import { comandoQuitacao, prepararQuitacoes, listarQuitacoes, dataQuitacaoValida } from '@/lib/helpers/quitacaoDinheiro';
 import { usarCreditoRastreavel, existeSchemaCredito } from './credito-config';
 import { consultarRepeticaoCredito } from './credito-transacao';
 import { receberComCredito } from './credito-pagamento';
@@ -83,13 +84,43 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
       const repeticao = await consultarRepeticaoCredito(cliente!.cliente_id, 'recebimento', { unidadeId, atendimentoId, recebidoPorId, body }, chave);
       if (repeticao) return repeticao;
     }
-    if (atendimento.status !== 'aguardando_pagamento') {
+    const { programar_dinheiro: programar, quitar_item: quitar } = body as {
+      programar_dinheiro?: {item_id:number; dia:string}; quitar_item?: number;
+    };
+    const invalido = (error:string) => serviceResult({error},{status:400});
+    if (quitar !== undefined) {
+      if (!Number.isSafeInteger(quitar) || !['aguardando_pagamento','em_execucao','finalizado','encerrado'].includes(atendimento.status) ||
+          formas || programar || !Array.isArray(alocacoes) || !alocacoes.length || alocacoes.some(a=>a.item_id!==quitar)) {
+        return invalido('Selecione somente o procedimento com quitação programada.');
+      }
+      const pendencia = (await listarQuitacoes(unidadeId,atendimentoId)).find(q=>q.item_id===quitar);
+      if (!pendencia || pendencia.saldo!==valor) return invalido('Confira o saldo programado antes de receber.');
+    } else if (atendimento.status !== 'aguardando_pagamento') {
       return serviceResult(
         { error: 'Só é possível registrar pagamento em Aguardando Pagamento.' },
         { status: 400 }
       );
     }
 
+    let agendamento: Awaited<ReturnType<typeof comandoQuitacao>> | undefined;
+    if (programar !== undefined) {
+      if (!programar || !Number.isSafeInteger(programar.item_id) || !dataQuitacaoValida(programar.dia)) {
+        return invalido('Informe uma data de quitação posterior a hoje.');
+      }
+      if (formas || typeof valor !== 'number' || !Number.isFinite(valor) || valor<0 || roundMoney(valor)!==valor ||
+          !Array.isArray(alocacoes) || alocacoes.some(a=>a.item_id!==programar.item_id) || (valor===0 && alocacoes.length)) {
+        return invalido('Confira a entrada e o procedimento selecionado.');
+      }
+      await prepararQuitacoes();
+      if (await queryOne('SELECT item_id FROM quitacoes_dinheiro WHERE item_id=?',[programar.item_id])) {
+        return invalido('Este procedimento já tem quitação programada. Atualize o atendimento.');
+      }
+      agendamento = await comandoQuitacao(programar.item_id,atendimentoId,unidadeId,programar.dia,recebidoPorId,valor);
+      if (valor===0) {
+        const salvo = await execute(agendamento.sql,agendamento.params);
+        return salvo.changes===1 ? serviceResult({programado:true}) : invalido('Selecione um procedimento com saldo em aberto.');
+      }
+    }
     const alocacoesNormalizadas = Array.isArray(alocacoes) ? normalizarAlocacoes(alocacoes) : [];
     const modoComposto = Array.isArray(formas);
 
@@ -183,6 +214,9 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
     if (formasResolvidas.error) return formasResolvidas.error;
     const formasNormalizadas = formasResolvidas.formas ?? [];
 
+    if (quitar !== undefined && formasNormalizadas[0]?.metodo !== 'dinheiro') {
+      return invalido('Receba a quitação programada em dinheiro.');
+    }
     const validacaoAlocacoes = await validarAlocacoes(atendimentoId, alocacoesNormalizadas);
     if ('error' in validacaoAlocacoes) return validacaoAlocacoes.error;
     const somaAlocacoes = roundMoney(alocacoesNormalizadas.reduce((sum, alocacao) => sum + alocacao.valor, 0));
@@ -194,10 +228,16 @@ export async function registrarPagamento(atendimentoId: number, unidadeId: numbe
       );
     }
 
-    if (atomico) return receberComCredito({ clienteId: cliente!.cliente_id, unidadeId, atendimentoId, recebidoPorId, observacoes: observacoes || null,
+    if (agendamento) {
+      const item = validacaoAlocacoes.itensMap.get(programar!.item_id);
+      if (!item || valorNormalizado >= roundMoney((item.valor_final ?? item.valor)-item.valor_pago)) {
+        return invalido('A entrada precisa ser menor que o saldo do procedimento.');
+      }
+    }
+    if (atomico) return receberComCredito({ quitar, agendamento, clienteId: cliente!.cliente_id, unidadeId, atendimentoId, recebidoPorId, observacoes: observacoes || null,
       valorTotal: valorNormalizado, formas: formasNormalizadas, alocacoes: alocacoesNormalizadas, body, rastrear: rastreavel, chave });
     const grupo = await criarGrupoDePagamentos({
-      atendimentoId,
+      atendimentoId, quitar, agendamento,
       recebidoPorId,
       observacoes: observacoes || null,
       valorTotal: valorNormalizado,

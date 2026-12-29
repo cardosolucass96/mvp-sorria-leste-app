@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import 'server-only';
 import { orcamentoRetomavelSql, itemDesistidoSql, saldoPendenteSql } from '@/lib/helpers/itensOrcamento';
 import { query } from '@/lib/db';
@@ -31,7 +32,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
        INNER JOIN clientes c ON c.id = a.cliente_id
        INNER JOIN procedimentos p ON p.id = i.procedimento_id
        WHERE a.unidade_id = ?
-         AND ${orcamentoRetomavelSql} AND NOT ${await itemDesistidoSql()}
+         AND ${orcamentoRetomavelSql} AND NOT ${await quitacaoSql()} AND NOT ${await itemDesistidoSql()}
        ORDER BY a.created_at DESC, i.created_at ASC`,
       [unidadeId]
     );
@@ -70,7 +71,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
        WHERE ag.unidade_id = ?
          AND ag.status IN ('pendente', 'agendado')
          AND (COALESCE(ag.pago, 0) = 0 OR (ag.valor_pago > 0 AND ag.valor_pago + 0.001 < ag.valor))
-         AND (item_origem.id IS NULL OR ${saldoPendenteSql.replaceAll('i.', 'item_origem.')})
+         AND NOT ${await quitacaoSql('item_origem')} AND (item_origem.id IS NULL OR ${saldoPendenteSql.replaceAll('i.', 'item_origem.')})
          AND ag.atendimento_origem_id IS NOT NULL
          AND COALESCE(a.tipo, 'normal') != 'sessao'
          AND COALESCE(item_origem.adicionado_em_execucao, 0) = 0
