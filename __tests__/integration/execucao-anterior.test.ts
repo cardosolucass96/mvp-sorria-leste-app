@@ -519,7 +519,7 @@ test('conclusão individual mantém a data escolhida no início após recarregar
   expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain('2020-11-08');
 });
 
-test.each(['LIMPEZA COMPLETA','Limpeza Supra','Manutenção 1','MANUTENÇÃO BÁSICA','Manutenção Autoligado'])('libera avulso %s sem termo e preserva prontuário',async nome=>{
+test.each(['Remoção de Aparelho','REMOÇÃO DE APARELHO AVULSA','LIMPEZA COMPLETA','Limpeza Supra','Manutenção 1','MANUTENÇÃO BÁSICA','Manutenção Autoligado'])('libera avulso %s sem termo e preserva prontuário',async nome=>{
   abrirHojeSemTermo();
   db.sqlite.prepare('UPDATE procedimentos SET nome=?').run(nome);
   expect((await liberarHoje()).status).toBe(200);
@@ -545,4 +545,23 @@ test('limpeza junto de outro procedimento ativo não libera o conjunto',async()=
   db.sqlite.prepare('UPDATE itens_atendimento SET etapas_valores=? WHERE id=1')
     .run(JSON.stringify({tratamento:{tipo:'manutencao',raiz:10}}));
   expect(await temTermoOuDispensa(1)).toBe(false);
+});
+
+test('remoção avulsa e limpeza completa quitadas passam juntas sem termo, mas a remoção de plano não',async()=>{
+  abrirHojeSemTermo();
+  const {somenteAvulsos}=await import('@/lib/helpers/avulsosTermo');
+  const {temTermoOuDispensa}=await import('@/lib/helpers/termoExecucao');
+  const itens=[{procedimento_nome:'Remoção de Aparelho'},{procedimento_nome:'Limpeza Completa'}];
+  db.sqlite.exec(`UPDATE procedimentos SET nome='Remoção de Aparelho' WHERE id=1;
+    INSERT INTO procedimentos(id,nome,valor,categoria_id) VALUES(2,'Limpeza Completa',100,1);
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final,valor_pago,status)
+      VALUES(2,1,2,1,100,100,100,'pago')`);
+  const plano=JSON.stringify({tratamento:{tipo:'manutencao',raiz:10}});
+  db.sqlite.prepare('UPDATE itens_atendimento SET etapas_valores=? WHERE id=1').run(plano);
+  expect(somenteAvulsos([{...itens[0],etapas_valores:plano},itens[1]])).toBe(false);
+  expect(await temTermoOuDispensa(1)).toBe(false);
+  db.sqlite.exec('UPDATE itens_atendimento SET etapas_valores=NULL WHERE id=1');
+  expect(somenteAvulsos(itens)).toBe(true);
+  expect(await temTermoOuDispensa(1)).toBe(true);
+  expect((await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx())).status).toBe(200);
 });

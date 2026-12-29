@@ -1,5 +1,6 @@
 // Lista explícita para não dispensar planos, pacotes ou procedimentos combinados.
 const avulsos = [
+  'remocao de aparelho','remocao de aparelho avulsa','remocao de aparelho ortodontico',
   'limpeza','limpeza completa','limpeza supra','limpeza sub','limpeza profunda','limpeza simples',
   'limpeza dental','limpeza avulsa','profilaxia','profilaxia dental','limpeza (profilaxia)',
   'manutencao','manutencao 1','manutencao 2','manutencao basica','manutencao avulsa',
