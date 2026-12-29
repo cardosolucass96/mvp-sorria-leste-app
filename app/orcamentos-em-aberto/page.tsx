@@ -245,15 +245,17 @@ export default function OrcamentosEmAbertoPage() {
     router.push(`/agenda?edit=${agendamentoId}`);
   }
 
-  async function retomarProcedimento(grupo: OrcamentoGrupo, procedimento: ProcedimentoItem) {
-    if (!procedimento.item_ids_para_retomar?.length) return;
+  async function retomarProcedimento(grupo: OrcamentoGrupo, procedimento?: ProcedimentoItem) {
+    const ids = [...new Set((procedimento ? [procedimento] : grupo.procedimentos)
+      .flatMap(p => p.item_ids_para_retomar ?? []))];
+    if (!ids.length) return;
     setPreparandoPagamentoId(grupo.atendimento_id);
     setError('');
     try {
       const res = await unitFetch(`/api/atendimentos/${grupo.atendimento_id}/orcamento`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itens: procedimento.item_ids_para_retomar }),
+        body: JSON.stringify({ itens: ids }),
       });
       if (!res.ok) {
         const data = await res.json() as ApiErrorResponse;
@@ -425,7 +427,14 @@ export default function OrcamentosEmAbertoPage() {
                     <Button variant="outline" size="sm" onClick={() => abrirCliente(item.cliente_id)}>
                       Abrir cliente
                     </Button>
-                    {item.procedimentos.some(procedimento => !procedimento.item_ids_para_retomar?.length) &&
+                    <Button variant="outline" size="sm" onClick={() => router.push(`/atendimentos/${item.atendimento_id}`)}>
+                      Abrir atendimento
+                    </Button>
+                    {item.procedimentos.some(p => p.item_ids_para_retomar?.length) ? <Button
+                      size="sm" loading={preparandoPagamentoId === item.atendimento_id}
+                      onClick={() => void retomarProcedimento(item)}>
+                      {item.procedimentos.filter(p => p.item_ids_para_retomar?.length).length > 1 ? 'Retomar todos para pagamento' : 'Ir para pagamento'}
+                    </Button> : item.procedimentos.some(procedimento => !procedimento.item_ids_para_retomar?.length) &&
                     ['avaliacao', 'em_execucao', 'aguardando_pagamento'].includes(item.atendimento_status) && <Button
                       size="sm"
                       icon={<Wallet className="w-4 h-4" />}

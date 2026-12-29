@@ -1,4 +1,5 @@
 'use client';
+import RetomarOrcamento, { emOrcamento } from '@/components/domain/RetomarOrcamento';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
@@ -74,6 +75,7 @@ interface ItemAtendimento {
   procedimento_id: number;
   id: number;
   em_orcamento?: number;
+  orcamento_retomavel?: number;
   procedimento_nome: string;
   etapa_label: string | null;
   executor_id: number | null;
@@ -1050,6 +1052,7 @@ export default function AtendimentoDetalhePage({
 
   const statusConfig = STATUS_CONFIG[atendimento.status as AtendimentoStatus];
   const proximoStatus = PROXIMOS_STATUS[atendimento.status as AtendimentoStatus];
+  const somenteOrcamento = atendimento.itens.length > 0 && atendimento.itens.every(emOrcamento);
   const statusAnterior = STATUS_ANTERIOR[atendimento.status as AtendimentoStatus];
   const saldoOrcado = atendimento.itens.reduce((total, item) =>
     item.em_orcamento ? total + Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago) : total, 0);
@@ -1503,7 +1506,7 @@ export default function AtendimentoDetalhePage({
       || (atendimento.status === 'triagem' && podeGerenciarEdicaoRecepcao)
     )
   );
-  const botaoOrcamentos = orcamento.botao(atendimento.itens, true, mudandoStatus, 'Orçamentos em aberto');
+  const botaoOrcamentos = orcamento.botao(atendimento.itens.filter(i=>!emOrcamento(i)), true, mudandoStatus, 'Orçamentos em aberto');
   const mostrarAcoes = podRemover || Boolean(botaoOrcamentos);
   const renderAcoesProcedimento = (itens: ItemAtendimento[], grupoId?: string, dente = false) => {
     if (!mostrarAcoes) return null;
@@ -1513,7 +1516,7 @@ export default function AtendimentoDetalhePage({
         <div className="inline-flex items-center gap-1">
           {!grupoId && <TrocarProcedimento atendimento={atendimento} item={itens[0]}
             atualizar={carregarAtendimento} disabled={mudandoStatus || orcamento.enviando} />}
-          {orcamento.botao(itens, false, mudandoStatus)}
+          {orcamento.botao(itens.filter(i=>!emOrcamento(i)), false, mudandoStatus)}
           {podRemover && (
             <button
               type="button"
@@ -1846,12 +1849,12 @@ export default function AtendimentoDetalhePage({
                 </Button>
               </Link>
             )}
-            {statusAnterior && (
+            {statusAnterior && !(somenteOrcamento && statusAnterior === 'aguardando_pagamento') && (
               <Button variant="secondary" onClick={() => handleMudarStatus(statusAnterior)} disabled={mudandoStatus}>
                 {mudandoStatus ? 'Processando...' : `Voltar para ${STATUS_CONFIG[statusAnterior].label}`}
               </Button>
             )}
-            {proximoStatus && !['em_execucao', 'aguardando_pagamento', 'finalizado', 'encerrado'].includes(atendimento.status) && (
+            {proximoStatus && !(somenteOrcamento && proximoStatus === 'aguardando_pagamento') && !['em_execucao', 'aguardando_pagamento', 'finalizado', 'encerrado'].includes(atendimento.status) && (
               <Button onClick={() => handleMudarStatus(proximoStatus)} disabled={mudandoStatus}>
                 {mudandoStatus ? 'Processando...' : `Avançar para ${STATUS_CONFIG[proximoStatus].label}`}
               </Button>
@@ -1872,6 +1875,8 @@ export default function AtendimentoDetalhePage({
         }
       />
 
+      {hasRole(['admin','atendente']) && <RetomarOrcamento atendimentoId={Number(id)} itens={atendimento.itens}
+        disabled={mudandoStatus || orcamento.enviando} />}
       {atendimento.status === 'em_execucao' && hasRole(['admin','atendente']) && (
         antesDaObrigatoriedade(atendimento.created_at)
           ? <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>

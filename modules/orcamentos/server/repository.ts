@@ -1,5 +1,5 @@
 import 'server-only';
-import { itemEmOrcamentoSql, itemDesistidoSql, saldoPendenteSql } from '@/lib/helpers/itensOrcamento';
+import { orcamentoRetomavelSql, itemDesistidoSql, saldoPendenteSql } from '@/lib/helpers/itensOrcamento';
 import { query } from '@/lib/db';
 import type { BaseItemRow, ActiveAgendamentoRow } from '../domain/dados';
 
@@ -13,7 +13,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
          c.telefone AS cliente_telefone,
          a.created_at AS orcamento_em,
          a.status AS atendimento_status,
-         ${itemEmOrcamentoSql} AS em_orcamento,
+         1 AS em_orcamento,
          p.id AS procedimento_id,
          p.nome AS procedimento_nome,
          CASE WHEN COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%' THEN 0 ELSE p.tem_etapas END AS tem_etapas,
@@ -31,13 +31,7 @@ export async function buscarOrigensOrcamentos(unidadeId: number) {
        INNER JOIN clientes c ON c.id = a.cliente_id
        INNER JOIN procedimentos p ON p.id = i.procedimento_id
        WHERE a.unidade_id = ?
-         AND i.status IN ('pendente', 'pago') AND NOT ${await itemDesistidoSql()}
-         AND (
-           ${itemEmOrcamentoSql}
-           OR (COALESCE(a.tipo, 'normal') != 'sessao' AND i.adicionado_em_execucao = 0
-               AND a.status NOT IN ('triagem', 'avaliacao', 'aguardando_pagamento'))
-         )
-         AND ${saldoPendenteSql}
+         AND ${orcamentoRetomavelSql} AND NOT ${await itemDesistidoSql()}
        ORDER BY a.created_at DESC, i.created_at ASC`,
       [unidadeId]
     );
