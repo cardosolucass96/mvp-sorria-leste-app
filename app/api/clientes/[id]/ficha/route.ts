@@ -1,3 +1,4 @@
+import { escopoAutorizado } from '@/modules/financeiro/server';
 import { NextResponse } from 'next/server';
 import { itemEmOrcamentoSql, itemDesistidoSql } from '@/lib/helpers/itensOrcamento';
 import { query, queryOne } from '@/lib/db';
@@ -343,7 +344,11 @@ export const GET = withAuth(async (_request, context) => {
       ? historico.filter((evento) => !FINANCIAL_HISTORY_TYPES.has((evento as { tipo: string }).tipo))
       : historico;
 
+    const cancelados = pagamentos as {id:number;atendimento_id:number;cancelado:number}[];
+    const conciliacao = !restrictedDentistView && cancelados.length===2 && cancelados.every(p=>p.cancelado) &&
+      await escopoAutorizado([clienteId, cancelados[0].atendimento_id, ...cancelados.map(p=>p.id).sort((a,b)=>a-b)]);
     return NextResponse.json({
+      ...(conciliacao ? { conciliacao } : {}),
       atendimentos,
       procedimentos,
       procedimentos_agendados: procedimentosAgendados,

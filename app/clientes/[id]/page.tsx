@@ -1,4 +1,5 @@
 'use client';
+import ConciliarProtese from '@/components/domain/ConciliarProtese';
 import RetornosPagos from '@/components/domain/RetornosPagos';
 import { idadeNoTermo, lerResponsavel, erroResponsavel } from '@/lib/helpers/responsavelTermo';
 import VerificarAssinatura, { useAtualizarAssinaturas, useSincronizarPendentes } from '@/components/domain/VerificarAssinatura';
@@ -269,6 +270,7 @@ interface TermoDigitalGerado {
 type ModoGeracaoTermo = 'impressao' | 'digital';
 
 interface FichaData {
+  conciliacao?: boolean;
   atendimentos: Atendimento[];
   procedimentos: ItemProcedimento[];
   procedimentos_agendados?: ProcedimentoOrcadoAgenda[];
@@ -2501,6 +2503,9 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       {/* ABA: PAGAMENTOS */}
       {abaAtiva === 'pagamentos' && (
         <div className="space-y-6">
+          {ficha?.conciliacao && hasRole(['admin']) && ficha.pagamentos.every(p=>p.unidade_id===currentUnidade) &&
+            <ConciliarProtese key={id+'-'+currentUnidade} cliente={Number(id)}
+              origem={[ficha.pagamentos[0].atendimento_id,...ficha.pagamentos.map(p=>p.id).sort((a,b)=>a-b)]}/>}
           <Card>
             <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <h2 className="text-lg font-semibold flex items-center gap-2">
