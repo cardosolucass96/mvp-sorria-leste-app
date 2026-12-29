@@ -565,3 +565,43 @@ test('remoção avulsa e limpeza completa quitadas passam juntas sem termo, mas 
   expect(await temTermoOuDispensa(1)).toBe(true);
   expect((await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx())).status).toBe(200);
 });
+
+function reservaAntiga() {
+  db.sqlite.exec(`INSERT INTO agendamentos(cliente_id,unidade_id,atendimento_origem_id,item_atendimento_origem_id,procedimento_id,status,data_agendada,pago,valor,valor_pago)
+    VALUES(1,1,1,1,1,'agendado','2020-09-03T03:00:00Z',1,100,100);
+    INSERT INTO itens_atendimento_destinos(atendimento_id,item_atendimento_id,destino_status,data_agendada)
+      VALUES(1,1,'agendar','2020-09-03T03:00:00Z');`);
+}
+
+test('realização anterior substitui a reserva vencida do próprio item sem lançar evolução ou pagamento',async()=>{
+  reservaAntiga();
+  expect((await enviar()).status).toBe(200);
+  expect(one('SELECT status FROM agendamentos').status).toBe('cancelado');
+  expect(one('SELECT dia FROM execucoes_anteriores').dia).toBe(data);
+  expect(one('SELECT status FROM atendimentos').status).toBe('em_execucao');
+  expect(one('SELECT count(*) n FROM prontuario_evolucoes').n).toBe(0);
+  expect(one('SELECT count(*) n FROM pagamentos').n).toBe(1);
+  expect((await fechar()).status).toBe(409);
+});
+
+test('agenda vencida com sessão já aberta não pode ser substituída',async()=>{
+  reservaAntiga();
+  db.sqlite.exec('UPDATE agendamentos SET atendimento_sessao_id=1');
+  expect((await enviar()).status).toBe(409);
+  expect(one('SELECT status FROM agendamentos').status).toBe('agendado');
+});
+
+test('mantém agenda antiga e destino concluído enquanto outro item segue à fila',async()=>{
+  reservaAntiga();
+  db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final,valor_pago,status)
+    VALUES(2,1,1,1,70,70,70,'pago'),(3,1,1,1,50,50,50,'concluido');
+    INSERT INTO itens_atendimento_destinos(atendimento_id,item_atendimento_id,destino_status) VALUES(1,3,'fazer_hoje');`);
+  const executar=(ids:number[])=>callRoute(selecionar,'/api/atendimentos/1/selecionar-hoje',{method:'POST',body:{
+    acao_final:'liberar_execucao',manter_agendamentos:ids,destinos:[{item_id:2,destino_status:'fazer_hoje',realizado_em:data,executor_id:2}]}},ctx());
+  expect((await executar([3])).status).toBe(409);
+  expect((await executar([1])).status).toBe(200);
+  expect(one('SELECT count(*) n FROM agendamentos').n).toBe(1);
+  expect(one('SELECT status FROM agendamentos').status).toBe('agendado');
+  expect(one('SELECT count(*) n FROM itens_atendimento_destinos').n).toBe(3);
+  expect(one('SELECT item_id FROM execucoes_anteriores').item_id).toBe(2);
+});

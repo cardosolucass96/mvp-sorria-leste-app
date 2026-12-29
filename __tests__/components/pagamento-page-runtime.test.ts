@@ -341,6 +341,25 @@ describe('PagamentoPage runtime', () => {
     await waitFor(()=>expect(screen.queryByText('Confirmar cortesia')).toBeNull());
   });
 
+  it('preserva o agendamento vencido e só permite mudar o destino dos itens não concluídos',async()=>{
+    const base={procedimento_id:1,valor:100,valor_pago:100,valor_final:100,status:'pago',saldo:0,financeiro_status:'pago'};
+    mockUnitFetch.mockResolvedValueOnce(mockJsonResponse({id:14,cliente_id:2,cliente_nome:'Teste',status:'aguardando_pagamento',total:300,total_pago:300,saldo:0,
+      created_at:'2020-11-01',itens:[
+        {...base,id:101,procedimento_nome:'Canal',destino_status:'agendar',possui_agendamento_ativo:1,destino_data_agendada:'2020-09-03T03:00:00Z'},
+        {...base,id:102,procedimento_nome:'Restauração',status:'concluido'},
+        {...base,id:103,procedimento_nome:'Manutenção'}]}));
+    render(React.createElement(PagamentoPage, { params: Promise.resolve({ id: '14' }) }));
+    await screen.findByText('Teste');
+    expect(screen.getAllByLabelText(/^Destino/)).toHaveLength(2);
+    expect(screen.getByText(/Histórico preservado/)).toBeVisible();
+    expect(screen.getByText(/Agendamento existente/)).toBeVisible();
+    expect(screen.getByRole('button',{name:/Salvar destinos e liberar/})).toBeEnabled();
+    fireEvent.change(screen.getAllByLabelText(/^Destino/)[0],{target:{value:'anterior'}});
+    expect(screen.getByLabelText(/Data da realização/)).toHaveValue('');
+    expect(screen.getByLabelText(/Dentista responsável/)).toBeVisible();
+    expect(screen.getByRole('button',{name:/Salvar destinos e liberar/})).toBeDisabled();
+  });
+
   it('troca o destino e pede data e dentista em cada etapa anterior',async()=>{
     mockUnitFetch.mockResolvedValueOnce(mockJsonResponse({id:14,cliente_id:2,cliente_nome:'Teste',status:'aguardando_pagamento',total:100,total_pago:100,saldo:0,
       created_at:'2020-11-01',itens:[{id:101,procedimento_nome:'Prótese',procedimento_id:1,valor:100,valor_pago:100,valor_final:100,status:'pago',saldo:0,financeiro_status:'pago',

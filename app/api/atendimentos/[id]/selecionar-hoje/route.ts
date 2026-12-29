@@ -1,3 +1,4 @@
+import { AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
 import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { temTermoOuDispensa, avisoTermo, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, diaAnteriorValido, prepararAnteriores, vincularAnterior, comProntuario } from '@/lib/helpers/execucaoAnterior';
@@ -142,6 +143,11 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       return NextResponse.json({ error: 'destinos é obrigatório' }, { status: 400 });
     }
 
+    // Só regravar os destinos que a recepção está definindo nesta visita.
+    const manter: number[] = body.manter_agendamentos ?? [];
+    if (!Array.isArray(manter) || manter.some(id => !Number.isSafeInteger(id) || id<=0 ||
+        destinos.some(d=>d.item_id===id)) || new Set(manter).size!==manter.length)
+      return NextResponse.json({error:'Confira os agendamentos a manter.'},{status:400});
     const destinosNormalizados = destinos.map((destino) => {
       const dataAgendadaUtc = clinicDateTimeInputToUtcIso(destino.data_agendada);
       if (destino.data_agendada && !dataAgendadaUtc) {
@@ -190,22 +196,38 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         return NextResponse.json({error:'Informe uma data anterior a hoje e o dentista responsável por cada procedimento.'},{status:400});
       }
     }
+    if (manter.length) {
+      const vinculados = await queryOne<{n:number}>(`SELECT COUNT(*) n FROM itens_atendimento i
+        WHERE i.atendimento_id=? AND i.id IN (SELECT value FROM json_each(?))
+        AND i.status IN ('pago','pendente') AND NOT ${await itemForaDaVisitaSql()}
+        AND i.valor_pago+0.001>=coalesce(i.valor_final,i.valor)
+        AND EXISTS(SELECT 1 FROM agendamentos g WHERE g.item_atendimento_origem_id=i.id
+          AND g.atendimento_origem_id=i.atendimento_id AND g.unidade_id=? AND g.cliente_id=?
+          AND g.procedimento_id=i.procedimento_id AND g.status IN ('pendente','agendado')
+          AND g.data_agendada IS NOT NULL AND g.atendimento_sessao_id IS NULL)`,
+        [atendimentoId,JSON.stringify(manter),context.unidadeId,atendimento.cliente_id]);
+      if(vinculados?.n!==manter.length) return NextResponse.json({error:'A agenda mudou. Atualize o atendimento e confira os horários.'},{status:409});
+    }
     const historicoRastreado = await atendimentoTemCreditoRastreado(atendimentoId);
     if (historicoRastreado && acaoFinal === 'liberar_execucao') {
       const sessoes = await queryOne<{ id: number }>(`SELECT i.id FROM itens_atendimento i
         JOIN procedimento_etapas_modelo e ON e.procedimento_id=i.procedimento_id
-        WHERE i.atendimento_id=? AND i.id NOT IN (SELECT value FROM json_each(?)) AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId,JSON.stringify(idsSequencias)]);
+        WHERE i.atendimento_id=? AND i.status<>'concluido' AND i.id NOT IN (SELECT value FROM json_each(?)) AND NOT (COALESCE(i.etapas_valores,'') LIKE '{"tratamento":%') AND NOT ${await itemForaDaVisitaSql()} LIMIT 1`, [atendimentoId,JSON.stringify([...idsSequencias,...manter])]);
       if (sessoes) return NextResponse.json({ error: 'Não é possível dividir um procedimento com histórico financeiro vinculado. Preserve o procedimento original.' }, { status: 409 });
     }
 
     adicionar(`DELETE FROM itens_atendimento_destinos
-      WHERE atendimento_id = ? AND (etapa_modelo_id IS NOT NULL OR destino_status <> 'nao_pago_sem_data')`, [atendimentoId]);
+      WHERE atendimento_id = ? AND (etapa_modelo_id IS NOT NULL OR destino_status <> 'nao_pago_sem_data')
+      AND item_atendimento_id IN (SELECT value FROM json_each(?))
+      AND item_atendimento_id NOT IN (SELECT id FROM itens_atendimento WHERE atendimento_id=? AND status='concluido')`,
+      [atendimentoId, JSON.stringify(destinosNormalizados.map(d=>d.item_id)),atendimentoId]);
 
     for (const destino of destinosNormalizados) {
       adicionar(
         `INSERT INTO itens_atendimento_destinos
           (atendimento_id, item_atendimento_id, etapa_modelo_id, destino_status, data_agendada, executor_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (
+            SELECT 1 FROM itens_atendimento WHERE id=? AND status='concluido')`,
         [
           atendimentoId,
           destino.item_id,
@@ -213,6 +235,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           destino.destino_status,
           destino.data_agendada ?? null,
           destino.executor_id ?? null,
+          destino.item_id,
         ]
       );
     }
@@ -238,15 +261,17 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       if(retro.length) await prepararAnteriores();
       else await garantirProntuarioEvolucoesSchema();
       if(sequencias.some(d=>d.fases)) await prepararRetornos();
-      // As previsões sem horário do item são substituídas pelo roteiro clínico.
-      // Não consumir reservas, retornos em andamento nem créditos de agendamento.
-      const podeSubstituir=`g.status='pendente' AND g.data_agendada IS NULL
+      // Só a escolha explícita de realização anterior substitui uma reserva vencida.
+      // Nunca substituir horários de hoje ou futuros, sessões abertas ou pagamentos da Agenda.
+      const vencido=AGENDAMENTO_VENCIDO_SQL.replaceAll('ag.', 'g.');
+      const podeSubstituir=`((g.status='pendente' AND g.data_agendada IS NULL)
+        OR (i.id IN (SELECT value FROM json_each(?)) AND ${vencido}))
         AND g.tipo='procedimento' AND g.atendimento_sessao_id IS NULL
         AND g.atendimento_origem_id=? AND g.cliente_id=? AND g.unidade_id=?
         AND g.procedimento_id=i.procedimento_id AND g.item_atendimento_origem_id=i.id
         AND NOT EXISTS(SELECT 1 FROM pagamentos_alocacoes pa WHERE pa.agendamento_id=g.id)
         AND NOT EXISTS(SELECT 1 FROM itens_atendimento j WHERE j.origem_agendamento_id=g.id)`;
-      const escopo=[atendimentoId,atendimento.cliente_id,context.unidadeId];
+      const escopo=[JSON.stringify(retroIds),atendimentoId,atendimento.cliente_id,context.unidadeId];
       const ids=JSON.stringify(idsSequencias);
       const conflito=await queryOne<{id:number;data_agendada:string|null;status:string}>(`
         SELECT g.id,g.data_agendada,g.status FROM agendamentos g
@@ -261,7 +286,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           SELECT 1 FROM prontuario_evolucao_itens pe WHERE pe.item_atendimento_id=i.id)) LIMIT 1`,[ids]);
       if(ficha) return NextResponse.json({error:'Há uma etapa com prontuário ou conclusão registrada. Confira a execução antes de continuar.'},{status:409});
       // O CHECK em vincularAnterior revalida a ausência de conflitos dentro do lote.
-      adicionar(`UPDATE agendamentos AS g SET status='cancelado',motivo_cancelamento='Previsão substituída pela seleção de etapas do atendimento',updated_at=?
+      adicionar(`UPDATE agendamentos AS g SET status='cancelado',motivo_cancelamento=CASE WHEN g.data_agendada IS NULL THEN 'Previsão substituída pela seleção de etapas do atendimento' ELSE 'Reserva vencida substituída por Realizado anteriormente' END,updated_at=?
         WHERE g.item_atendimento_origem_id IN (SELECT value FROM json_each(?))
           AND EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.id=g.item_atendimento_origem_id AND ${podeSubstituir})`,
         [nowUtcIso(),ids,...escopo]);
@@ -365,7 +390,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       let itensHojeProjetados = 0;
 
       for (const item of itens) {
-        if (item.status === 'concluido') continue;
+        if (item.status === 'concluido' || manter.includes(item.id)) continue;
         const destinosItem = destinosPorItem.get(item.id) ?? [];
         const temEtapas = !retroIds.includes(item.id) && !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
           'SELECT COUNT(*) as count FROM procedimento_etapas_modelo WHERE procedimento_id = ?',
@@ -415,7 +440,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
     const preservarItensOriginais = acaoFinal === 'finalizar_continuacao' || historicoRastreado;
 
     for (const item of itens) {
-      if (item.status === 'concluido') continue;
+      if (item.status === 'concluido' || manter.includes(item.id)) continue;
       const destinosItem = destinosPorItem.get(item.id) ?? [];
       const temEtapas = !retroIds.includes(item.id) && !lerTratamento(item.etapas_valores) && !!(await queryOne<{ count: number }>(
         'SELECT COUNT(*) as count FROM procedimento_etapas_modelo WHERE procedimento_id = ?',

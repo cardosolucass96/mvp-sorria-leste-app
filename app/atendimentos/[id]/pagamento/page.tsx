@@ -60,8 +60,9 @@ interface Etapa {
   executor_destino_id?: number | null;
 }
 
-type Escolha={nome:string;acao:DestinoAcao|'anterior';dia:string;dentista:string;hora:string};
+type Escolha={manter?:boolean;nome:string;acao:DestinoAcao|'anterior';dia:string;dentista:string;hora:string};
 function erroEtapas(lista:Escolha[]){
+  if(lista[0]?.manter) return '';
   let anterior=true, futuro=false, ultima='';
   for(const e of lista){
     if(e.acao==='anterior'){
@@ -87,6 +88,7 @@ function etapasPendentes(item:ItemAtendimento){
   return t.numero===0 ? [t.montagem||'Montagem do aparelho',...t.etapas] : t.etapas.slice(t.numero-1);
 }
 interface ItemAtendimento {
+  possui_agendamento_ativo?: number;
   quitacao_dinheiro?: string;
   bonus?: {avaliador_id:number;nome:string;valor:number};
   etapa_modelo_id?:number|null;
@@ -471,7 +473,8 @@ export default function PagamentoPage({
           const destino=etapa?.destino_status??(idx===0?item.destino_status:null);
           const data=toClinicDateTimeLocalInput(etapa?.data_agendada??(idx===0?item.destino_data_agendada:null));
           const executor=etapa?.executor_destino_id??(idx===0?item.destino_executor_id??item.executor_id:null);
-          return {nome,acao:item.quitacao_dinheiro && idx===0?'fazer_hoje':destino?mapDestinoStatusParaAcao(destino,'pago',0):idx===0?'fazer_hoje':'deixar_data_em_aberto',
+          return {nome,manter:idx===0 && !!item.possui_agendamento_ativo && destino==='agendar' && !!data && !item.quitacao_dinheiro,
+            acao:item.quitacao_dinheiro && idx===0?'fazer_hoje':destino?mapDestinoStatusParaAcao(destino,'pago',0):idx===0?'fazer_hoje':'deixar_data_em_aberto',
             dia:data.slice(0,10),hora:data.slice(11,16),dentista:executor?String(executor):''};
         });
       }
@@ -698,9 +701,13 @@ export default function PagamentoPage({
   const enviandoOrcamento = orcamento.enviando;
   const itensParaOrcamento = atendimento?.itens.filter(i => !i.quitacao_dinheiro && !(i.orcamento_retomavel ?? i.em_orcamento) && podeOrcar(i)) ?? [];
 
+  const linhasDestino = useMemo(()=>{
+    const concluidos=new Set(atendimento?.itens.filter(i=>i.status==='concluido').map(i=>i.id));
+    return linhas.filter(l=>!concluidos.has(l.itemId));
+  },[atendimento,linhas]);
   const resumoDestinos = useMemo(() => {
     const contados = new Set<number>();
-    return linhas.reduce((acc, linha) => {
+    return linhasDestino.reduce((acc, linha) => {
       if (planos[linha.itemId]) {
         if (!contados.has(linha.itemId)) for(const e of planos[linha.itemId]) acc[e.acao]++;
         contados.add(linha.itemId);
@@ -715,7 +722,7 @@ export default function PagamentoPage({
       agendar: 0,
       deixar_data_em_aberto: 0,
     });
-  }, [planos, destinos, linhas]);
+  }, [planos, destinos, linhasDestino]);
 
   const executoresOptions = useMemo(() => {
     return executores.map((executor) => ({
@@ -1050,7 +1057,7 @@ export default function PagamentoPage({
 
   const handleSalvarDestinos = async () => {
     if (!atendimento || atendimento.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
-    for (const linha of linhas) {
+    for (const linha of linhasDestino) {
       if(planos[linha.itemId]){
         const aviso=erroEtapas(planos[linha.itemId]);
         if(aviso){setError(aviso);return;}
@@ -1063,7 +1070,7 @@ export default function PagamentoPage({
       }
     }
 
-    const payload = linhas.filter(l=>!planos[l.itemId]).map((linha) => ({
+    const payload = linhasDestino.filter(l=>!planos[l.itemId]).map((linha) => ({
       item_id: linha.itemId,
       etapa_modelo_id: linha.etapaModeloId,
       destino_status: mapAcaoParaDestinoStatus(
@@ -1073,7 +1080,8 @@ export default function PagamentoPage({
       data_agendada: destinos[linha.key]?.status==='agendar' ? destinos[linha.key].data || null : null,
       executor_id: destinos[linha.key]?.executorId ? Number(destinos[linha.key].executorId) : null,
     }));
-    const definidos=atendimento.itens.filter(i=>planos[i.id] && linhasPorItem.has(i.id)).map(item=>{
+    const manter=atendimento.itens.filter(i=>planos[i.id]?.[0]?.manter).map(i=>i.id);
+    const definidos=atendimento.itens.filter(i=>planos[i.id] && !manter.includes(i.id) && linhasPorItem.has(i.id)).map(item=>{
       const [primeira,...demais]=planos[item.id];
       const data=(e:Escolha)=>e.acao==='agendar'?e.dia+(e.hora?'T'+e.hora:''):null;
       const executor=(e:Escolha)=>e.acao!=='deixar_data_em_aberto' && e.dentista?Number(e.dentista):null;
@@ -1090,7 +1098,7 @@ export default function PagamentoPage({
       const resSelecao = await unitFetch(`/api/atendimentos/${id}/selecionar-hoje`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ destinos: [...payload,...definidos], acao_final: acaoFinal }),
+        body: JSON.stringify({ destinos: [...payload,...definidos], manter_agendamentos: manter, acao_final: acaoFinal }),
       });
       const dataSelecao = await resSelecao.json() as SelecionarHojeResponse | ApiErrorResponse;
       if (!resSelecao.ok) {
@@ -1860,10 +1868,10 @@ export default function PagamentoPage({
                       </div>
 
                       <div className="flex flex-col gap-3">
-                        {plano ? <div className="divide-y divide-border">
+                        {item.status==='concluido' ? <p className="text-sm text-muted-foreground">Procedimento concluído. Histórico preservado.</p> : plano ? <div className="divide-y divide-border">
                           {plano.map((e,idx)=>{
                             const chave=item.id+'-'+idx;
-                            const atualizar=(values:Partial<Escolha>)=>setPlanos(prev=>({...prev,[item.id]:prev[item.id].map((v,j)=>j===idx?{...v,...values}:v)}));
+                            const atualizar=(values:Partial<Escolha>)=>setPlanos(prev=>({...prev,[item.id]:prev[item.id].map((v,j)=>({...v,manter:false,...(j===idx?values:{})}))}));
                             const passada=e.acao==='anterior', agendar=e.acao==='agendar';
                             return <div key={chave} className="space-y-2 py-3">
                               {e.nome && <p className="text-sm font-medium">{idx+1}. {e.nome}</p>}
@@ -1884,6 +1892,10 @@ export default function PagamentoPage({
                               </div>
                             </div>;
                           })}
+                          {plano[0]?.acao==='anterior' && !!item.possui_agendamento_ativo && (
+                            <p className="pt-2 text-sm text-muted-foreground">Ao salvar, a realização anterior substitui a previsão sem data ou reserva vencida deste procedimento. Horários de hoje ou futuros precisam ser conferidos na Agenda.</p>
+                          )}
+                          {plano[0]?.manter && <p className="pt-2 text-sm text-muted-foreground">Agendamento existente. Se não alterar este procedimento, o horário será mantido.</p>}
                           {erroEtapas(plano) && <p role="alert" className="pt-2 text-sm text-destructive">{erroEtapas(plano)}</p>}
                         </div> : itemLinhas.map((linha) => {
                           const statusSeguro = getDestinoStatusSeguro(linha, destinos[linha.key]?.status ?? (linha.saldo > 0 ? 'agendar' : 'fazer_hoje'));
@@ -1982,7 +1994,7 @@ export default function PagamentoPage({
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
             {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado neste atendimento.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
-            <Button disabled={acordo !== null || registrando || salvandoBonus || bonusAberto !== null || (temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
+            <Button disabled={!linhasDestino.some(l=>!planos[l.itemId]?.[0]?.manter) || acordo !== null || registrando || salvandoBonus || bonusAberto !== null || (temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}
             </Button>
           </CardFooter>
