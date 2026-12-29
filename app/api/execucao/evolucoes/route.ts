@@ -1,7 +1,7 @@
 import { quitacaoSql, statusClinicoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { vinculoClinico } from '@/lib/helpers/comissaoProntuario';
-import { comProntuario, diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
+import { comProntuario, diaRealizacaoValido, registrarDiaExecucao, datasDoExecutor, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
 import { randomUUID } from 'crypto';
@@ -11,7 +11,7 @@ import { batch, query } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
 import { garantirSchemaComissoesOrigem, garantirSchemaProcedimentosComissaoAcrescimo } from '@/lib/helpers/garantirComissaoSchema';
-import { nowUtcIso } from '@/lib/time';
+import { getClinicDateKey, nowUtcIso } from '@/lib/time';
 
 const MIN_CARACTERES = 10;
 
@@ -169,10 +169,11 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       const t=lerTratamento(i.etapas_valores);
       return historico.has(i.id) && t?.tipo==='entrega' && (body.avancos?.[i.id]??t.numero)!==t.numero;
     })) return NextResponse.json({error:'Registre um prontuário por etapa anterior.'},{status:400});
-    const dias = new Set(itemIds.map(id=>historico.get(id)?.dia));
+    const datas = await datasDoExecutor(itemIds);
+    const dias = new Set(itemIds.map(id=>datas.get(id) ?? historico.get(id)?.dia ?? getClinicDateKey()));
     if (dias.size>1) return NextResponse.json({error:'Registre uma evolução separada para cada data de realização.'},{status:400});
-    if (body.realizado_em !== undefined && (!executorResponsavelLogado || historico.size || !diaAnteriorValido(body.realizado_em))) {
-      return NextResponse.json({error:'A data deve ser anterior a hoje e não pode substituir a data informada pela recepção.'},{status:400});
+    if (body.realizado_em !== undefined && (!executorResponsavelLogado || !diaRealizacaoValido(body.realizado_em))) {
+      return NextResponse.json({error:'Somente o dentista responsável pode informar hoje ou uma data anterior.'},{status:400});
     }
     if (!await temTermoOuDispensa(atendimentoId)) {
       return NextResponse.json({ error: avisoTermo }, { status: 409 });
@@ -180,13 +181,20 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
 
     const uuid = randomUUID();
     const now = nowUtcIso();
-    const realizado = instanteClinico(historico.get(itemIds[0])?.dia ?? body.realizado_em,now);
+    const realizado = instanteClinico(body.realizado_em ?? datas.get(itemIds[0]) ?? historico.get(itemIds[0])?.dia,now);
     const updateIdsSql = placeholders(itemIds.length);
     const agendado=`EXISTS(SELECT 1 FROM agendamentos g WHERE g.item_atendimento_origem_id=i.id
       AND g.atendimento_origem_id=i.atendimento_id AND g.status IN ('pendente','agendado'))`;
     const pagar=`EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id
       AND NOT ${foraDaVisita} AND NOT ${agendado} AND NOT ${programado} AND i.valor_pago+0.001<coalesce(i.valor_final,i.valor))`;
+    const correcoes = [];
+    if (body.realizado_em !== undefined) {
+      for (const id of itemIds) {
+        if (datas.get(id)!==body.realizado_em) correcoes.push(await registrarDiaExecucao(id,executorId,body.realizado_em));
+      }
+    }
     const statements = [
+      ...correcoes,
       {
         sql: `INSERT INTO prontuario_evolucoes
                 (uuid, atendimento_id, usuario_id, descricao, observacoes, created_at, updated_at)

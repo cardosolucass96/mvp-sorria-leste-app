@@ -61,6 +61,7 @@ interface ItemAtendimento {
   etapas: Etapa[];
   etapa_label: string | null;
   realizado_em?: string;
+  data_execucao?: string;
   etapas_valores?: string | null;
   executor_habilitado?: number;
   possui_agendamento_vencido?: number;
@@ -76,6 +77,7 @@ interface ItemElegivelEvolucao {
   procedimento_nome: string;
   etapa_label: string | null;
   realizado_em?: string;
+  data_execucao?: string;
   etapas_valores?: string | null;
   status: string;
   concluido_at: string | null;
@@ -156,7 +158,9 @@ export default function ExecucaoProcedimentoPage() {
   const [falhaProntuario, setFalhaProntuario] = useState(false);
   const [alterandoItem, setAlterandoItem] = useState(false);
   const operacaoItem = useRef(false);
-  const [diaRealizado, setDiaRealizado] = useState('');
+  const [diaRealizado, setDiaRealizado] = useState<string | null>(null);
+  const diaClinico = diaRealizado ?? item?.data_execucao ?? item?.realizado_em ?? getClinicDateKey();
+  const diaInvalido = !diaClinico || diaClinico > getClinicDateKey();
   const [evolucaoModalOpen, setEvolucaoModalOpen] = useState(false);
 
   // Etapas — estado de cada uma (aberta/formulário)
@@ -172,6 +176,7 @@ export default function ExecucaoProcedimentoPage() {
 
   useEffect(() => {
     if (params.id) {
+      setDiaRealizado(null);
       carregarItem();
       carregarProcedimentos();
       carregarAnexos();
@@ -284,7 +289,7 @@ export default function ExecucaoProcedimentoPage() {
   }
 
   async function iniciarExecucao() {
-    await atualizarItem({ status: 'executando' });
+    if (!diaInvalido) await atualizarItem({ status: 'executando', realizado_em: diaClinico });
   }
 
   function abrirModalEvolucao() {
@@ -310,7 +315,10 @@ export default function ExecucaoProcedimentoPage() {
       type: 'warning',
       onConfirm: async () => {
         setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-        await atualizarItem({ status: 'concluido', ...(!item.realizado_em && diaRealizado && diaRealizado!==getClinicDateKey() ? {realizado_em:diaRealizado} : {}) });
+        await atualizarItem({
+          status: 'concluido',
+          ...(diaRealizado !== null ? { realizado_em: diaClinico } : {}),
+        });
       },
     });
   }
@@ -699,10 +707,20 @@ export default function ExecucaoProcedimentoPage() {
               Pegar Este Procedimento
             </Button>
           )}
+          {isMeu && podeExecutar && item.executor_habilitado !== 0 && ['pago','programado','executando'].includes(item.status) && (
+            <div className="space-y-1">
+              <label className="block text-sm font-medium">Data da realização
+                <input type="date" className="input mt-1 w-full" required max={getClinicDateKey()}
+                  disabled={alterandoItem} value={diaClinico} onChange={e=>setDiaRealizado(e.target.value)}/>
+              </label>
+              <p className="text-sm text-muted-foreground">Informe o dia em que o procedimento foi feito. O registro do prontuário mantém a data de envio.</p>
+              {diaInvalido && <p role="alert">Informe hoje ou uma data anterior.</p>}
+            </div>
+          )}
           {isMeu && podeExecutar && item.executor_habilitado !== 0 && ['pago','programado'].includes(item.status) && (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">Inicie a execução para preencher o prontuário.</p>
-              <Button onClick={iniciarExecucao} disabled={alterandoItem || bloqueioProntuario || Number(item.possui_agendamento_ativo) === 1} className="w-full text-lg py-3">
+              <Button onClick={iniciarExecucao} disabled={diaInvalido || alterandoItem || bloqueioProntuario || Number(item.possui_agendamento_ativo) === 1} className="w-full text-lg py-3">
                 Iniciar Execução
               </Button>
             </div>
@@ -717,10 +735,6 @@ export default function ExecucaoProcedimentoPage() {
               </Alert>
             ) : (
               <div className="flex flex-col gap-2">
-                <label className="text-sm font-medium">Data da realização
-                  <input type="date" className="input mt-1 w-full" max={getClinicDateKey()} readOnly={!!item.realizado_em}
-                    value={item.realizado_em || diaRealizado || getClinicDateKey()} onChange={e=>setDiaRealizado(e.target.value)}/>
-                </label>
                 {isMultiSessao || prontuario ? (
                   <>
                     {!prontuario && (
@@ -729,12 +743,12 @@ export default function ExecucaoProcedimentoPage() {
                       </Alert>
                     )}
                     {prontuarioAlterado && <Alert type="warning">Salve as alterações do prontuário antes de concluir.</Alert>}
-                    <Button onClick={marcarComoConcluidoIndividual} disabled={conclusaoBloqueada} className="w-full text-lg py-3">
+                    <Button onClick={marcarComoConcluidoIndividual} disabled={diaInvalido || conclusaoBloqueada} className="w-full text-lg py-3">
                       {prontuario ? (isMultiSessao ? `Concluir Sessão (${item.etapa_label ?? 'sessão'})` : 'Concluir Procedimento') : 'Preencha o Prontuário para Concluir'}
                     </Button>
                   </>
                 ) : (
-                  <Button onClick={abrirModalEvolucao} disabled={bloqueioProntuario || alterandoItem} className="w-full text-lg py-3">
+                  <Button onClick={abrirModalEvolucao} disabled={diaInvalido || bloqueioProntuario || alterandoItem} className="w-full text-lg py-3">
                     Criar Evolução e Concluir
                   </Button>
                 )}
@@ -1015,7 +1029,8 @@ export default function ExecucaoProcedimentoPage() {
 
       <EvolucaoConclusaoModal
         open={evolucaoModalOpen}
-        dataRealizacao={item.realizado_em || diaRealizado || getClinicDateKey()}
+        dataRealizacao={diaClinico}
+        onDataRealizacaoChange={setDiaRealizado}
         dataAnteriorInformada={!!item.realizado_em}
         onClose={() => setEvolucaoModalOpen(false)}
         itemIdsIniciais={[item.id]}
@@ -1024,11 +1039,12 @@ export default function ExecucaoProcedimentoPage() {
           id: item.id,
           atendimento_id: item.atendimento_id,
           procedimento_nome: item.procedimento_nome,
-          etapa_label: item.etapa_label, realizado_em:item.realizado_em, etapas_valores: item.etapas_valores,
+          etapa_label: item.etapa_label, realizado_em:item.realizado_em, data_execucao:item.data_execucao, etapas_valores: item.etapas_valores,
           status: item.status,
           concluido_at: item.concluido_at,
           possui_agendamento_ativo: item.possui_agendamento_ativo,
-        }]).filter(e=>e.realizado_em===item.realizado_em).map((elegivel) => ({
+        }]).filter(e=>e.id===item.id || (e.realizado_em===item.realizado_em &&
+          (e.data_execucao ?? e.realizado_em ?? getClinicDateKey())===(item.data_execucao ?? item.realizado_em ?? getClinicDateKey()))).map((elegivel) => ({
           id: elegivel.id, etapas_valores: elegivel.etapas_valores,
           label: elegivel.etapa_label
             ? `${elegivel.procedimento_nome} — ${elegivel.etapa_label}`

@@ -474,3 +474,47 @@ test('agendar a primeira etapa e manter a segunda sem data conserva a compra ori
   expect(one('SELECT item_atendimento_origem_id,status FROM agendamentos')).toEqual({item_atendimento_origem_id:1,status:'agendado'});
   expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(100);
 });
+
+test.each([true,false])('dentista salva data ao iniciar e corrige na evolução, com data anterior %s',async (anterior)=>{
+  if (anterior) expect((await enviar()).status).toBe(200);
+  else db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'; UPDATE itens_atendimento SET executor_id=2");
+  const {PUT}=await import('@/app/api/atendimentos/[id]/itens/[itemId]/route');
+  const {GET}=await import('@/app/api/execucao/item/[id]/route');
+  const iniciar=(dia:string)=>callRoute(PUT,'/api/atendimentos/1/itens/1',
+    {method:'PUT',body:{status:'executando',realizado_em:dia}},createRouteContext({id:'1',itemId:'1'}));
+  expect((await iniciar(data)).status).toBeGreaterThanOrEqual(400);
+  mockDentista=true;
+  for (const dia of ['2099-11-07','2020-02-30','']) expect((await iniciar(dia)).status).toBe(400);
+  expect((await iniciar('2020-11-08')).status).toBe(200);
+  expect((await callRoute(GET,'/api/execucao/item/1',{},ctx())).data).toMatchObject({data_execucao:'2020-11-08',status:'executando'});
+  const salvar=()=>callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[1],descricao:'Evolução de teste',realizado_em:'2020-11-09'}});
+  expect((await salvar()).status).toBe(201);
+  expect((await iniciar(data)).status).toBeGreaterThanOrEqual(400);
+  expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain('2020-11-09');
+  if(anterior) expect(one('SELECT dia FROM execucoes_anteriores').dia).toBe(data);
+  expect(one('SELECT created_at FROM comissoes').created_at).toBe(one('SELECT created_at FROM prontuario_evolucoes').created_at);
+  mockDentista=false;
+  expect((await painel('2020-11-09')).data).toMatchObject({producaoClinica:[{dia:'2020-11-09',quantidade:1}]});
+});
+test('executor pode corrigir a data da recepção para hoje',async()=>{
+  await enviar();
+  mockDentista=true;
+  const hoje=getClinicDateKey();
+  const res=await callRoute(evoluir,'/api/execucao/evolucoes',{method:'POST',body:{item_ids:[1],descricao:'Registro clínico de teste',realizado_em:hoje}});
+  expect(res.status).toBe(201);
+  expect(getClinicDateKey(new Date(one('SELECT concluido_at FROM itens_atendimento').concluido_at))).toBe(hoje);
+});
+
+test('conclusão individual mantém a data escolhida no início após recarregar', async()=>{
+  await enviar();
+  mockDentista=true;
+  const {PUT}=await import('@/app/api/atendimentos/[id]/itens/[itemId]/route');
+  const alterar=(body:Record<string,string>)=>callRoute(PUT,'/api/atendimentos/1/itens/1',{method:'PUT',body},createRouteContext({id:'1',itemId:'1'}));
+  expect((await alterar({status:'executando',realizado_em:'2020-11-08'})).status).toBe(200);
+  expect((await alterar({status:'concluido'})).status).toBe(400);
+  const {POST}=await import('@/app/api/execucao/item/[id]/prontuario/route');
+  const salvo=await callRoute(POST,'/api/execucao/item/1/prontuario',{method:'POST',body:{descricao:'Evolução clínica de teste'}},ctx());
+  expect(salvo.status).toBeLessThan(300);
+  expect((await alterar({status:'concluido'})).status).toBe(200);
+  expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain('2020-11-08');
+});

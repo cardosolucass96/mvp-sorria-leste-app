@@ -141,6 +141,25 @@ describe('Execução de procedimento com agendamento ativo', () => {
     jest.clearAllMocks();
   });
 
+  test('permite corrigir a data da recepção antes de iniciar', async () => {
+    prepararRespostas(0);
+    mockUnitFetch.mockImplementation((url:string) => {
+      if (url.endsWith('/anexos')) return mockJsonResponse([]);
+      if (url.endsWith('/prontuario')) return mockJsonResponse({prontuario:null});
+      return mockJsonResponse({...itemEmExecucao(0),status:'pago',realizado_em:'2020-11-07'});
+    });
+    render(<ExecucaoProcedimentoPage />);
+    const campo=await screen.findByLabelText('Data da realização');
+    expect(campo).toHaveValue('2020-11-07');
+    const iniciar=screen.getByRole('button',{name:'Iniciar Execução'});
+    fireEvent.change(campo,{target:{value:'2099-11-08'}});
+    expect(iniciar).toBeDisabled();
+    fireEvent.change(campo,{target:{value:'2020-11-08'}});
+    fireEvent.click(iniciar);
+    await waitFor(()=>expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/50/itens/10',
+      expect.objectContaining({body:JSON.stringify({status:'executando',realizado_em:'2020-11-08'})})));
+  });
+
   test('bloqueia a conclusão antes de abrir o modal', async () => {
     prepararRespostas(1);
 
