@@ -577,7 +577,7 @@ describe('POST /api/atendimentos/[id]/itens', () => {
 describe('DELETE /api/atendimentos/[id]/itens', () => {
   it('remove item durante triagem para admin', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select id from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select id,valor_pago from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
 
     const ctx = createRouteContext({ id: '1' });
     const { status, data } = await callRoute<{ message: string }>(removeItem, '/api/atendimentos/1/itens', {
@@ -591,7 +591,7 @@ describe('DELETE /api/atendimentos/[id]/itens', () => {
 
   it('limpa dependências antes de remover o item', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select id from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select id,valor_pago from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
     mockQueryResponse('from sqlite_master', { name: 'qualquer_tabela' });
 
     const ctx = createRouteContext({ id: '1' });
@@ -606,24 +606,24 @@ describe('DELETE /api/atendimentos/[id]/itens', () => {
     const sqls = queries.map((query) => query.sql);
 
     expect(sqls).toContain('UPDATE agendamentos SET item_atendimento_origem_id = NULL WHERE item_atendimento_origem_id = ?');
-    expect(sqls).toContain('DELETE FROM movimentacoes_saldo WHERE item_atendimento_id = ?');
+    expect(sqls).not.toContain('DELETE FROM movimentacoes_saldo WHERE item_atendimento_id = ?');
     expect(sqls).toContain('DELETE FROM prontuarios WHERE item_atendimento_id = ?');
     expect(sqls).toContain('DELETE FROM anexos_execucao WHERE item_atendimento_id = ?');
     expect(sqls).toContain('DELETE FROM notas_execucao WHERE item_atendimento_id = ?');
     expect(sqls).toContain('DELETE FROM comissoes WHERE item_atendimento_id = ?');
     expect(sqls).toContain('DELETE FROM itens_atendimento_destinos WHERE item_atendimento_id = ?');
-    expect(sqls).toContain('DELETE FROM pagamentos_alocacoes WHERE item_atendimento_id = ?');
-    expect(sqls).toContain('DELETE FROM pagamentos_itens WHERE item_atendimento_id = ?');
+    expect(sqls).not.toContain('DELETE FROM pagamentos_alocacoes WHERE item_atendimento_id = ?');
+    expect(sqls).not.toContain('DELETE FROM pagamentos_itens WHERE item_atendimento_id = ?');
 
     const deleteItemIndex = sqls.findIndex((sql) => sql.includes('DELETE FROM itens_atendimento WHERE id = ?'));
-    const deletePagamentoItemIndex = sqls.findIndex((sql) => sql.includes('DELETE FROM pagamentos_itens WHERE item_atendimento_id = ?'));
-    expect(deletePagamentoItemIndex).toBeGreaterThan(-1);
-    expect(deleteItemIndex).toBeGreaterThan(deletePagamentoItemIndex);
+    const guard = sqls.findIndex(sql=>sql.includes('conflito financeiro'));
+    expect(guard).toBeGreaterThan(-1);
+    expect(deleteItemIndex).toBeGreaterThan(guard);
   });
 
   it('remove item durante avaliação', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_AVALIACAO);
-    mockQueryResponse('select id from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
+    mockQueryResponse('select id,valor_pago from itens_atendimento where id', ITEM_LIMPEZA_PENDENTE);
 
     const ctx = createRouteContext({ id: '2' });
     const { status, data } = await callRoute<{ message: string }>(removeItem, '/api/atendimentos/2/itens', {
@@ -641,7 +641,7 @@ describe('DELETE /api/atendimentos/[id]/itens', () => {
 
   it('remove grupo durante triagem', async () => {
     mockQueryResponse('from atendimentos where id', ATENDIMENTO_TRIAGEM);
-    mockQueryResponse('select id from itens_atendimento where group_id', [{ id: 11 }, { id: 12 }]);
+    mockQueryResponse('select id,valor_pago from itens_atendimento i where group_id', [{ id: 11 }, { id: 12 }]);
 
     const ctx = createRouteContext({ id: '1' });
     const { status, data } = await callRoute<{ message: string }>(removeItem, '/api/atendimentos/1/itens', {

@@ -532,3 +532,49 @@ test('aplica o saldo somente na sessão selecionada',async()=>{
   expect(await somarAlocacoesAtivasDaEtapa(1,1)).toBe(0);
   expect(await somarAlocacoesAtivasDaEtapa(1,2)).toBe(30);
 });
+
+import { retirarComCredito, diferencas, conciliarDiferenca } from '@/modules/financeiro/server';
+
+test('remoção em grupo devolve apenas os valores pagos e preserva as origens',async()=>{
+  await receber(100,1);
+  await receber(35,2);
+  db.sqlite.exec("UPDATE atendimentos SET status='avaliacao' WHERE id=1");
+  const res=await retirarComCredito(1,1,1,1,[1,2]);
+  expect(res.body).toMatchObject({credito:135});
+  expect(wallet()).toBe(135);
+  expect(one('SELECT count(*) n FROM pagamentos_alocacoes').n).toBe(2);
+  expect(one('SELECT count(*) n FROM financeiro_desistencias').n).toBe(2);
+  expect((await retirarComCredito(1,1,1,1,[1,2])).status).toBe(409);
+  expect(wallet()).toBe(135);
+});
+
+test('legado: 960 recebidos, 160 alocados, saldo 800 uma vez e 350 após três extrações',async()=>{
+  db.sqlite.exec(`INSERT INTO pagamentos(id,atendimento_id,recebido_por_id,valor,metodo) VALUES(1,1,1,960,'pix');
+    INSERT INTO pagamentos_alocacoes(pagamento_id,item_atendimento_id,valor_alocado) VALUES(1,1,80),(1,2,80);
+    UPDATE itens_atendimento SET valor_pago=80,valor_final=80,status='pago' WHERE atendimento_id=1;
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final)
+      VALUES (4,1,1,1,150,150),(5,1,1,1,150,150),(6,1,1,1,150,150);`);
+  const d={cliente:1,pagamento:1,centavos:80000};
+  expect(await diferencas(1,2)).toEqual([]);
+  expect(await diferencas(1,1)).toEqual([d]);
+  expect((await conciliarDiferenca(1,1,1,{...d,centavos:80001})).status).toBe(409);
+  for(let i=0;i<2;i++) expect((await conciliarDiferenca(1,1,1,d)).status).toBe(200);
+  expect(wallet()).toBe(800);
+  expect(await diferencas(1,1)).toEqual([]);
+  const res=await post(usarSaldo,{cliente:1,disponivel:80000,linhas:[4,5,6].map(item=>({item,etapa:null,devido:15000,usar:15000}))},1,'usar-3');
+  expect(res.status).toBe(200);
+  expect(wallet()).toBe(350);
+  expect(one('SELECT sum(valor) n FROM pagamentos').n).toBe(960);
+  expect((await cancel(1)).status).toBe(409);
+});
+
+import { DELETE as retirarItem } from '@/app/api/atendimentos/[id]/itens/route';
+test('a lixeira devolve o pagamento integral apenas uma vez na unidade correta',async()=>{
+  await receber();
+  db.sqlite.exec("UPDATE atendimentos SET status='avaliacao' WHERE id=1");
+  const excluir=()=>callRoute(retirarItem,'/api/atendimentos/1/itens',{method:'DELETE',searchParams:{item_id:'1'}},createRouteContext({id:'1'}));
+  expect((await excluir()).status).toBe(200);
+  expect((await excluir()).status).toBe(409);
+  expect(wallet()).toBe(100);
+  expect(one('SELECT count(*) n FROM pagamentos WHERE cancelado=0').n).toBe(1);
+});
