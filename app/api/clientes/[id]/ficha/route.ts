@@ -276,7 +276,16 @@ export const GET = withAuth(async (_request, context) => {
       ),
     ]);
 
+    const tabelaTrocas = await queryOne<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name='trocas_clinicas'");
+    const substituicoes = tabelaTrocas?.name === 'trocas_clinicas' ? await query(
+      `SELECT 'troca clínica' tipo,t.created_at data,t.atendimento_id ref_id,
+        p.nome || ' substituído por ' || n.nome || ' • ' || u.nome || ' • ' || t.justificativa descricao
+       FROM trocas_clinicas t JOIN atendimentos a ON a.id=t.atendimento_id
+       JOIN itens_atendimento i ON i.id=t.origem_id JOIN procedimentos p ON p.id=i.procedimento_id
+       JOIN itens_atendimento j ON j.id=t.destino_id JOIN procedimentos n ON n.id=j.procedimento_id
+       JOIN usuarios u ON u.id=t.autor_id WHERE a.cliente_id=?`,[clienteId]) : [];
     const historico = [
+      ...substituicoes,
       ...hCriados, ...hLiberados, ...hFinalizados,
       ...hPagamentos, ...hProcedimentos, ...hMovimentacoes,
     ].sort((a, b) => {

@@ -1505,7 +1505,7 @@ export default function AtendimentoDetalhePage({
     )
   );
   const botaoOrcamentos = orcamento.botao(atendimento.itens.filter(i=>!(i.orcamento_retomavel ?? i.em_orcamento)), true, mudandoStatus, 'Orçamentos em aberto');
-  const mostrarAcoes = podRemover || Boolean(botaoOrcamentos);
+  const mostrarAcoes = atendimento.status==='em_execucao' || podRemover || Boolean(botaoOrcamentos);
   const renderAcoesProcedimento = (itens: ItemAtendimento[], grupoId?: string, dente = false) => {
     if (!mostrarAcoes) return null;
     const titulo = grupoId ? 'Remover procedimento' : dente ? 'Remover dente' : 'Remover';
@@ -1878,7 +1878,7 @@ export default function AtendimentoDetalhePage({
           ? <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>
           : atendimento.itens.length>0 && atendimento.itens.every(i=>lerTratamento(i.etapas_valores)?.montagemAnterior)
           ? <p className="text-sm">Manutenção dispensada do termo pela montagem anterior a 28/12/2026.</p>
-          : <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} />
+          : <TermoExecucao key={atendimento.itens.map(i=>i.id).join(',')} atendimentoId={id} clienteId={atendimento.cliente_id} />
       )}
       <Card className="-mt-2">
         <StatusPipeline currentStatus={atendimento.status as AtendimentoStatus} tipo={atendimento.tipo as AtendimentoTipo} />

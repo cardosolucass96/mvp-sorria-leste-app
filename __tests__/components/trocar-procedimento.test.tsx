@@ -8,7 +8,8 @@ jest.mock('@/components/ui', () => ({
   Button: ({children,disabled,onClick,title}: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button disabled={disabled} onClick={onClick} title={title}>{children}</button>, useToast: () => ({ toast: { success: jest.fn() } }),
 }));
 jest.mock('@/components/ui/SearchableSelect', () => function Select({onChange}: {onChange:(v:string)=>void}) {
-  return <button onClick={() => onChange('item-2')}>Escolher destino</button>;
+  return <><button onClick={() => onChange('item-2')}>Escolher destino</button>
+    <button onClick={()=>onChange('novo-3')}>Novo do catálogo</button></>;
 });
 
 const item = { id:1, procedimento_nome:'Teste', procedimento_id:1, status:'pago', valor:100, valor_pago:60, valor_final:null };
@@ -32,10 +33,30 @@ test('exige escolher o destino do original e mostra o excedente antes de confirm
   });
 });
 
-test('não oferece a troca se quitado ou fora de Aguardando Pagamento', () => {
+test('não oferece a troca financeira se quitado nem em atendimento finalizado', () => {
   const props = {atendimento,item,disabled:false,atualizar:jest.fn()};
   const {rerender} = render(<TrocarProcedimento {...props} item={{...item,valor_pago:100}}/>);
   expect(screen.queryByTitle('Trocar procedimento')).toBeNull();
-  rerender(<TrocarProcedimento {...props} atendimento={{...atendimento,status:'em_execucao'}}/>);
+  rerender(<TrocarProcedimento {...props} atendimento={{...atendimento,status:'finalizado'}}/>);
   expect(screen.queryByTitle('Trocar procedimento')).toBeNull();
+});
+
+test('troca em execução exige justificativa e mostra a diferença a programar',async()=>{
+  mockFetch.mockClear();
+  mockFetch.mockResolvedValueOnce({ok:true,json:async()=>[{id:3,nome:'Novo',valor:120,por_dente:0}]})
+    .mockResolvedValueOnce({ok:true,json:async()=>({aplicado:100,restante:20})});
+  const atualizar=jest.fn();
+  render(<TrocarProcedimento item={{...item,valor_pago:100,status:'executando'}}
+    atendimento={{...atendimento,status:'em_execucao'}} disabled={false} atualizar={atualizar}/>);
+  fireEvent.click(screen.getByTitle('Trocar procedimento'));
+  fireEvent.click(await screen.findByText('Novo do catálogo'));
+  expect(await screen.findByText(/programe a diferença/)).toBeTruthy();
+  expect(screen.queryByRole('radio')).toBeNull();
+  const campo=screen.getByLabelText(/Justificativa da troca/);
+  fireEvent.change(campo,{target:{value:'  '}});
+  expect((screen.getByText('Confirmar troca') as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(campo,{target:{value:'Indicação revista'}});
+  fireEvent.click(screen.getByText('Confirmar troca'));
+  await waitFor(()=>expect(atualizar).toHaveBeenCalled());
+  expect(JSON.parse(mockFetch.mock.calls[1][1].body)).toMatchObject({clinica:true,justificativa:'Indicação revista',procedimento_id:3});
 });
