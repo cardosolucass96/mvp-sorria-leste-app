@@ -10,7 +10,7 @@ import { aplicarCredito, carregarCobertura, liberarCredito } from './credito-sal
 import { centavos, CreditoErro, transacionarCredito } from './credito-transacao';
 import schema from './schema-credito.json';
 
-async function prepararTrocas() {
+export async function prepararTrocas() {
   if (await queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='financeiro_desistencias'")) return;
   // A migração existente é aditiva. Não liga a configuração de crédito de outras unidades.
   await batch([...schema, `CREATE TABLE IF NOT EXISTS financeiro_desistencias (
