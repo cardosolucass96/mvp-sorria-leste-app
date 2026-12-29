@@ -144,6 +144,19 @@ beforeEach(() => {
 });
 
 describe('OrcamentosEmAbertoPage', () => {
+  test('retoma o orçamento e abre o pagamento do atendimento original', async () => {
+    const dados = buildOrcamentosResponse('finalizado');
+    Object.assign(dados.items[0].procedimentos[0], { item_ids_para_retomar: [10, 11] });
+    mockUnitFetch.mockResolvedValueOnce(await mockJsonResponse(dados))
+      .mockResolvedValueOnce(await mockJsonResponse({ retomados: 2 }));
+    const user = userEvent.setup();
+    render(<OrcamentosEmAbertoPage />);
+    await user.click(await screen.findByRole('button', {name: 'Retomar para pagamento'}));
+    expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/77/orcamento',
+      expect.objectContaining({method:'PATCH', body:JSON.stringify({itens:[10,11]})}));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/atendimentos/77/pagamento'));
+  });
+
   test('renderiza grupos com procedimentos agrupados por dente e dispara ações rápidas corretas', async () => {
     const user = userEvent.setup();
     render(<OrcamentosEmAbertoPage />);

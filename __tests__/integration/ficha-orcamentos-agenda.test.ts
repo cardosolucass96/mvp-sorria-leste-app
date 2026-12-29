@@ -98,7 +98,8 @@ test('envia um item para as duas listas com o mesmo cliente, sem cobrar nem dupl
   expect(orcamento?.procedimentos).toEqual([expect.objectContaining({ item_ids: [21], valor_pago: 100 })]);
 
   const { data } = await callRoute(consultarAtendimento, '/api/atendimentos/4', {}, atendimento4);
-  expect(data).toMatchObject({ status: 'aguardando_pagamento', total: 500, total_pago: 0 });
+  expect(data).toMatchObject({ status: 'aguardando_pagamento', total: 500, total_pago: 0,
+    itens: [{id:22}] });
   const tentativa = await callRoute(receber, '/api/atendimentos/4/pagamentos',
     { method: 'POST', body: { valor: 50, metodo: 'pix', alocacoes: [{ item_id: 21, valor: 50 }] } }, atendimento4);
   expect(tentativa.status).toBe(400);
@@ -114,11 +115,16 @@ test('envia todos, retira o atendimento da fila e retoma apenas o item escolhido
   expect(resultado.data).toEqual({ enviados: 2, finalizado: true });
   expect(db.sqlite.prepare('SELECT status FROM atendimentos WHERE id=4').get()).toEqual({ status: 'finalizado' });
 
+  const antes = await callRoute(consultarAtendimento, '/api/atendimentos/4', {}, atendimento4);
+  expect(antes.data).toMatchObject({itens:[], total:0, total_pago:0});
+  const { GET: listar } = await import('@/app/api/atendimentos/route');
+  const lista = await callRoute(listar, '/api/atendimentos');
+  expect(lista.data).toEqual(expect.arrayContaining([expect.objectContaining({id:4,procedimentos_resumo:null})]));
   const retomado = await callRoute(retomar, '/api/atendimentos/4/orcamento',
     { method: 'PATCH', body: { itens: [22] } }, atendimento4);
   expect(retomado.data).toEqual({ retomados: 1 });
   const { data } = await callRoute(consultarAtendimento, '/api/atendimentos/4', {}, atendimento4);
-  expect(data).toMatchObject({ status: 'aguardando_pagamento', total: 500 });
+  expect(data).toMatchObject({ status: 'aguardando_pagamento', total: 500, itens:[{id:22}] });
   const { data: orcamentos } = await callRoute<OrcamentosEmAbertoResponse>(listarOrcamentos, '/api/orcamentos-em-aberto');
   expect(orcamentos.items.find(grupo => grupo.atendimento_id === 4)).toMatchObject({
     cliente_id: 1, procedimentos: [expect.objectContaining({ item_ids: [21] })],
