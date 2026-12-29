@@ -41,12 +41,13 @@ export const POST = withUnit(async (request: NextRequest, ctx) => {
       return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
     }
 
-    const body = await request.json().catch(() => ({})) as { placeholders?: Record<string, unknown>; responsavel?: unknown };
+    const body = await request.json().catch(() => ({})) as { placeholders?: Record<string, unknown>; dentista_id?: unknown; responsavel?: unknown };
     const placeholders = normalizePlaceholderInput(body.placeholders);
     const termoRenderizado = await carregarTermoRenderizadoParaCliente({
       clienteId: id,
       slug,
       unidadeId: ctx.unidadeId,
+      dentistaId: body?.dentista_id,
       responsavel: body?.responsavel,
       placeholders,
     });

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   senha TEXT NOT NULL DEFAULT 'Sorria@123',
   role TEXT NOT NULL CHECK (role IN ('atendente', 'avaliador', 'executor', 'admin')),
   ativo INTEGER NOT NULL DEFAULT 1,
+  cro TEXT,
   valor_diaria REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

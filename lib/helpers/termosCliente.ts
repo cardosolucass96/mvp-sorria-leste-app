@@ -1,3 +1,5 @@
+import { termoComDentista } from '@/lib/cro';
+import { dentistasTermo } from './dentistasTermo';
 import { idadeNoTermo, erroResponsavel, lerResponsavel, type ResponsavelTermo } from './responsavelTermo';
 import { formatarCPF } from '@/lib/utils/formatters';
 import { queryOne } from '@/lib/db';
@@ -24,6 +26,7 @@ export async function carregarTermoRenderizadoParaCliente(params: {
   slug: string;
   unidadeId: number;
   placeholders?: Record<string, unknown>;
+  dentistaId?: unknown;
   responsavel?: unknown;
 }): Promise<TermoClienteRenderizado | null> {
   const { clienteId, slug, unidadeId, placeholders } = params;
@@ -52,7 +55,7 @@ export async function carregarTermoRenderizadoParaCliente(params: {
 
   const idade = idadeNoTermo(cliente.data_nascimento);
   const dados = lerResponsavel(params.responsavel);
-  const erro = erroResponsavel(idade, dados, cliente.cpf);
+  let erro = erroResponsavel(idade, dados, cliente.cpf);
   const responsavel = idade !== null && idade < 18 ? dados : null;
   const context = buildTermoContext(cliente, placeholders, unidade);
   if (responsavel) {
@@ -65,6 +68,14 @@ export async function carregarTermoRenderizadoParaCliente(params: {
     context.responsavel_relacao = dados.relacao;
   }
   const templateNormalizado = normalizeLegacyTermoTemplateHtml(termo.conteudo_html);
+  if (termoComDentista(templateNormalizado)) {
+    const id = params.dentistaId;
+    const dentista = typeof id==='number' && Number.isSafeInteger(id) && id>0
+      ? (await dentistasTermo(unidadeId,id))[0] : undefined;
+    if (!dentista?.cro) erro ||= 'Selecione um dentista ativo da unidade com CRO cadastrado.';
+    context.profissional_nome = dentista?.nome ?? '';
+    context.profissional_cro = dentista?.cro ?? '';
+  }
   const modelo = responsavel ? modeloParaMenor(templateNormalizado) : templateNormalizado;
   const { html, placeholdersNaoEncontrados } = renderTermoTemplate(modelo, context);
   const draft = buildTermoDraft(templateNormalizado, context);

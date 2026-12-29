@@ -1,3 +1,4 @@
+import { normalizarCro } from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { generateToken } from '@/lib/auth';
@@ -56,6 +57,7 @@ export async function POST(request: NextRequest) {
   const roles: string[] = [user.role];
 
   const token = await generateToken({
+      cro_confirmado: !!normalizarCro(user.cro),
     id: user.id,
     email: user.email,
     role: user.role,

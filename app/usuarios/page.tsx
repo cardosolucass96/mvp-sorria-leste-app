@@ -1,5 +1,6 @@
 'use client';
 
+import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
 import { useState, useEffect } from 'react';
 import { Usuario, UserRole, Unidade } from '@/lib/types';
 import { Users, Building2, Shield } from 'lucide-react';
@@ -16,6 +17,7 @@ interface UsuarioComUnidades extends Usuario {
 }
 
 interface UsuarioFormData {
+  cro: string;
   nome: string;
   email: string;
   roles: UserRole[];
@@ -25,6 +27,7 @@ interface UsuarioFormData {
 }
 
 const initialFormData: UsuarioFormData = {
+  cro: '',
   nome: '',
   email: '',
   roles: ['atendente'],
@@ -85,6 +88,7 @@ export default function UsuariosPage() {
     const primaria: UserRole = userRoles.includes(usuario.role) ? usuario.role : userRoles[0];
 
     return {
+      cro: usuario.cro ?? '',
       nome: usuario.nome,
       email: usuario.email,
       roles: userRoles,
@@ -192,6 +196,10 @@ export default function UsuariosPage() {
     e.preventDefault();
     setError('');
 
+    if ((exigeCro(formData.roles) || formData.cro.trim()) && !normalizarCro(formData.cro)) {
+      setError(avisoCro);
+      return;
+    }
     if (formData.roles.length === 0) {
       setError('Selecione ao menos uma role');
       return;
@@ -211,6 +219,7 @@ export default function UsuariosPage() {
 
       const payload = {
         nome: formData.nome,
+        cro: normalizarCro(formData.cro),
         email: formData.email,
         roles: formData.roles,
         role_primaria: formData.role_primaria,
@@ -382,6 +391,9 @@ export default function UsuariosPage() {
                 onChange={(v) => setFormData({ ...formData, email: v })}
                 required
               />
+              <Input label="CRO" name="cro" placeholder="CE 12345" required={exigeCro(formData.roles)}
+                hint={exigeCro(formData.roles) ? 'Obrigatório para executores e avaliadores. Use UF e número.' : 'Sigla do estado e número do registro.'}
+                value={formData.cro} onChange={cro=>setFormData(prev=>({...prev,cro:cro.toUpperCase()}))}/>
               <Input
                 label="Valor de diária (R$)"
                 name="valor_diaria"
@@ -487,7 +499,9 @@ export default function UsuariosPage() {
           {
             key: 'nome',
             label: 'Nome',
-            render: (u) => <span className="font-medium text-foreground">{u.nome}</span>,
+            render: (u) => <div><span className="font-medium text-foreground">{u.nome}</span>
+              {u.cro ? <p className="text-sm text-muted-foreground">CRO {u.cro}</p> :
+                exigeCro(u.roles?.length ? u.roles : [u.role]) && <p className="text-sm text-amber-700">CRO pendente</p>}</div>,
           },
           {
             key: 'email',

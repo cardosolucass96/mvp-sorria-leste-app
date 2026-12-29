@@ -238,6 +238,9 @@ describe('ClienteDetalhePage', () => {
     }) as jest.Mock;
 
     mockUnitFetch.mockImplementation(async (input: string, init?: RequestInit) => {
+      if(input==='/api/termos/dentistas') return jsonResponse([
+        {id:5,nome:'Dra. Marina',cro:'CE 12345'},{id:6,nome:'Dr. Paulo',cro:null},{id:7,nome:'Dra. Luana',cro:'RN 100'}
+      ]);
       if(input.startsWith('/api/ortodontia/planos')) return jsonResponse([]);
       if (input.startsWith('/api/agendamentos')) {
         return jsonResponse([]);
@@ -471,6 +474,22 @@ describe('ClienteDetalhePage', () => {
     fireEvent.click(screen.getByRole('button',{name:'Digital no Autentique'}));
     expect(screen.getByLabelText('Nome completo do responsável')).toHaveValue('Responsável Teste');
     await screen.findByLabelText('Nome do profissional');
+  });
+
+  it.each([true,false])('seleciona apenas dentista com CRO e atualiza o campo, digital %s',async digital=>{
+    termosMock[0].exige_dentista=true;
+    render(<ClienteDetalhePage params={Promise.resolve({ id:'10' })}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Gerar termo'}));
+    if(digital) fireEvent.click(await screen.findByRole('button',{name:'Digital no Autentique'}));
+    fireEvent.change(await screen.findByRole('combobox'),{target:{value:'termo-consentimento'}});
+    expect(await screen.findByRole('option',{name:/Dr. Paulo/})).toBeDisabled();
+    const campo=screen.getByRole('combobox',{name:/Dentista responsável/});
+    fireEvent.change(campo,{target:{value:'5'}});
+    expect(screen.getByLabelText('CRO do profissional')).toHaveValue('CE 12345');
+    fireEvent.change(campo,{target:{value:'7'}});
+    expect(screen.getByLabelText('CRO do profissional')).toHaveValue('RN 100');
+    if(digital) await waitFor(()=>expect(mockUnitFetch).toHaveBeenCalledWith(expect.stringMatching(/render$/),
+      expect.objectContaining({body:expect.stringContaining('"dentista_id":7')})));
   });
 
   it('alterna para digital, revisa os campos e mostra o link gerado', async () => {

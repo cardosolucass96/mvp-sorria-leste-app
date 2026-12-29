@@ -14,6 +14,7 @@ import { criarChavesOperacao } from '@/modules/financeiro/public';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
+import type { DentistaTermo } from '@/lib/cro';
 import { AgendamentoCompleto, Cliente, FollowupTarefaCompleta, TermoCampoDraft, TermoDigital, VinculoCliente } from '@/lib/types';
 import {
   User,
@@ -237,6 +238,7 @@ interface Movimentacao {
 }
 
 interface ClienteTermoLista {
+  exige_dentista?: boolean;
   id: number;
   slug: string;
   titulo: string;
@@ -405,6 +407,26 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
   const [modalTermoAberto, setModalTermoAberto] = useState(false);
   const [termoSelecionado, setTermoSelecionado] = useState('');
   const [modoGeracaoTermo, setModoGeracaoTermo] = useState<ModoGeracaoTermo>('impressao');
+  const [dentistas,setDentistas]=useState<DentistaTermo[]>([]);
+  const [dentistaId,setDentistaId]=useState('');
+  const [erroDentistas,setErroDentistas]=useState('');
+  const exigeDentista=!!termos.find(t=>t.slug===termoSelecionado)?.exige_dentista;
+  const dentista=exigeDentista ? dentistas.find(d=>String(d.id)===dentistaId && d.cro) : undefined;
+  const faltaDentista=exigeDentista && !dentista;
+  useEffect(()=>{
+    setDentistaId('');
+    setDentistas([]);
+    setErroDentistas('');
+    if(!modalTermoAberto || !exigeDentista) return;
+    const ctrl=new AbortController();
+    void unitFetch('/api/termos/dentistas',{signal:ctrl.signal,cache:'no-store'})
+      .then(async res=>{
+        if(!res.ok) throw new Error();
+        const lista=await res.json();
+        if(!ctrl.signal.aborted) setDentistas(lista);
+      }).catch(()=>{if(!ctrl.signal.aborted) setErroDentistas('Não foi possível carregar os dentistas. Reabra o termo.');});
+    return ()=>ctrl.abort();
+  },[unitFetch,currentUnidade,modalTermoAberto,exigeDentista]);
   const [termoDraft, setTermoDraft] = useState<TermoDraftApi | null>(null);
   const [termoPlaceholders, setTermoPlaceholders] = useState<Record<string, string>>({});
   const [termoPreviewHtml, setTermoPreviewHtml] = useState('');
@@ -446,6 +468,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     termoPreviewRequestRef.current += 1;
     setTermoDraft(null);
     setTermoPlaceholders({});
+    setDentistaId('');
     setTermoPreviewHtml('');
     setTermoPreviewTitulo('');
     setTermoDigitalGerado(null);
@@ -546,7 +569,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       const res = await unitFetch(`/api/clientes/${id}/termos/${encodeURIComponent(slug)}/render`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ placeholders, responsavel: menor ? responsavel : undefined }),
+        body: JSON.stringify({ dentista_id:dentista?.id, placeholders, responsavel: menor ? responsavel : undefined }),
       });
       const payload = await res.json() as TermoRenderApiResponse | { error?: string };
 
@@ -587,7 +610,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
         setIsCarregandoPreviewTermo(false);
       }
     }
-  }, [arePlaceholderMapsEqual, id, unitFetch, menor, responsavel]);
+  }, [arePlaceholderMapsEqual, id, unitFetch, menor, responsavel,dentista?.id]);
 
   const carregarAnexos = useCallback(async (prontuarios: ItemProntuario[] = []) => {
     setAnexosLoading(true);
@@ -890,7 +913,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     const termoSelecionadoAtual = termos.find((termo) => termo.slug === termoSelecionado);
     const termoPermiteAutentique = termoSelecionadoAtual ? termoSelecionadoAtual.permite_autentique !== 0 : true;
 
-    if (avisoResponsavel || !modalTermoAberto || modoGeracaoTermo !== 'digital' || !termoSelecionado || termoDigitalGerado || !termoPermiteAutentique) {
+    if (faltaDentista || avisoResponsavel || !modalTermoAberto || modoGeracaoTermo !== 'digital' || !termoSelecionado || termoDigitalGerado || !termoPermiteAutentique) {
       return;
     }
 
@@ -902,6 +925,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     return () => clearTimeout(timer);
   }, [
     modalTermoAberto,
+    faltaDentista,
     avisoResponsavel,
     modoGeracaoTermo,
     termoSelecionado,
@@ -1028,7 +1052,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     try {
       const res = await unitFetch(`/api/clientes/${id}/termos/${encodeURIComponent(termoSelecionado)}/render`, {
         method: 'POST',
-        ...(menor ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify({responsavel})} : {}),
+        ...(menor || dentista ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify({dentista_id:dentista?.id,responsavel:menor?responsavel:undefined})} : {}),
       });
       const data = await res.json();
 
@@ -1097,7 +1121,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       const res = await unitFetch(`/api/clientes/${id}/termos/${encodeURIComponent(termoSelecionado)}/autentique`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ placeholders: termoPlaceholders, responsavel: menor ? responsavel : undefined }),
+        body: JSON.stringify({ dentista_id:dentista?.id, placeholders: termoPlaceholders, responsavel: menor ? responsavel : undefined }),
       });
       const data = await res.json() as TermoDigitalGerado & { error?: string };
 
@@ -3404,6 +3428,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     isGerandoTermoDigital
                     || !termoSelecionado
                     || !!avisoResponsavel
+                    || faltaDentista
                     || !termoSelecionadoPermiteAutentique
                     || isCarregandoPreviewTermo
                     || !termoDraft
@@ -3419,7 +3444,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                       : 'Gerar link no Autentique'}
                 </Button>
               ) : (
-                <Button onClick={gerarTermoImpressao} disabled={isAbrindoTermo || !termoSelecionado || !!avisoResponsavel}>
+                <Button onClick={gerarTermoImpressao} disabled={isAbrindoTermo || faltaDentista || !termoSelecionado || !!avisoResponsavel}>
                   {isAbrindoTermo ? 'Gerando...' : 'Gerar e abrir'}
                 </Button>
               )}
@@ -3491,6 +3516,26 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                 </select>
               </label>
 
+              {exigeDentista && !termoDigitalGerado && <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium">Dentista responsável
+                  <select className="field-control mt-1 w-full" required value={dentistaId}
+                    disabled={isGerandoTermoDigital || isAbrindoTermo} onChange={e=>{
+                      termoPreviewRequestRef.current++;
+                      setTermoPreviewHtml('');
+                      setTermoDraft(null);
+                      setTermoModalError('');
+                      setDentistaId(e.target.value);
+                      setTermoPlaceholders(prev=>Object.fromEntries(Object.entries(prev).filter(([k])=>!['profissional_nome','profissional_cro'].includes(k))));
+                    }}>
+                    <option value="">Selecione...</option>
+                    {dentistas.map(d=><option key={d.id} disabled={!d.cro} value={d.id}>{d.nome} · {d.cro || 'CRO pendente'}</option>)}
+                  </select>
+                </label>
+                <label className="text-sm font-medium">CRO do profissional
+                  <input className="field-control mt-1 w-full" readOnly value={dentista?.cro ?? ''} placeholder="Preenchido automaticamente"/>
+                </label>
+                <p className="text-sm text-muted-foreground sm:col-span-2">{erroDentistas || 'Se o CRO estiver pendente, complete o cadastro em Usuários.'}</p>
+              </div>}
               {modoGeracaoTermo === 'impressao' ? (
                 <p className="text-sm text-muted">A impressão usa o mesmo fluxo atual em PDF, pronto para abrir e imprimir.</p>
               ) : termoDigitalGerado ? (
@@ -3522,7 +3567,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     A referência de implante permanece com linhas e tabela para preenchimento manual, então ela não entra no fluxo digital do Autentique.
                   </p>
                 </div>
-              ) : avisoResponsavel ? null : termoSelecionado ? (
+              ) : avisoResponsavel || faltaDentista ? null : termoSelecionado ? (
                 <div className="space-y-4">
                   {isCarregandoPreviewTermo && !termoPreviewHtml ? (
                     <LoadingState mode="spinner" text="Preparando revisão do termo..." />
@@ -3543,6 +3588,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                       {termoDraft?.campos.length ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {termoDraft.campos.map((campo) => {
+                            if(exigeDentista && ['profissional_nome','profissional_cro'].includes(campo.key)) return null;
                             const value = termoPlaceholders[campo.key] ?? '';
                             const campoError = termoTentouGerarDigital && campo.required && !value.trim()
                               ? 'Campo obrigatório.'

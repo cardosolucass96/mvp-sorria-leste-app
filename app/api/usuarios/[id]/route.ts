@@ -1,3 +1,4 @@
+import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute, batch } from '@/lib/db';
 import { Usuario } from '@/lib/types';
@@ -12,7 +13,7 @@ export const GET = withRole(['admin'], async (request: NextRequest, context) => 
     await garantirSchemaUsuariosValorDiaria();
     const { id } = await params;
     const usuario = await queryOne<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
       [id]
     );
 
@@ -66,7 +67,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
 
     // Verifica se usuário existe
     const existing = await queryOne<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
       [id]
     );
 
@@ -125,6 +126,17 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
       }
     }
 
+    let perfis = rolesEfetivas;
+    if (!perfis) {
+      const atuais = await query<{role:string}>('SELECT role FROM usuario_roles WHERE usuario_id = ?', [id]);
+      perfis = atuais.length ? atuais.map(r=>r.role) : [existing.role];
+      if (primariaBody) perfis.push(primariaBody);
+    }
+    const cro = normalizarCro(body.cro === undefined ? existing.cro : body.cro);
+    const desativando = Object.keys(body).length === 1 && (ativo === false || ativo === 0);
+    if (!desativando && !cro && (exigeCro(perfis) || body.cro)) {
+      return NextResponse.json({error:avisoCro},{status:400});
+    }
     const comandos: { sql: string; params: unknown[] }[] = [];
     const adicionar = (sql: string, params: unknown[]) => comandos.push({ sql, params });
 
@@ -136,6 +148,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
         role = COALESCE(?, role),
         valor_diaria = COALESCE(?, valor_diaria),
         ativo = COALESCE(?, ativo)
+        ${body.cro !== undefined ? ", cro = ?" : ""}
       WHERE id = ?`,
       [
         nome?.trim() || null,
@@ -143,6 +156,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
         primariaParaColuna,
         valorDiariaNum ?? null,
         ativo !== undefined ? (ativo ? 1 : 0) : null,
+        ...(body.cro !== undefined ? [cro] : []),
         id
       ]
     );
@@ -172,7 +186,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
     await batch(comandos);
 
     const updated = await queryOne<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
       [id]
     );
 

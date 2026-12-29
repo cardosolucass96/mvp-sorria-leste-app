@@ -149,7 +149,7 @@ describe('POST /api/usuarios — validações', () => {
 
     const { status } = await callRoute(createUsuario, '/api/usuarios', {
       method: 'POST',
-      body: { nome: 'Role Test', email: 'role@test.com', role },
+      body: { nome: 'Role Test', email: 'role@test.com', role, cro:'CE 12345' },
     });
 
     expect(status).toBe(201);
@@ -216,7 +216,7 @@ describe('PUT /api/usuarios/[id] — validações', () => {
     const ctx = createRouteContext({ id: '2' });
     const { status } = await callRoute(updateUsuario, '/api/usuarios/2', {
       method: 'PUT',
-      body: { role },
+      body: { role, cro:'CE 12345' },
     }, ctx);
 
     expect(status).toBe(200);

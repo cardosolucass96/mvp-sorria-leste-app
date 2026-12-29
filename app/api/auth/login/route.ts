@@ -1,3 +1,4 @@
+import { normalizarCro } from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute } from '@/lib/db';
 import { Usuario } from '@/lib/types';
@@ -90,6 +91,7 @@ export async function POST(request: NextRequest) {
 
     // Gerar JWT
     const token = await generateToken({
+      cro_confirmado: !!normalizarCro(user.cro),
       id: user.id,
       email: user.email,
       role: user.role,

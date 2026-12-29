@@ -1,3 +1,4 @@
+import { exigeCro } from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { extractToken, verifyToken } from '@/lib/auth/jwt';
 
@@ -15,13 +16,18 @@ export async function middleware(
   }
 
   const token = extractToken(request);
-  if (!token || !(await verifyToken(token))) {
+  const usuario = token && await verifyToken(token);
+  if (!usuario) {
     return NextResponse.json(
       { error: 'Autenticação necessária' },
       { status: 401 },
     );
   }
 
+  if (request.nextUrl.pathname !== '/api/auth/cro' && !usuario.cro_confirmado &&
+      exigeCro(usuario.roles?.length ? usuario.roles : [usuario.role])) {
+    return NextResponse.json({error:'Complete seu CRO para continuar.',codigo:'CRO_PENDENTE'},{status:403});
+  }
   return NextResponse.next();
 }
 
