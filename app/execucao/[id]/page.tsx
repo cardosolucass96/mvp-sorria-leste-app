@@ -1,5 +1,6 @@
 'use client';
 
+import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 import { getClinicDateKey } from '@/lib/time';
 
@@ -38,6 +39,7 @@ interface Etapa {
 }
 
 interface ItemAtendimento {
+  atendimento_status?: string;
   id: number;
   atendimento_id: number;
   procedimento_id: number;
@@ -696,6 +698,10 @@ export default function ExecucaoProcedimentoPage() {
               {' '}Peça à recepção para revisar a presença ou cancelar/remarcar o agendamento antes de iniciar.
             </Alert>
           )}
+          {item.atendimento_status==='em_execucao' && !prontuario && isMeu &&
+            <TrocarProcedimento atendimento={{id:item.atendimento_id,status:item.atendimento_status,itens:[item]}}
+              item={item} disabled={alterandoItem || !!descricaoProntuario.trim() || !!observacoesProntuario.trim()}
+              atualizar={async()=>router.push('/execucao')} />}
           {/* Sessão atual para procedimentos multi-sessão */}
           {isMultiSessao && item.etapa_label && (
             <div className="p-3 bg-primary-50 border border-primary-200 rounded-lg text-sm text-primary-800 dark:bg-primary-900/22 dark:border-primary-900/40 dark:text-primary-100">

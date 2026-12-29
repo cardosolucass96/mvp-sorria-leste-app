@@ -56,6 +56,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       `SELECT
         i.id,
         i.atendimento_id,
+        a.status as atendimento_status,
         i.procedimento_id,
         p.nome as procedimento_nome,
         p.por_dente,

@@ -377,3 +377,105 @@ test('procedimento quitado não pode ser trocado mesmo com o valor correto infor
   expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(100);
   expect(one('SELECT COUNT(*) n FROM financeiro_liberacoes').n).toBe(0);
 });
+
+import { prepararVinculos } from '@/lib/helpers/termoExecucao';
+import { trocarProcedimento } from '@/modules/financeiro/server/troca-procedimento';
+
+async function prepararSubstituicao(valor=45) {
+  await receber(100);
+  await prepararVinculos();
+  db.sqlite.exec(`INSERT INTO procedimentos(id,nome,valor) VALUES(2,'Extração',${valor});
+    UPDATE atendimentos SET status='em_execucao',created_at='2026-12-29' WHERE id=1;
+    UPDATE itens_atendimento SET executor_id=1,status='executando' WHERE id=1;
+    INSERT INTO notas_execucao(item_atendimento_id,usuario_id,texto) VALUES(1,1,'Preservar');
+    INSERT INTO termos_atendimento(atendimento_id,documento,usuario_id) VALUES(1,'anexo:1',1);`);
+  return {clinica:true, justificativa:'Mudança da indicação', item_id:1, destino_original:'desistencia',
+    pago_centavos:10000, procedimento_id:2, saldo_destino_centavos:valor*100};
+}
+
+test('troca clínica aproveita quitação, preserva notas, registra autoria e invalida termo antigo',async()=>{
+  const dados=await prepararSubstituicao();
+  const result=await troca(dados);
+  expect(result.data).toMatchObject({aplicado:45,credito:55,restante:0,exigir_termo:true});
+  expect(wallet()).toBe(55);
+  expect((await troca(dados)).data).toEqual(result.data);
+  expect(wallet()).toBe(55);
+  expect(one('SELECT sum(valor) total FROM pagamentos').total).toBe(100);
+  expect(one('SELECT status FROM atendimentos WHERE id=1').status).toBe('em_execucao');
+  expect(one('SELECT * FROM itens_atendimento WHERE procedimento_id=2')).toMatchObject({valor_pago:45,status:'pago',executor_id:1});
+  expect(one('SELECT * FROM notas_execucao')).toMatchObject({texto:'Preservar',item_atendimento_id:1});
+  expect(one('SELECT * FROM trocas_clinicas')).toMatchObject({origem_id:1,autor_id:1,justificativa:dados.justificativa,termo_anterior:'anexo:1'});
+  expect(one('SELECT * FROM termos_atendimento')).toBeUndefined();
+  const ficha=await callRoute<{historico:{descricao:string}[]}>(consultarFicha,'/api/clientes/1/ficha',{},createRouteContext({id:'1'}));
+  expect(ficha.data.historico.some(h=>h.descricao.includes('substituído por Extração')&&h.descricao.includes(dados.justificativa))).toBe(true);
+});
+
+test('diferença volta para pagamento no mesmo atendimento e pode ser recebida',async()=>{
+  const dados=await prepararSubstituicao(140);
+  const res=await troca(dados);
+  expect(res.data).toMatchObject({aplicado:100,restante:40,credito:0});
+  expect(one('SELECT status FROM atendimentos WHERE id=1').status).toBe('aguardando_pagamento');
+  expect((await receber(40,Number(res.data.item_id))).status).toBe(201);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE procedimento_id=2').valor_pago).toBe(140);
+});
+
+test('somente o responsável ou a recepção podem trocar, sempre com justificativa e antes da evolução',async()=>{
+  const dados=await prepararSubstituicao();
+  expect((await troca({...dados,justificativa:'  '})).status).toBe(400);
+  expect((await trocarProcedimento(1,1,2,dados,'outro',true)).status).toBe(403);
+  db.sqlite.exec("INSERT INTO prontuario_evolucoes(uuid,atendimento_id,usuario_id,descricao) VALUES('p',1,1,'Registro clínico'); INSERT INTO prontuario_evolucao_itens(evolucao_id,item_atendimento_id) VALUES(1,1)");
+  expect((await troca(dados)).status).toBe(409);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(100);
+  expect(wallet()).toBe(0);
+});
+
+test('dentista responsável pode substituir antes de iniciar, preservando a dispensa antiga',async()=>{
+  const dados=await prepararSubstituicao(100);
+  db.sqlite.exec("UPDATE atendimentos SET created_at='2026-10-01' WHERE id=1; UPDATE itens_atendimento SET status='pago' WHERE id=1");
+  const res=await trocarProcedimento(1,1,1,dados,'resp',true);
+  expect(res.body).toMatchObject({aplicado:100,credito:0,exigir_termo:false});
+});
+
+import { PUT as vincularTroca } from '@/app/api/atendimentos/[id]/termo/route';
+import { addDaysToClinicDateKey, getClinicDateKey } from '@/lib/time';
+
+test('troca aceita novo termo, recusa o anterior e impede evolução tardia na origem',async()=>{
+  const dados=await prepararSubstituicao();
+  db.sqlite.exec(`INSERT INTO anexos_cliente (cliente_id,usuario_id,nome_arquivo,tipo_arquivo,caminho,tamanho)
+    VALUES(1,1,'Antigo','application/pdf','original.pdf',10),(1,1,'Novo','application/pdf','novo.pdf',10)`);
+  expect((await troca(dados)).status).toBe(200);
+  const vincular=(chave:string)=>callRoute(vincularTroca,'/api/atendimentos/1/termo',{method:'PUT',body:{chave}},createRouteContext({id:'1'}));
+  expect((await vincular('anexo:1')).status).toBe(409);
+  expect((await vincular('anexo:2')).status).toBe(200);
+  expect(()=>db.sqlite.exec("INSERT INTO prontuarios(item_atendimento_id,usuario_id,descricao) VALUES(1,1,'Evolução atrasada')")).toThrow('substituído');
+});
+
+test('diferença pode ser programada sem novo recebimento',async()=>{
+  const dados=await prepararSubstituicao(140);
+  const res=await troca(dados);
+  const dia=addDaysToClinicDateKey(getClinicDateKey(),1);
+  const prog=await callRoute(pagar,'/api/atendimentos/1/pagamentos',{method:'POST',body:{valor:0,metodo:'dinheiro',alocacoes:[],
+    programar_dinheiro:{item_id:res.data.item_id,dia}}},createRouteContext({id:'1'}));
+  expect(prog.status).toBe(200);
+  expect(prog.data).toMatchObject({programado:true});
+  expect(one('SELECT * FROM quitacoes_dinheiro')).toMatchObject({item_id:res.data.item_id,dia});
+  expect(one('SELECT sum(valor) n FROM pagamentos').n).toBe(100);
+});
+
+test('programação anterior fica no histórico e somente a entrada é aproveitada',async()=>{
+  await receber(60);
+  const dados=await prepararDadosParciais();
+  const res=await troca(dados);
+  expect(res.data).toMatchObject({aplicado:60,restante:20,credito:0});
+  expect(one('SELECT count(*) n FROM quitacoes_dinheiro').n).toBe(0);
+  expect(one('SELECT quitacao_anterior FROM trocas_clinicas').quitacao_anterior).toBe('2027-03-01');
+  expect(one('SELECT sum(valor) n FROM pagamentos').n).toBe(60);
+  async function prepararDadosParciais(){
+    const {prepararQuitacoes}=await import('@/lib/helpers/quitacaoDinheiro');
+    await prepararQuitacoes();
+    db.sqlite.exec(`INSERT INTO procedimentos(id,nome,valor) VALUES(2,'Extração',80);
+      UPDATE atendimentos SET status='em_execucao' WHERE id=1;
+      INSERT INTO quitacoes_dinheiro(item_id,dia,registrado_por) VALUES(1,'2027-03-01',1);`);
+    return {clinica:true,justificativa:'Indicação revista',destino_original:'desistencia',procedimento_id:2,saldo_destino_centavos:8000};
+  }
+});

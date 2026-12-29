@@ -1,3 +1,5 @@
+import { prepararTrocaClinica, registrarTrocaClinica } from './troca-clinica';
+import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
 import { gravarTratamento } from '@/lib/procedimentos/tratamentos';
 import 'server-only';
@@ -22,14 +24,14 @@ export async function prepararTrocas() {
 type Catalogo = { id: number; nome: string; valor: number; por_dente: number; tem_face: number;
   comissao_venda: number; comissao_acrescimo: number };
 type Entrada = {
-  item_id: number; destino_original: 'orcamento' | 'desistencia';
+  justificativa?: string; clinica?: boolean; item_id: number; destino_original: 'orcamento' | 'desistencia';
   item_destino_id?: number; procedimento_id?: number; dentes?: unknown;
   pago_centavos: number; saldo_destino_centavos: number;
 };
 const idValido = (n: unknown) => Number.isSafeInteger(n) && Number(n) > 0;
 const erro = (error: string, status = 400) => serviceResult({ error }, { status });
 
-export async function trocarProcedimento(atendimentoId: number, unidadeId: number, usuarioId: number, body: unknown, chave: string | null) {
+export async function trocarProcedimento(atendimentoId: number, unidadeId: number, usuarioId: number, body: unknown, chave: string | null, somenteResponsavel = false) {
   const dados = body as Entrada;
   if (!chave?.trim() || chave.length > 128 || !idValido(atendimentoId) || !idValido(dados?.item_id)
       || !['orcamento', 'desistencia'].includes(dados.destino_original)
@@ -37,37 +39,50 @@ export async function trocarProcedimento(atendimentoId: number, unidadeId: numbe
       || idValido(dados.item_destino_id) === idValido(dados.procedimento_id)
       || dados.item_destino_id === dados.item_id) return erro('Escolha o novo procedimento e o destino do original.');
 
-  const visita = await queryOne<{ cliente_id: number; status: string }>(
-    'SELECT cliente_id,status FROM atendimentos WHERE id=? AND unidade_id=?', [atendimentoId, unidadeId]);
+  const visita = await queryOne<{ cliente_id: number; status: string; created_at:string }>(
+    'SELECT cliente_id,status,created_at FROM atendimentos WHERE id=? AND unidade_id=?', [atendimentoId, unidadeId]);
   if (!visita) return erro('Atendimento não encontrado.', 404);
-  if (visita.status !== 'aguardando_pagamento') return erro('Retome o atendimento em Aguardando Pagamento para trocar.', 409);
+  const clinica = dados.clinica === true;
+  const motivo = typeof dados.justificativa==='string' ? dados.justificativa.trim() : '';
+  if (somenteResponsavel && !clinica) return erro('Acesso restrito à recepção.',403);
+  if (clinica && (dados.destino_original!=='desistencia' || !dados.procedimento_id || dados.item_destino_id ||
+      !motivo || motivo.length>1000)) return erro('Escolha o novo procedimento e justifique a troca em até 1.000 caracteres.');
+  if (clinica && visita.status!=='em_execucao') return erro('Atualize o atendimento. A troca clínica exige Em Execução.',409);
+  if (!clinica && visita.status !== 'aguardando_pagamento') return erro('Retome o atendimento em Aguardando Pagamento para trocar.', 409);
   const clienteId = visita.cliente_id;
   if (!await queryOne('SELECT id FROM itens_atendimento WHERE id=? AND atendimento_id=?', [dados.item_id, atendimentoId])) {
     return erro('Procedimento não encontrado neste atendimento.', 409);
   }
+  if (somenteResponsavel && !await queryOne('SELECT id FROM itens_atendimento WHERE id=? AND executor_id=?',[dados.item_id,usuarioId])) {
+    return erro('Somente o dentista responsável pode trocar este procedimento.',403);
+  }
   await prepararTrocas();
+  const restricoes = clinica ? await prepararTrocaClinica() : '';
+  const exigirTermo = clinica && !antesDaObrigatoriedade(visita.created_at);
 
   return transacionarCredito(clienteId, 'troca', { atendimentoId, unidadeId, usuarioId, dados }, chave, async tx => {
     const ids = [dados.item_id];
     if (dados.item_destino_id) ids.push(dados.item_destino_id);
     const disponiveis = `SELECT COUNT(*) FROM itens_atendimento i JOIN atendimentos a ON a.id=i.atendimento_id
-      WHERE a.id=? AND a.unidade_id=? AND a.cliente_id=? AND a.status='aguardando_pagamento'
-        AND i.id IN (SELECT value FROM json_each(?)) AND i.status IN ('pendente','pago')
+      WHERE a.id=? AND a.unidade_id=? AND a.cliente_id=? AND a.status=?
+        ${restricoes}
+        ${somenteResponsavel ? 'AND i.executor_id=?' : ''}
+        AND i.id IN (SELECT value FROM json_each(?)) AND i.status IN ('pendente','pago'${clinica ? ",'executando'" : ''})
         AND (i.status='pendente' OR i.valor_pago>0) AND i.concluido_at IS NULL
         AND NOT ${itemEmOrcamentoSql}
         AND NOT EXISTS (SELECT 1 FROM financeiro_desistencias d WHERE d.item_id=i.id)
         AND NOT EXISTS (SELECT 1 FROM agendamentos ag WHERE ag.item_atendimento_origem_id=i.id
           AND ag.status IN ('pendente','agendado','realizado'))`;
-    const params = [atendimentoId, unidadeId, clienteId, JSON.stringify(ids)];
+    const params = [atendimentoId, unidadeId, clienteId, visita.status, ...(somenteResponsavel ? [usuarioId] : []), JSON.stringify(ids)];
     if (!await queryOne(`SELECT 1 WHERE (${disponiveis})=?`, [...params, ids.length])) {
-      throw new CreditoErro('Use procedimentos ativos da mesma visita, sem agendamento ou execução iniciada.');
+      throw new CreditoErro(clinica ? 'Confira se o item continua ativo, sem evolução, realização anterior ou agendamento vinculado.' : 'Use procedimentos ativos da mesma visita, sem agendamento ou execução iniciada.');
     }
     // Revalidar dentro do lote também protege contra agendamento ou arquivamento concorrente.
     tx.add(`UPDATE financeiro_operacoes SET validado=0 WHERE id=? AND (${disponiveis})<>?`, [tx.id, ...params, ids.length]);
     const origem = await carregarCobertura(dados.item_id, clienteId, unidadeId);
     const { item, pago } = origem;
-    if (pago !== dados.pago_centavos || pago >= centavos(obterValorEfetivoItem(item))) {
-      throw new CreditoErro('Só é possível trocar um procedimento parcialmente pago. Atualize os valores.');
+    if (pago !== dados.pago_centavos || (!clinica && pago >= centavos(obterValorEfetivoItem(item)))) {
+      throw new CreditoErro(clinica ? 'O valor pago mudou. Atualize o atendimento.' : 'Só é possível trocar um procedimento parcialmente pago. Atualize os valores.');
     }
     let destino: typeof origem;
     if (dados.item_destino_id) {
@@ -97,7 +112,7 @@ export async function trocarProcedimento(atendimentoId: number, unidadeId: numbe
       'SELECT p.nome antigo,n.nome novo FROM procedimentos p JOIN procedimentos n ON n.id=? WHERE p.id=?',
       [destino.item.procedimento_id, item.procedimento_id]);
     const orcar = dados.destino_original === 'orcamento';
-    const resumo = `Troca #${atendimentoId}: ${nomes?.antigo} → ${nomes?.novo} (${orcar ? 'original em orçamento' : 'desistência'}). Operador #${usuarioId}.`;
+    const resumo = `Troca #${atendimentoId}: ${nomes?.antigo} → ${nomes?.novo} (${clinica ? 'substituição clínica' : orcar ? 'original em orçamento' : 'desistência'}). Operador #${usuarioId}.`;
     const { lotes } = await liberarCredito(tx, origem, resumo);
     const usar = Math.min(pago, saldo);
     const movimento = await aplicarCredito(tx, destino, usar, `Crédito aplicado em ${nomes?.novo} pela troca do item #${item.id}.`, lotes);
@@ -108,7 +123,8 @@ export async function trocarProcedimento(atendimentoId: number, unidadeId: numbe
     } else {
       tx.add('INSERT INTO financeiro_desistencias(item_id,operacao_id) VALUES (?,?)', [item.id, tx.id]);
     }
-    return { status: 200, body: { item_id: destino.item.id, aplicado: usar/100, restante: (saldo-usar)/100,
+    if (clinica) registrarTrocaClinica(tx,atendimentoId,item.id,destino.item.id,usuarioId,motivo,saldo>usar,exigirTermo);
+    return { status: 200, body: { exigir_termo: exigirTermo, item_id: destino.item.id, aplicado: usar/100, restante: (saldo-usar)/100,
       credito: (pago-usar)/100, saldo_cliente: movimento.saldo, destino_original: dados.destino_original } };
   });
 }
