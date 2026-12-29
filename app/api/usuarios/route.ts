@@ -1,3 +1,4 @@
+import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, batch } from '@/lib/db';
 import { Usuario } from '@/lib/types';
@@ -84,7 +85,7 @@ export const GET = withAuth(async (request: NextRequest) => {
 
       try {
         usuarios = await query<Usuario>(
-          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at
+          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at, u.cro
              FROM usuarios u
              ${conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''}
             ORDER BY u.nome`,
@@ -122,7 +123,7 @@ export const GET = withAuth(async (request: NextRequest) => {
         fallbackConditions.push('u.ativo = 1');
 
         usuarios = await query<Usuario>(
-          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at
+          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at, u.cro
              FROM usuarios u
             WHERE ${fallbackConditions.join(' AND ')}
             ORDER BY u.nome`,
@@ -131,7 +132,7 @@ export const GET = withAuth(async (request: NextRequest) => {
       }
     } else {
       usuarios = await query<Usuario>(
-        'SELECT id, nome, email, role, ativo, valor_diaria, created_at FROM usuarios ORDER BY nome'
+        'SELECT id, nome, email, role, ativo, valor_diaria, created_at, cro FROM usuarios ORDER BY nome'
       );
     }
 
@@ -249,6 +250,11 @@ export const POST = withRole(['admin'], async (request: NextRequest) => {
       );
     }
 
+    const cro = normalizarCro(body.cro);
+    if (!cro && (exigeCro(rolesEfetivas) || body.cro)) {
+      return NextResponse.json({error:avisoCro},{status:400});
+    }
+
     // Hash da senha padrão
     const senhaHash = await hashPassword('Sorria@123');
 
@@ -256,8 +262,8 @@ export const POST = withRole(['admin'], async (request: NextRequest) => {
     const idsToAssign = Array.isArray(unidade_ids) && unidade_ids.length > 0 ? unidade_ids : [1];
     const resultados = await batch([
       {
-        sql: 'INSERT INTO usuarios (nome, email, role, valor_diaria, senha) VALUES (?, ?, ?, ?, ?)',
-        params: [nome.trim(), emailNormalizado, primariaParaColuna, valorDiariaNum, senhaHash],
+        sql: 'INSERT INTO usuarios (nome, email, role, valor_diaria, senha, cro) VALUES (?, ?, ?, ?, ?, ?)',
+        params: [nome.trim(), emailNormalizado, primariaParaColuna, valorDiariaNum, senhaHash, cro],
       },
       ...idsToAssign.map((uid: number) => ({
         sql: 'INSERT OR IGNORE INTO usuario_unidades (usuario_id, unidade_id) VALUES ((SELECT id FROM usuarios WHERE email = ?), ?)',
@@ -271,7 +277,7 @@ export const POST = withRole(['admin'], async (request: NextRequest) => {
 
     const userId = resultados[0].meta?.last_row_id;
     const novoUsuario = await query<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
       [userId]
     );
 

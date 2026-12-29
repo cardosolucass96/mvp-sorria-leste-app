@@ -28,6 +28,7 @@ interface JwtHeader {
 }
 
 export interface JwtPayload {
+  cro_confirmado?: boolean;
   sub: number;       // user id
   email: string;
   role: string;      // role primária (display). Autorização usa `roles`.
@@ -98,6 +99,8 @@ async function verify(input: string, signatureStr: string): Promise<boolean> {
  * Gera um JWT para o usuário.
  */
 export async function generateToken(user: {
+  cro_confirmado?: boolean;
+  exp?: number;
   id: number;
   email: string;
   role: string;
@@ -110,6 +113,7 @@ export async function generateToken(user: {
 
   const header: JwtHeader = { alg: 'HS256', typ: 'JWT' };
   const payload: JwtPayload = {
+    ...(user.cro_confirmado ? {cro_confirmado:true} : {}),
     sub: user.id,
     email: user.email,
     role: user.role,
@@ -118,7 +122,7 @@ export async function generateToken(user: {
     unidade_ids: user.unidade_ids,
     unidade_atual: user.unidade_atual,
     iat: now,
-    exp: now + JWT_EXPIRATION_HOURS * 3600,
+    exp: Math.min(user.exp ?? Infinity, now + JWT_EXPIRATION_HOURS * 3600),
   };
 
   const headerStr = base64urlEncode(JSON.stringify(header));

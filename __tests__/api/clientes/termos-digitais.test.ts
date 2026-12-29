@@ -78,6 +78,7 @@ function setupClienteTermoMocks(
   overrides?: Record<string, unknown>
 ) {
   setupBaseSchemaMocks();
+  mockQueryResponse('select u.id, u.nome, u.cro from usuarios u',[{id:7,nome:'Dra. Helena',cro:'CE 12345'}]);
 
   mockQueryResponse('select id from clientes where id', { id: 1 });
   mockQueryResponse('select * from clientes where id', {
@@ -140,6 +141,20 @@ afterEach(() => {
 });
 
 describe('termos digitais do cliente', () => {
+  it('usa o nome e o CRO do cadastro inclusive quando o formulário informa outro valor',async()=>{
+    setupClienteTermoMocks('<p>{{profissional_nome}} · CRO {{profissional_cro}}</p>');
+    const renderizar=(dentista_id?:number)=>callRoute<TermoRenderResponse>(renderTermoRoute,
+      '/api/clientes/1/termos/termo-consentimento/render',{method:'POST',body:{dentista_id,
+        placeholders:{profissional_nome:'Outro',profissional_cro:'SP 987'}}},
+      createRouteContext({id:'1',slug:'termo-consentimento'}));
+    expect((await renderizar()).status).toBe(400);
+    const res=await renderizar(7);
+    expect(res.status).toBe(200);
+    expect(res.data.html).toContain('Dra. Helena');
+    expect(res.data.html).toContain('CE 12345');
+    expect(res.data.html).not.toContain('SP 987');
+  });
+
   it('retorna draft no render do termo', async () => {
     setupClienteTermoMocks('<p>{{cliente_nome}}</p><p>{{campo_livre}}</p>');
 
@@ -206,7 +221,7 @@ describe('termos digitais do cliente', () => {
       '/api/clientes/1/termos/termo-consentimento/autentique',
       {
         method: 'POST',
-        body: { placeholders: { profissional_nome: 'Dra. Helena' } },
+        body: { dentista_id:7, placeholders: { profissional_nome: 'Dra. Helena' } },
       },
       createRouteContext({ id: '1', slug: 'termo-consentimento' })
     );
@@ -257,7 +272,7 @@ describe('termos digitais do cliente', () => {
       '/api/clientes/1/termos/termo-consentimento/autentique',
       {
         method: 'POST',
-        body: { placeholders: { profissional_nome: 'Dra. Helena' } },
+        body: { dentista_id:7, placeholders: { profissional_nome: 'Dra. Helena' } },
       },
       createRouteContext({ id: '1', slug: 'termo-consentimento' })
     );

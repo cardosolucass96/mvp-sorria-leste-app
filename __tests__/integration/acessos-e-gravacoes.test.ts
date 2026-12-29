@@ -77,7 +77,7 @@ test('falha ao vincular unidade desfaz também a criação do usuário', async (
 
 test('falha ao alterar perfil desfaz cadastro, unidades e exclusão dos perfis anteriores', async () => {
   db.sqlite.exec("CREATE TRIGGER falha_perfil BEFORE INSERT ON usuario_roles WHEN NEW.role='executor' BEGIN SELECT RAISE(ABORT,'falha injetada'); END;");
-  const result = await callRoute(editarUsuario, '/api/usuarios/2', { method: 'PUT', body: { nome: 'Mudou', role: 'executor', roles: ['executor'], unidade_ids: [2] } }, createRouteContext({ id: '2' }));
+  const result = await callRoute(editarUsuario, '/api/usuarios/2', { method: 'PUT', body: { nome: 'Mudou', cro:'CE 234', role: 'executor', roles: ['executor'], unidade_ids: [2] } }, createRouteContext({ id: '2' }));
   expect(result.status).toBe(500);
   expect(db.sqlite.prepare('SELECT nome,role FROM usuarios WHERE id=2').get()).toEqual({ nome: 'Atendente', role: 'atendente' });
   expect(db.sqlite.prepare('SELECT unidade_id FROM usuario_unidades WHERE usuario_id=2').all()).toEqual([{ unidade_id: 1 }]);
@@ -85,7 +85,7 @@ test('falha ao alterar perfil desfaz cadastro, unidades e exclusão dos perfis a
 });
 
 test('admin cria usuário com todas as unidades e perfis no mesmo lote', async () => {
-  const result = await callRoute<{ id: number; roles: string[] }>(criarUsuario, '/api/usuarios', { method: 'POST', body: { nome: 'Novo', email: 'novo@example.test', roles: ['avaliador', 'executor'], unidade_ids: [1,2] } });
+  const result = await callRoute<{ id: number; roles: string[] }>(criarUsuario, '/api/usuarios', { method: 'POST', body: { nome: 'Novo', email: 'novo@example.test', roles: ['avaliador', 'executor'], cro:'CE 123', unidade_ids: [1,2] } });
   expect(result.status).toBe(201);
   expect(result.data.id).toBeGreaterThan(4);
   expect(db.sqlite.prepare('SELECT role FROM usuario_roles WHERE usuario_id=? ORDER BY role').all(result.data.id)).toEqual([{ role: 'avaliador' }, { role: 'executor' }]);

@@ -1,3 +1,4 @@
+import { termoComDentista } from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { withAuth } from '@/lib/auth/middleware';
@@ -20,11 +21,13 @@ export const GET = withAuth(async (_request: NextRequest, ctx) => {
     await garantirTermosSchema();
 
     const termos = await query<TermoTemplate>(
-      'SELECT id, slug, titulo, permite_autentique FROM termos WHERE ativo = 1 ORDER BY titulo ASC',
+      'SELECT id, slug, titulo, permite_autentique, conteudo_html FROM termos WHERE ativo = 1 ORDER BY titulo ASC',
       []
     );
 
-    return NextResponse.json(termos);
+    return NextResponse.json(termos.map(({conteudo_html,...termo})=>({
+      ...termo, exige_dentista:termoComDentista(conteudo_html),
+    })));
   } catch (error) {
     console.error('Erro ao buscar termos do cliente:', error);
     return NextResponse.json({ error: 'Erro ao buscar termos' }, { status: 500 });

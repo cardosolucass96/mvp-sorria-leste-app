@@ -17,5 +17,12 @@ export async function garantirSchemaUsuariosValorDiaria() {
     console.warn('[MIGRATION] Coluna usuarios.valor_diaria foi adicionada automaticamente.');
   }
 
+  if (!colunasUsuarios.some(c => c.name === 'cro')) {
+    try {
+      await execute('ALTER TABLE usuarios ADD COLUMN cro TEXT');
+    } catch (err) {
+      if (!/duplicate column name: cro/i.test(String(err))) throw err;
+    }
+  }
   schemaUsuariosGarantido = true;
 }

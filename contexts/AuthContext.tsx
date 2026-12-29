@@ -1,5 +1,6 @@
 'use client';
 
+import { exigeCro, normalizarCro, avisoCro } from '@/lib/cro';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Usuario, UserRole } from '@/lib/types';
 
@@ -76,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else if (parsed.unidade_atual) {
             setCurrentUnidade(parsed.unidade_atual);
           }
-          fetchUnidadeNomes();
+          if (!exigeCro(parsed.roles?.length ? parsed.roles : [parsed.role]) || normalizarCro(parsed.cro)) void fetchUnidadeNomes();
         } catch {
           localStorage.removeItem(STORAGE_KEY);
         }
@@ -113,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unidadeInicial = usuario.unidade_atual || usuario.unidade_ids?.[0] || 1;
     setCurrentUnidade(unidadeInicial);
     localStorage.setItem(UNIT_KEY, String(unidadeInicial));
-    fetchUnidadeNomes();
+    if (!exigeCro(usuario.roles?.length ? usuario.roles : [usuario.role]) || normalizarCro(usuario.cro)) void fetchUnidadeNomes();
 
     if (usuario.role === 'admin') {
       setViewMode('admin');
@@ -235,7 +236,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       viewMode, toggleViewMode, effectiveRole, isAdmin,
       currentUnidade, availableUnidades, unidadeNomes, switchUnit
     }}>
-      {children}
+      {user && exigeCro(user.roles?.length ? user.roles : [user.role]) && !normalizarCro(user.cro) ?
+        <CompletarCro key={user.id} usuario={user} sair={logout} concluir={cro=>{
+          const atualizado = {...user,cro};
+          localStorage.setItem(STORAGE_KEY,JSON.stringify(atualizado));
+          setUser(atualizado);
+          void fetchUnidadeNomes();
+          if (window.location.pathname==='/login') window.location.replace('/');
+        }}/> : children}
     </AuthContext.Provider>
   );
 }
@@ -246,4 +254,59 @@ export function useAuth() {
     throw new Error('useAuth deve ser usado dentro de um AuthProvider');
   }
   return context;
+}
+
+
+function CompletarCro({usuario,sair,concluir}:{usuario:Usuario;sair:()=>void;concluir:(cro:string)=>void}) {
+  const [valor,setValor]=useState('');
+  const [erro,setErro]=useState('');
+  const [ocupado,setOcupado]=useState(true);
+  async function verificar(cro?:string, signal?:AbortSignal) {
+    setOcupado(true);
+    setErro('');
+    try {
+      const res=await fetch('/api/auth/cro',{method:cro?'PUT':'GET',signal,cache:'no-store',
+        headers:{'Content-Type':'application/json'},body:cro?JSON.stringify({cro,usuario_id:usuario.id}):undefined});
+      if(signal?.aborted) return;
+      if(res.status===401){sair();return;}
+      const dados=await res.json();
+      if(signal?.aborted) return;
+      if(!res.ok || dados.id!==usuario.id) throw new Error(dados.error || 'Entre novamente para confirmar o cadastro.');
+      if(dados.cro) concluir(dados.cro);
+      else if(cro) setErro('Não foi possível confirmar o CRO. Consulte a administração.');
+    } catch(e) {
+      if(!signal?.aborted) setErro(e instanceof Error?e.message:'Falha ao consultar o cadastro.');
+    } finally { if(!signal?.aborted) setOcupado(false); }
+  }
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    void verificar(undefined,ctrl.signal);
+    return ()=>ctrl.abort();
+    // Uma verificação por sessão do usuário.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  return <main className="grid min-h-screen place-items-center bg-background p-5">
+    <form className="w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-sm" onSubmit={e=>{
+      e.preventDefault();
+      if(ocupado)return;
+      const cro=normalizarCro(valor);
+      if(!cro){setErro(avisoCro);return;}
+      void verificar(cro);
+    }}>
+      <h1 className="text-xl font-semibold">Complete seu cadastro</h1>
+      <p>{usuario.nome}, informe seu CRO para continuar usando a Sorria Leste.</p>
+      <label className="block font-medium">CRO (estado e número)
+        <input className="field-control mt-2 w-full" placeholder="CE 12345" required value={valor}
+          disabled={ocupado} onChange={e=>setValor(e.target.value.toUpperCase())}/>
+      </label>
+      <p className="text-sm text-muted-foreground">Confira o registro antes de salvar. Ele será usado nos termos dos pacientes.</p>
+      {erro && <p role="alert" className="text-red-600">{erro}</p>}
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={sair}>Sair</button>
+        <button type="submit" className="rounded-lg bg-primary px-4 py-2 text-primary-foreground" disabled={ocupado}>
+          {ocupado?'Verificando…':'Salvar e continuar'}
+        </button>
+      </div>
+    </form>
+  </main>;
 }

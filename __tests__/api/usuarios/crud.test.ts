@@ -165,7 +165,7 @@ describe('POST /api/usuarios', () => {
 
     await callRoute(createUsuario, '/api/usuarios', {
       method: 'POST',
-      body: { nome: 'Hash User', email: 'hash@test.com', role: 'executor' },
+      body: { nome: 'Hash User', email: 'hash@test.com', role: 'executor', cro:'CE 12345' },
     });
 
     // Verifica que a senha foi hasheada no INSERT
@@ -207,7 +207,7 @@ describe('POST /api/usuarios', () => {
 
     await callRoute(createUsuario, '/api/usuarios', {
       method: 'POST',
-      body: { nome: '  Trimmed  ', email: 'trim@test.com', role: 'avaliador' },
+      body: { nome: '  Trimmed  ', email: 'trim@test.com', role: 'avaliador', cro:'CE 12345' },
     });
 
     const queries = getExecutedQueries();
@@ -306,7 +306,7 @@ describe('PUT /api/usuarios/[id]', () => {
     const ctx = createRouteContext({ id: '2' });
     const { status } = await callRoute(updateUsuario, '/api/usuarios/2', {
       method: 'PUT',
-      body: { role: 'avaliador' },
+      body: { role: 'avaliador', cro:'CE 12345' },
     }, ctx);
 
     expect(status).toBe(200);
@@ -361,7 +361,7 @@ describe('PUT /api/usuarios/[id]', () => {
   });
 
   it('atualização parcial — não altera campos não enviados (COALESCE)', async () => {
-    mockQueryResponse('from usuarios where id', USUARIO_AVALIADOR);
+    mockQueryResponse('from usuarios where id', {...USUARIO_AVALIADOR,cro:'CE 12345'});
 
     const ctx = createRouteContext({ id: '3' });
     await callRoute(updateUsuario, '/api/usuarios/3', {
