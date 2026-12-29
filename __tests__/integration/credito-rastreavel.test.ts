@@ -479,3 +479,56 @@ test('programação anterior fica no histórico e somente a entrada é aproveita
     return {clinica:true,justificativa:'Indicação revista',destino_original:'desistencia',procedimento_id:2,saldo_destino_centavos:8000};
   }
 });
+
+import { POST as usarSaldo, GET as consultarSaldoVisita } from '@/app/api/atendimentos/[id]/saldo/route';
+
+const linhaCredito=(item:number,usar:number,devido=10000,etapa:number|null=null)=>({item,etapa,usar,devido});
+function usarNaVisita(disponivel:number,linhas:ReturnType<typeof linhaCredito>[],key='uso',cliente=1){
+  return callRoute(usarSaldo,'/api/atendimentos/1/saldo',{method:'POST',headers:{'Idempotency-Key':key},
+    body:{cliente,disponivel,linhas}},createRouteContext({id:'1'}));
+}
+
+test('saldo parcial permite receber a diferença sem duplicar o caixa',async()=>{
+  await post(creditar,{valor:75});
+  const linhas=[linhaCredito(1,4500)];
+  expect((await usarNaVisita(7500,linhas)).data).toMatchObject({aplicado:45,saldo:30});
+  expect((await usarNaVisita(7500,linhas)).status).toBe(200);
+  expect(wallet()).toBe(30);
+  expect(one('SELECT count(*) n FROM pagamentos').n).toBe(0);
+  expect((await receber(55)).status).toBe(201);
+  expect(one('SELECT valor_pago,status FROM itens_atendimento WHERE id=1')).toMatchObject({valor_pago:100,status:'pago'});
+  expect(one('SELECT sum(valor) n FROM pagamentos').n).toBe(55);
+  const r=await callRoute(consultarSaldoVisita,'/api/atendimentos/1/saldo',{},createRouteContext({id:'1'}));
+  expect(r.data).toMatchObject({saldo:30,usos:[{valor:45}]});
+});
+
+test('usa crédito legado em vários itens sem cobrar outra vez e rejeita concorrência',async()=>{
+  db.sqlite.exec("UPDATE financeiro_configuracao SET creditos_rastreaveis=0; INSERT INTO saldo_clientes(cliente_id,saldo) VALUES(1,150)");
+  const linhas=[linhaCredito(1,10000),linhaCredito(2,5000)];
+  const resultados=await Promise.all([usarNaVisita(15000,linhas,'a'),usarNaVisita(15000,linhas,'b')]);
+  expect(resultados.filter(r=>r.status===200)).toHaveLength(1);
+  expect(wallet()).toBe(0);
+  expect(one('SELECT sum(valor_pago) n FROM itens_atendimento').n).toBe(150);
+  expect(one('SELECT count(*) n FROM pagamentos').n).toBe(0);
+});
+
+test('não usa saldo alheio, acima do devido, em sessão incorreta ou fora da etapa',async()=>{
+  await post(creditar,{valor:150});
+  expect((await usarNaVisita(15000,[linhaCredito(1,100)],'a',2)).status).toBe(404);
+  expect((await usarNaVisita(15000,[linhaCredito(3,100)])).status).toBe(409);
+  expect((await usarNaVisita(15000,[linhaCredito(1,11000,11000)])).status).toBe(409);
+  expect((await usarNaVisita(15000,[linhaCredito(1,1000),linhaCredito(2,1000,10000,99)])).status).toBe(409);
+  db.sqlite.exec("UPDATE atendimentos SET status='em_execucao'");
+  expect((await usarNaVisita(15000,[linhaCredito(1,1000)])).status).toBe(409);
+  expect(wallet()).toBe(150);
+  expect(one('SELECT sum(valor_pago) n FROM itens_atendimento').n).toBe(0);
+});
+
+test('aplica o saldo somente na sessão selecionada',async()=>{
+  await post(creditar,{valor:100});
+  db.sqlite.exec(`UPDATE procedimentos SET tem_etapas=1;
+    INSERT INTO procedimento_etapas_modelo(id,procedimento_id,nome,valor,ordem) VALUES (1,1,'A',60,1),(2,1,'B',40,2)`);
+  expect((await usarNaVisita(10000,[linhaCredito(1,3000,4000,2)])).status).toBe(200);
+  expect(await somarAlocacoesAtivasDaEtapa(1,1)).toBe(0);
+  expect(await somarAlocacoesAtivasDaEtapa(1,2)).toBe(30);
+});

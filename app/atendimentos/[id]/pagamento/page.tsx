@@ -345,6 +345,8 @@ export default function PagamentoPage({
   const [termoOk, setTermoOk] = useState(false);
   const [salvandoDestinos, setSalvandoDestinos] = useState(false);
   const [pagamentoParaCancelar, setPagamentoParaCancelar] = useState<PagamentoParaCancelar | null>(null);
+  const [carteira,setCarteira]=useState<{cliente_id:number;saldo:number;usos:{id:number;nome:string;valor:number;created_at:string}[]} | null>(null);
+  const [valorCredito,setValorCredito]=useState('');
   const [formaPagamentoId, setFormaPagamentoId] = useState('');
   const [observacoesPagamento, setObservacoesPagamento] = useState('');
   const [multiplasFormas, setMultiplasFormas] = useState(false);
@@ -381,10 +383,11 @@ export default function PagamentoPage({
   const carregarDados = useCallback(async () => {
     try {
       setLoading(true);
-      const [resAtendimento, resPagamentos, resFormas] = await Promise.all([
+      const [resAtendimento, resPagamentos, resFormas, saldoVisita] = await Promise.all([
         unitFetch(`/api/atendimentos/${id}`),
         unitFetch(`/api/atendimentos/${id}/pagamentos?grouped=1`),
         unitFetch('/api/formas-pagamento'),
+        Promise.resolve().then(()=>unitFetch('/api/atendimentos/'+id+'/saldo')).then(r=>r.ok?r.json():null).catch(()=>null),
       ]);
       if (!resAtendimento.ok) throw new Error('Atendimento não encontrado');
       const atendimentoData: Atendimento = await resAtendimento.json();
@@ -392,6 +395,8 @@ export default function PagamentoPage({
       const lista: FormaDisponivel[] = resFormas.ok ? await resFormas.json() : [];
       const formasData = lista.filter((f): f is FormaPagamentoComTaxa =>
         f.metodo_base !== 'cortesia' && !nomeCortesia(f.grupo) && !nomeCortesia(f.subgrupo || ''));
+      setCarteira(saldoVisita?.cliente_id===atendimentoData.cliente_id && Array.isArray(saldoVisita?.usos) ? saldoVisita : null);
+      setValorCredito('');
       setAtendimento(atendimentoData);
       const iniciais:Record<number,Escolha[]>={};
       setPagamentos(Array.isArray(pagamentosData) ? pagamentosData : []);
@@ -646,6 +651,19 @@ export default function PagamentoPage({
     return itemIdsSelecionados.size;
   }, [linhasMap, selecoesPagamento]);
 
+  const disponivel=Math.round((carteira?.saldo ?? 0)*100);
+  const usandoSaldo=!multiplasFormas && formaPagamentoId==='saldo_cliente';
+  const limiteCredito=Math.min(disponivel,Math.round(totalSelecionado*100));
+  const usarCentavos=/^\d+(?:[,.]\d{1,2})?$/.test(valorCredito.trim()) ? Math.round(parseValor(valorCredito)*100) : 0;
+  const creditoValido=usarCentavos>0 && usarCentavos<=limiteCredito;
+  let distribuir=creditoValido ? usarCentavos : 0;
+  const parcelasCredito=usandoSaldo ? linhas.flatMap(l=>{
+    if (!selecoesPagamento[l.key]?.selected || distribuir<=0 || l.saldo<=0) return [];
+    const devido=Math.round(l.saldo*100);
+    const usar=Math.min(distribuir,devido);
+    distribuir-=usar;
+    return [{item:l.itemId,etapa:l.etapaModeloId,devido,usar,nome:l.etapaModeloId?l.groupLabel+' · '+l.label:l.label}];
+  }) : [];
   const cortesia = !multiplasFormas && formaPagamentoId === String(CORTESIA.id);
   const itemCortesia = cortesia && procedimentosSelecionadosCount === 1
     ? atendimento?.itens.find(item => {
@@ -895,6 +913,30 @@ export default function PagamentoPage({
     event.preventDefault();
     if (salvandoBonus || bonusAberto !== null || acordo !== null) return;
     if (atendimento?.status !== 'aguardando_pagamento' || enviandoOrcamento) return;
+    if (usandoSaldo) {
+      if (!creditoValido || distribuir!==0 || registrando || salvandoDestinos || !carteira) return;
+      const body=JSON.stringify({cliente:atendimento.cliente_id,disponivel,
+        linhas:parcelasCredito.map(({item,etapa,devido,usar})=>({item,etapa,devido,usar}))});
+      const operacao='saldo:'+id;
+      setRegistrando(true);
+      setError('');
+      try {
+        const res=await unitFetch('/api/atendimentos/'+id+'/saldo',{method:'POST',body,
+          headers:{'Content-Type':'application/json','Idempotency-Key':chavesFinanceiras.obter(operacao,body)}});
+        const data=await res.json();
+        if (!res.ok) throw new Error(data.error || 'Confira o saldo disponível.');
+        chavesFinanceiras.concluir(operacao,body);
+        setFormaPagamentoId('');
+        setFormasPagamento([criarFormaPagamento(1),criarFormaPagamento(2)]);
+        await carregarDados();
+        setSelecoesPagamento(atuais=>Object.fromEntries(Object.entries(atuais).map(([k,v])=>
+          [k,{selected:v.selected && !!selecoesPagamento[k]?.selected}])));
+        toast.success(formatarMoeda(data.aplicado)+' de saldo utilizados.'+
+          (usarCentavos<Math.round(totalSelecionado*100)?' Escolha outra forma para a diferença.':''));
+      }catch(err){setError(err instanceof Error?err.message:'Confira o histórico de saldo.');}
+      finally{setRegistrando(false);}
+      return;
+    }
     if (cortesia) {
       if (itemCortesia && avaliadorBonus && !salvandoDestinos) await salvarBonus(itemCortesia);
       return;
@@ -1537,9 +1579,12 @@ export default function PagamentoPage({
             </div>
 
             <form onSubmit={handleRegistrarPagamento} className="flex flex-col gap-4">
+              {!carteira && hasRole(['admin','atendente']) && <p role="status" className="text-sm text-muted-foreground">
+                Não foi possível consultar o saldo do cliente. <button type="button" className="underline" disabled={registrando} onClick={()=>void carregarDados()}>Atualizar</button>
+              </p>}
               {formasPagamentoDisponiveis.length === 0 && (
                 <Alert type="warning">
-                  Somente Cortesia está disponível. Cadastre uma forma ativa para receber pagamentos.
+                  Cadastre uma forma ativa para receber novos pagamentos.
                 </Alert>
               )}
 
@@ -1548,13 +1593,25 @@ export default function PagamentoPage({
                   <Select
                     label="Forma de pagamento"
                     name="forma_pagamento_id"
-                    options={[...formasPagamentoOptions, { value: String(CORTESIA.id), label: CORTESIA.grupo }]}
+                    options={[...(disponivel>0?[{value:'saldo_cliente',label:'Usar saldo do cliente · '+formatarMoeda(disponivel/100)}]:[]),...formasPagamentoOptions, { value: String(CORTESIA.id), label: CORTESIA.grupo }]}
                     value={formaPagamentoId}
                     disabled={salvandoBonus || registrando}
-                    onChange={valor => { setFormaPagamentoId(valor); setBonusAberto(null); setAvaliadorBonus(''); }}
+                    onChange={valor => { setFormaPagamentoId(valor); setValorCredito(valor==='saldo_cliente' && limiteCredito>0 ? (limiteCredito/100).toFixed(2).replace('.',',') : ''); setBonusAberto(null); setAvaliadorBonus(''); }}
                     placeholder="Selecione..."
                   />
-                  {cortesia ? <>
+                  {usandoSaldo ? <>
+                    <Input label="Valor do saldo a usar (R$)" name="valor_credito" value={valorCredito}
+                      onChange={setValorCredito} disabled={registrando} required placeholder="0,00" />
+                    <div className="rounded-xl border bg-muted/20 p-4 text-sm md:col-span-2 space-y-2" aria-live="polite">
+                      <div className="flex justify-between"><strong>Crédito disponível</strong><strong>{formatarMoeda(disponivel/100)}</strong></div>
+                      {creditoValido ? <>
+                        {parcelasCredito.map(l=><div key={l.item+':'+l.etapa} className="flex justify-between gap-2">
+                          <span>{l.nome}</span><span>{formatarMoeda(l.usar/100)}</span></div>)}
+                        <div className="border-t pt-2 flex justify-between"><span>Crédito restante</span><span>{formatarMoeda((disponivel-usarCentavos)/100)}</span></div>
+                        <div className="font-semibold flex justify-between"><span>Falta receber</span><span>{formatarMoeda(roundMoney(totalSelecionado-usarCentavos/100))}</span></div>
+                      </> : <p>{limiteCredito>0?'Informe um valor de até '+formatarMoeda(limiteCredito/100)+'.':'Selecione os procedimentos para usar o saldo.'}</p>}
+                    </div>
+                  </> : cortesia ? <>
                     <Select label="Avaliador que concedeu a cortesia" name="avaliador_cortesia" required
                       value={avaliadorBonus} onChange={setAvaliadorBonus} disabled={salvandoBonus || !itemCortesia}
                       options={avaliadores.map(u=>({value:String(u.id),label:u.nome}))}
@@ -1686,7 +1743,12 @@ export default function PagamentoPage({
                 </div>
               )}
 
-              {cortesia ? <div className="flex flex-wrap items-center justify-between gap-3">
+              {usandoSaldo ? <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">O saldo não gera nova entrada no caixa. Após confirmar, receba a diferença por outra forma.</p>
+                <Button type="submit" loading={registrando} disabled={!creditoValido || distribuir!==0 || salvandoDestinos || salvandoBonus || acordo!==null || enviandoOrcamento || bonusAberto!==null}>
+                  Confirmar uso do saldo
+                </Button>
+              </div> : cortesia ? <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">Cortesia integral, sem taxa ou entrada no caixa.</p>
                 <Button type="submit" loading={salvandoBonus}
                   disabled={!itemCortesia || !avaliadorBonus || registrando || salvandoDestinos || enviandoOrcamento || bonusAberto !== null}>
@@ -1919,7 +1981,11 @@ export default function PagamentoPage({
         </CardHeader>
 
         <CardContent className="flex flex-col gap-3 pt-0">
-          {pagamentos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum pagamento registrado.</p>}
+          {carteira?.usos.map(uso=><div key={uso.id} className="rounded-lg border p-3 text-sm">
+            <strong>Saldo do cliente · {formatarMoeda(uso.valor)}</strong>
+            <p>{uso.nome} · {formatarDataHora(uso.created_at)} · Sem entrada no caixa</p>
+          </div>)}
+          {!carteira?.usos.length && pagamentos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum pagamento registrado.</p>}
           {pagamentos.map((pagamento) => (
             <div key={pagamento.id} className="flex flex-col gap-3 rounded-lg border border-border p-3">
               <div className="flex items-center justify-between">
