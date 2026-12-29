@@ -1,3 +1,4 @@
+import { avulsoSemTermo } from '@/lib/helpers/avulsosTermo';
 import { prepararTrocaClinica, registrarTrocaClinica } from './troca-clinica';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
@@ -124,7 +125,7 @@ export async function trocarProcedimento(atendimentoId: number, unidadeId: numbe
       tx.add('INSERT INTO financeiro_desistencias(item_id,operacao_id) VALUES (?,?)', [item.id, tx.id]);
     }
     if (clinica) registrarTrocaClinica(tx,atendimentoId,item.id,destino.item.id,usuarioId,motivo,saldo>usar,exigirTermo);
-    return { status: 200, body: { exigir_termo: exigirTermo, item_id: destino.item.id, aplicado: usar/100, restante: (saldo-usar)/100,
+    return { status: 200, body: { exigir_termo: exigirTermo && !avulsoSemTermo(nomes?.novo ?? "", destino.item.etapas_valores), item_id: destino.item.id, aplicado: usar/100, restante: (saldo-usar)/100,
       credito: (pago-usar)/100, saldo_cliente: movimento.saldo, destino_original: dados.destino_original } };
   });
 }

@@ -596,10 +596,10 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=? AND NOT ${await itemForaDaVisitaSql()}
         AND NOT ${await quitacaoSql()} AND i.valor_pago+0.001 < COALESCE(i.valor_final,i.valor)
       ) AND EXISTS (SELECT 1 FROM atendimentos WHERE id=? AND unidade_id=?
-        AND status='aguardando_pagamento' AND ${termoOuDispensaSql})
+        AND status='aguardando_pagamento' AND ${await termoOuDispensaSql()})
         WHERE item_id=?`,[atendimentoId,atendimentoId,context.unidadeId,retroIds[0]]);
       adicionar(`UPDATE atendimentos SET status='em_execucao',liberado_por_id=?,liberado_em=?
-        WHERE id=? AND unidade_id=? AND status='aguardando_pagamento' AND ${termoOuDispensaSql}`,[context.user.sub,nowUtcIso(),atendimentoId,context.unidadeId]);
+        WHERE id=? AND unidade_id=? AND status='aguardando_pagamento' AND ${await termoOuDispensaSql()}`,[context.user.sub,nowUtcIso(),atendimentoId,context.unidadeId]);
     }
     await batch(comandos);
 

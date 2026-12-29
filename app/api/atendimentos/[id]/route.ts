@@ -521,7 +521,7 @@ export const PUT = withUnit(async (request: NextRequest, context: UnitAuthentica
     const resultadoUpdate = await execute(
       `UPDATE atendimentos SET ${updates.join(', ')} WHERE id = ?
         ${exigeTermo || encerrar ? 'AND unidade_id = ?' : ''}
-        ${exigeTermo ? `AND ${termoOuDispensaSql}` : ''}
+        ${exigeTermo ? `AND ${await termoOuDispensaSql()}` : ''}
         ${encerrar ? `AND ${await semPendenciaClinicaSql()}` : ''}
         ${precisaProcedimento ? `AND EXISTS (
           SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id = atendimentos.id AND NOT ${await itemForaDaVisitaSql()}

@@ -106,7 +106,7 @@ export const POST=withUnitRole([...papeis],async(req,ctx)=>{
       usuario_id INTEGER NOT NULL,itens TEXT NOT NULL,criado_em TEXT DEFAULT CURRENT_TIMESTAMP,valido INTEGER NOT NULL CHECK(valido=1))`},
     {sql:`INSERT INTO retornos_recepcao(atendimento_id,usuario_id,itens,valido) VALUES(?,?,?,
       (SELECT count(*) FROM (${filtro}))=? AND NOT EXISTS(${aberto}) AND EXISTS(
-        SELECT 1 FROM atendimentos WHERE id=? AND ${termoOuDispensaSql}))`,
+        SELECT 1 FROM atendimentos WHERE id=? AND ${await termoOuDispensaSql()}))`,
       params:[origem,ctx.user.sub,ids,...params,itens.length,...outros,origem]},
     {sql:`UPDATE agendamentos SET status='realizado',atendimento_sessao_id=? WHERE unidade_id=? AND cliente_id=?
       AND status IN ('pendente','agendado') AND item_atendimento_origem_id IN (SELECT value FROM json_each(?))`,
