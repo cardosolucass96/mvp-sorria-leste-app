@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { temTabelaBonus } from '@/lib/helpers/bonusAvaliador';
 import { NextResponse } from 'next/server';
 import { withUnitRole } from '@/lib/auth/middleware';
@@ -59,7 +60,7 @@ export const GET=withUnitRole([...papeis],async(req,ctx)=>{
     WHERE g.cliente_id=? AND g.unidade_id=? AND a.unidade_id=g.unidade_id AND a.cliente_id=g.cliente_id
       AND g.tipo='procedimento' AND ${ativo} AND g.item_atendimento_origem_id IS NULL
       AND ((r.raiz IS NULL AND g.valor>0 AND (g.valor_pago>=g.valor OR (g.pago=1 AND coalesce(g.valor_pago,0)=0)))
-        OR (r.ativo=1 AND r.item_id IS NULL AND i.status='concluido' AND ${pago}
+        OR (r.ativo=1 AND r.item_id IS NULL AND i.status='concluido' AND ((${pago}) OR ${await quitacaoSql()})
         AND (json_extract(r.roteiro,'$.tratamento.programadas') IS NULL OR EXISTS(SELECT 1 FROM tratamento_execucoes te WHERE te.raiz=r.raiz AND te.numero=r.numero-1))
         AND json_extract(r.roteiro,'$.tratamento.tipo')<>'manutencao'))`,[cliente,ctx.unidadeId]);
   return resposta([...itens,...sessoes]);

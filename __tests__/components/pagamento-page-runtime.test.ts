@@ -269,6 +269,18 @@ describe('PagamentoPage runtime', () => {
     jest.restoreAllMocks();
   });
 
+  it('exige data para programar o saldo integral sem entrada',async()=>{
+    render(React.createElement(PagamentoPage,{params:Promise.resolve({id:'14'})}));
+    fireEvent.click(await screen.findByRole('button',{name:'Programar quitação em dinheiro'}));
+    const confirmar=screen.getByRole('button',{name:'Confirmar programação'});
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Data da quitação em dinheiro/),{target:{value:'2099-11-21'}});
+    mockUnitFetch.mockResolvedValueOnce(mockJsonResponse({programado:true}));
+    fireEvent.click(confirmar);
+    await waitFor(()=>expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/14/pagamentos',
+      expect.objectContaining({method:'POST',body:JSON.stringify({valor:0,alocacoes:[],programar_dinheiro:{item_id:101,dia:'2099-11-21'}})})));
+  });
+
   it('seleciona Cortesia pelo método e mostra o valor integral sem cobrar', async () => {
     mockApiFetch.mockResolvedValue(mockJsonResponse([{id:7,nome:'Avaliadora',role:'avaliador',ativo:1}]));
     render(React.createElement(PagamentoPage,{params:Promise.resolve({id:'14'})}));

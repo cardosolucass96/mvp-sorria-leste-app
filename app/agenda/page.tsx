@@ -9,6 +9,7 @@ import GoogleAgendaCalendario from '@/components/domain/GoogleAgendaCalendario';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import GoogleCalendarProvider from '@/components/domain/GoogleCalendarProvider';
 import { googleWindow } from '@/modules/google-calendar/calendar-display';
+import QuitacoesDinheiro from '@/components/domain/QuitacoesDinheiro';
 import AgendaOrto from '@/components/domain/AgendaOrto';
 import { formatarDataHora } from '@/lib/utils/formatters';
 import GoogleCalendarPanel from '@/components/domain/GoogleCalendarPanel';
@@ -1758,6 +1759,7 @@ export default function AgendaPage() {
         }
       />
 
+      {isAdminOrAtendente && <QuitacoesDinheiro key={'quitacao-'+currentUnidade} busca={busca} />}
       {isAdminOrAtendente && <AgendaOrto key={currentUnidade} busca={busca} ocupado={!!grupoLoading}
         chegar={(p,id)=>void registrarChegada({cliente_id:p.cliente_id,cliente_nome:p.cliente,data_key:p.inicioPrevisao,
           agendamentos:[{id,status:'pendente'}],unico:true})}/>}

@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { NextResponse } from 'next/server';
 import { withUnitRole } from '@/lib/auth/middleware';
 import { batch, queryOne } from '@/lib/db';
@@ -40,6 +41,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
   }
   // Atualizar o atendimento no mesmo lote também invalida cobranças concorrentes
   // que tenham sido preparadas antes do envio ao orçamento.
+  const programado = await quitacaoSql();
   const foraDaVisita = await itemForaDaVisitaSql();
   const [enviados] = await batch([
     {
@@ -48,7 +50,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (request, context
         FROM itens_atendimento i JOIN atendimentos a ON a.id = i.atendimento_id
         WHERE a.id = ? AND a.unidade_id = ? AND a.status = ?
           AND i.status IN ('pendente','pago') AND ${saldoPendenteSql}
-          AND NOT ${foraDaVisita}
+          AND NOT ${foraDaVisita} AND NOT ${programado}
           AND (? OR i.id IN (SELECT value FROM json_each(?)))
       )
       INSERT INTO itens_atendimento_destinos (atendimento_id, item_atendimento_id, destino_status)
@@ -88,7 +90,7 @@ export const PATCH = withUnitRole(['admin', 'atendente'], async (request, contex
     return NextResponse.json({ error: 'Selecione os procedimentos para retomar.' }, { status: 400 });
   }
 
-  const desistido = await itemDesistidoSql();
+  const desistido = `(${await itemDesistidoSql()} OR ${await quitacaoSql()})`;
   const tabela = await queryOne<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name='execucoes_anteriores'");
   const anterior = tabela?.name === 'execucoes_anteriores'
     ? "OR (ativo.status <> 'concluido' AND EXISTS (SELECT 1 FROM execucoes_anteriores e WHERE e.item_id=ativo.id))"

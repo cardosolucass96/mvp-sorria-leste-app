@@ -51,7 +51,7 @@ export interface EvolucaoConclusaoModalProps {
 
 function itemElegivel(item: EvolucaoConclusaoItem): boolean {
   return item.executor_id !== null
-    && ['pago', 'executando'].includes(item.status)
+    && ['pago', 'programado', 'executando'].includes(item.status)
     && Number(item.possui_agendamento_ativo ?? 0) !== 1;
 }
 

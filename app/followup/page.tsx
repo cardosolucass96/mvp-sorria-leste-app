@@ -1,5 +1,6 @@
 'use client';
 
+import QuitacoesDinheiro from '@/components/domain/QuitacoesDinheiro';
 import FollowupOrto from '@/components/domain/FollowupOrto';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -1025,6 +1026,7 @@ export default function FollowupPage() {
         }
       />
 
+      {hasRole(['admin','atendente']) && <QuitacoesDinheiro key={'quitacao-'+currentUnidade} />}
       {hasRole(['admin','atendente']) && <FollowupOrto key={currentUnidade}/>}
       <div className="flex flex-wrap gap-2">
         {PERIODO_FOLLOWUP_OPTIONS.map((periodo) => (

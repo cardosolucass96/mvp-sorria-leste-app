@@ -436,3 +436,15 @@ test('catálogo já instalado recebe montagem e benefícios, sem duplicar ou ree
   expect(modelo?.etapas).toHaveLength(12);
   expect(modelo?.etapas[0]).toBe('Manutenção personalizada');
 });
+
+test('quitação programada permite continuar outra sessão sem lançar receita',async()=>{
+  await callRoute(adicionar,'/api/atendimentos/1/itens',{method:'POST',body:{procedimento_id:2}},ctx(1));
+  db.sqlite.exec("UPDATE atendimentos SET status='aguardando_pagamento' WHERE id=1");
+  const res=await callRoute(receber,'/api/atendimentos/1/pagamentos',{method:'POST',body:{
+    valor:0,alocacoes:[],programar_dinheiro:{item_id:1,dia:'2099-12-21'}}},ctx(1));
+  expect(res.status).toBe(200);
+  await concluir(1,2);
+  await chegar();
+  await concluir(2,3);
+  expect(one('SELECT valor_pago FROM itens_atendimento WHERE id=1').valor_pago).toBe(0);
+});

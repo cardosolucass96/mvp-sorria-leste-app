@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { temTermoOuDispensa, avisoTermo, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, diaAnteriorValido, prepararAnteriores, vincularAnterior, comProntuario } from '@/lib/helpers/execucaoAnterior';
 import { garantirProntuarioEvolucoesSchema } from '@/lib/helpers/garantirProntuarioEvolucoesSchema';
@@ -26,6 +27,7 @@ interface AtendimentoRow {
 }
 
 interface ItemRow {
+  programado?: number;
   id: number;
   atendimento_id: number;
   procedimento_id: number;
@@ -215,11 +217,16 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       );
     }
 
+    const cobertura = await quitacaoSql();
     const itens = await query<ItemRow>(
-      `SELECT i.* FROM itens_atendimento i WHERE i.atendimento_id = ?
+      `SELECT i.*${cobertura==='0'?'':`, ${cobertura} AS programado`} FROM itens_atendimento i WHERE i.atendimento_id = ?
         AND NOT ${await itemForaDaVisitaSql()} ORDER BY i.id ASC`,
       [atendimentoId]
     );
+    if (itens.some(i => i.programado && destinosNormalizados.some(d => d.item_id===i.id &&
+        (d.destino_status!=='fazer_hoje' || d.realizado_em)))) {
+      return NextResponse.json({error:'Para uma quitação programada, libere a execução de hoje ou receba o saldo antes de alterar o destino.'},{status:409});
+    }
     if (destinosNormalizados.some(destino => !itens.some(item => item.id === destino.item_id))) {
       return NextResponse.json({ error: 'Procedimento não pertence a este atendimento' }, { status: 400 });
     }
@@ -260,7 +267,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
         [nowUtcIso(),ids,...escopo]);
       for (const d of sequencias) {
         const item=itens.find(i=>i.id===d.item_id)!;
-        if (!['pago','pendente'].includes(item.status) || item.valor_pago+0.001 < (item.valor_final??item.valor)) {
+        if (!['pago','pendente'].includes(item.status) || (!item.programado && item.valor_pago+0.001 < (item.valor_final??item.valor))) {
           return NextResponse.json({error:'Realizado anteriormente exige o procedimento integralmente quitado e ainda não concluído.'},{status:409});
         }
         const vinculo=!d.executor_id || await queryOne<{id:number}>('SELECT id FROM usuario_unidades WHERE usuario_id=? AND unidade_id=?',[d.executor_id,context.unidadeId]);
@@ -325,7 +332,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
           adicionar(`UPDATE itens_atendimento SET etapa_label=?,etapas_valores=? WHERE id=?`,[roteiro.etapa_label,salvo,item.id]);
         }
         if(d.realizado_em) comandos.push(vincularAnterior(item.id,atendimentoId,context.unidadeId,d.realizado_em!,d.executor_id!,context.user.sub,nowUtcIso()));
-        adicionar("UPDATE itens_atendimento SET status='pago' WHERE id=?",[item.id]);
+        if (!item.programado) adicionar("UPDATE itens_atendimento SET status='pago' WHERE id=?",[item.id]);
       }
     }
     for (const destino of destinosNormalizados) {
@@ -587,7 +594,7 @@ export const POST = withUnit(async (request: NextRequest, context: UnitAuthentic
       // Nunca liberar um item da visita com saldo. A restrição CHECK desfaz o lote inteiro.
       adicionar(`UPDATE execucoes_anteriores SET valido=NOT EXISTS (
         SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=? AND NOT ${await itemForaDaVisitaSql()}
-        AND i.valor_pago+0.001 < COALESCE(i.valor_final,i.valor)
+        AND NOT ${await quitacaoSql()} AND i.valor_pago+0.001 < COALESCE(i.valor_final,i.valor)
       ) AND EXISTS (SELECT 1 FROM atendimentos WHERE id=? AND unidade_id=?
         AND status='aguardando_pagamento' AND ${termoOuDispensaSql})
         WHERE item_id=?`,[atendimentoId,atendimentoId,context.unidadeId,retroIds[0]]);

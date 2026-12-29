@@ -51,6 +51,9 @@ export default function StatusBadge({
     label = config.label;
     Icon = config.icon;
     color = getBadgeColor(config.bgCor);
+  } else if (type === 'item' && status === 'programado') {
+    label = 'Quitação programada';
+    color = 'amber';
   } else if (type === 'item' && status in ITEM_STATUS_CONFIG) {
     if (item && ['pendente', 'pago'].includes(status) && Number(item.valor_pago) > 0
       && Number(item.valor_pago) + 0.001 < Number(item.valor_final ?? item.valor)) {

@@ -1,3 +1,4 @@
+import { quitacaoSql, statusClinicoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { categoriaDaSessaoSql } from '@/lib/helpers/planosAntigos';
 import { identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { POSSUI_AGENDAMENTO_VENCIDO_SQL } from '@/lib/helpers/pendenciasExecucao';
@@ -66,6 +67,7 @@ export const GET = withUnit(async (
       return NextResponse.json({ error: 'Sem acesso a esta fila' }, { status: 403 });
     }
 
+    const programado = await quitacaoSql();
     const procedimentos = await query<ProcedimentoExecucao>(
       `SELECT
         i.id,
@@ -79,7 +81,7 @@ export const GET = withUnit(async (
         e.nome as executor_nome,
         c.id as cliente_id,
         c.nome as cliente_nome,
-        i.status,
+        ${statusClinicoSql(programado)} AS status,
         COALESCE(i.valor_final, i.valor) as valor,
         i.valor_final,
         i.valor_pago,
@@ -95,7 +97,7 @@ export const GET = withUnit(async (
       WHERE a.status = 'em_execucao'
         AND a.unidade_id = ?
         AND ${categoriaDaSessaoSql} = ?
-        AND i.status IN ('pago', 'executando')
+        AND (i.status IN ('pago', 'executando') OR (i.status='pendente' AND ${programado}))
         AND (i.executor_id = ? OR i.executor_id IS NULL)
         AND (NOT EXISTS (
           SELECT 1

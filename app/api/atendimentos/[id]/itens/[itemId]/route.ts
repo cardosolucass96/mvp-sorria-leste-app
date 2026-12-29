@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { alterarBonus, bonusDoAtendimento } from '@/lib/helpers/bonusAvaliador';
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
 import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
@@ -142,7 +143,8 @@ export const PUT = withUnit(async (
         );
       }
 
-      if (status === 'executando' && item.status !== 'pago') {
+      if (status === 'executando' && item.status !== 'pago' && !(item.status === 'pendente' &&
+        await queryOne(`SELECT i.id FROM itens_atendimento i WHERE i.id=? AND ${await quitacaoSql()}`, [item.id]))) {
         return NextResponse.json(
           { error: 'Apenas procedimentos pagos podem iniciar a execução' },
           { status: 400 }

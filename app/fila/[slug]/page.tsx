@@ -444,7 +444,7 @@ function PacienteSection({
                         </div>
                         <StatusBadge type="item" status={proc.status} item={proc} />
                       </button>
-                      {proc.executor_id === userId && ['pago', 'executando'].includes(proc.status) && (
+                      {proc.executor_id === userId && ['pago', 'programado', 'executando'].includes(proc.status) && (
                         <Button
                           size="sm"
                           className="shrink-0"

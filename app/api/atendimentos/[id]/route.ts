@@ -1,3 +1,4 @@
+import { listarQuitacoes, quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { bonusDoAtendimento } from '@/lib/helpers/bonusAvaliador';
 import { temTermoOuDispensa, avisoTermo, prepararVinculos, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { anteriores, semPendenciaClinicaSql, identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
@@ -342,6 +343,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       });
     }
 
+    const quitacoes = await listarQuitacoes(context.unidadeId, Number(id));
     // Calcula totais
     const filtroOrcamento = `AND NOT ${desistido} AND NOT ${itemEmOrcamentoSql}`;
     const totalResult = await queryOne<SumResult>(
@@ -359,7 +361,10 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     
     return NextResponse.json({
       ...redactPatientContactFields(atendimento, context.user),
-      itens: itensComEtapas.filter(item => !item.em_orcamento),
+      itens: itensComEtapas.filter(item => !item.em_orcamento).map(item => {
+        const dia = quitacoes.find(q => q.item_id === item.id)?.dia;
+        return dia ? { ...item, quitacao_dinheiro:dia, orcamento_retomavel:0 } : item;
+      }),
       recebimento_pendente_habilitado: atendimento.status === 'aguardando_pagamento',
       total: totalResult?.total || 0,
       total_pago: totalPagoResult?.total || 0,
@@ -709,7 +714,7 @@ async function validarTransicao(
       `SELECT COUNT(*) as count
        FROM itens_atendimento i
        WHERE i.atendimento_id = ? AND NOT ${await itemForaDaVisitaSql()}
-         AND i.valor_pago + 0.001 < COALESCE(i.valor_final, i.valor)`,
+         AND NOT ${await quitacaoSql()} AND i.valor_pago + 0.001 < COALESCE(i.valor_final, i.valor)`,
       [atendimentoId]
     );
 

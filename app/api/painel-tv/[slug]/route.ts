@@ -1,3 +1,4 @@
+import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, getUserRoles } from '@/lib/auth/middleware';
@@ -47,6 +48,7 @@ export const GET = withUnit(async (
       }
     }
 
+    const programado = await quitacaoSql();
     const itens = await query<ItemPainelTv>(
       `SELECT
         i.id as item_id,
@@ -67,7 +69,7 @@ export const GET = withUnit(async (
       WHERE a.status = 'em_execucao'
         AND a.unidade_id = ?
         AND COALESCE(p.categoria_id, a.categoria_id) = ?
-        AND i.status IN ('pago', 'executando')
+        AND (i.status IN ('pago', 'executando') OR (i.status='pendente' AND ${programado}))
         AND NOT EXISTS (
           SELECT 1
           FROM agendamentos ag
