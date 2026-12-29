@@ -993,7 +993,7 @@ export default function AtendimentoDetalhePage({
   const handleRemoverItem = (itemId: number) => {
     openConfirm({
       title: 'Remover Dente',
-      message: 'Deseja remover este dente do procedimento?',
+      message: 'Deseja remover este dente do procedimento? O valor já pago ficará como saldo do cliente.',
       confirmLabel: 'Remover',
       type: 'danger',
       onConfirm: async () => {
@@ -1016,7 +1016,7 @@ export default function AtendimentoDetalhePage({
   const handleRemoverGrupo = (groupId: string) => {
     openConfirm({
       title: 'Remover Procedimento',
-      message: 'Deseja remover todos os dentes deste procedimento?',
+      message: 'Deseja remover todos os dentes deste procedimento? O valor já pago ficará como saldo do cliente.',
       confirmLabel: 'Remover Todos',
       type: 'danger',
       onConfirm: async () => {

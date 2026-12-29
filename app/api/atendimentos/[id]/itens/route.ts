@@ -1,11 +1,11 @@
 import { tratamentoDoCadastro } from '@/lib/helpers/sessoesCatalogo';
 import { gravarTratamento } from '@/lib/procedimentos/tratamentos';
 import { validarExecutorClinico } from '@/app/api/atendimentos/_helpers';
-import { itemTemCoberturaRastreada } from '@/modules/financeiro/server';
-import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
+import { retirarComCredito, itemTemCoberturaRastreada } from '@/modules/financeiro/server';
+import { itemDesistidoSql, itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { query, queryOne, execute } from '@/lib/db';
+import { query, queryOne, execute, batch } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { resolveVendedorPadraoParaAtendimento } from '@/lib/helpers/atendimentoDefaults';
 import { validarDentesProcedimento } from '@/lib/helpers/dentesProcedimento';
@@ -37,6 +37,7 @@ interface Procedimento {
 }
 
 interface Atendimento {
+  cliente_id: number;
   id: number;
   status: string;
   unidade_id: number;
@@ -65,10 +66,6 @@ const DEPENDENCIAS_ITEM_DELETE = [
     sql: 'DELETE FROM prontuario_evolucao_itens WHERE item_atendimento_id = ?',
   },
   {
-    table: 'movimentacoes_saldo',
-    sql: 'DELETE FROM movimentacoes_saldo WHERE item_atendimento_id = ?',
-  },
-  {
     table: 'prontuarios',
     sql: 'DELETE FROM prontuarios WHERE item_atendimento_id = ?',
   },
@@ -88,19 +85,11 @@ const DEPENDENCIAS_ITEM_DELETE = [
     table: 'itens_atendimento_destinos',
     sql: 'DELETE FROM itens_atendimento_destinos WHERE item_atendimento_id = ?',
   },
-  {
-    table: 'pagamentos_alocacoes',
-    sql: 'DELETE FROM pagamentos_alocacoes WHERE item_atendimento_id = ?',
-  },
-  {
-    table: 'pagamentos_itens',
-    sql: 'DELETE FROM pagamentos_itens WHERE item_atendimento_id = ?',
-  },
 ] as const;
 
 async function verificarAtendimentoUnidade(atendimentoId: number, unidadeId: number): Promise<VerificarResult> {
   const at = await queryOne<Atendimento>(
-    'SELECT id, status, unidade_id, categoria_id, avaliador_id FROM atendimentos WHERE id = ?',
+    'SELECT id, cliente_id, status, unidade_id, categoria_id, avaliador_id FROM atendimentos WHERE id = ?',
     [atendimentoId]
   );
   if (!at) return { kind: 'error', response: NextResponse.json({ error: 'Atendimento não encontrado' }, { status: 404 }) };
@@ -142,18 +131,19 @@ async function tabelaExiste(
 }
 
 async function removerDependenciasItem(
+  comandos: {sql:string;params:unknown[]}[],
   itemId: number,
   tabelasDisponiveis: Map<string, boolean>
 ) {
   for (const dependencia of DEPENDENCIAS_ITEM_UPDATE) {
     if (await tabelaExiste(dependencia.table, tabelasDisponiveis)) {
-      await execute(dependencia.sql, [itemId]);
+      comandos.push({sql:dependencia.sql,params:[itemId]});
     }
   }
 
   for (const dependencia of DEPENDENCIAS_ITEM_DELETE) {
     if (await tabelaExiste(dependencia.table, tabelasDisponiveis)) {
-      await execute(dependencia.sql, [itemId]);
+      comandos.push({sql:dependencia.sql,params:[itemId]});
     }
   }
 }
@@ -419,19 +409,19 @@ export const DELETE = withUnit(async (
     }
 
     // Determina quais itens remover
-    let itensParaRemover: { id: number }[];
+    let itensParaRemover: { id: number; valor_pago:number }[];
 
     if (groupId) {
-      itensParaRemover = await query<{ id: number }>(
-        'SELECT id FROM itens_atendimento WHERE group_id = ? AND atendimento_id = ?',
+      itensParaRemover = await query<{ id: number; valor_pago:number }>(
+        `SELECT id,valor_pago FROM itens_atendimento i WHERE group_id = ? AND atendimento_id = ? AND NOT ${await itemDesistidoSql()}`,
         [groupId, parseInt(id as string)]
       );
       if (itensParaRemover.length === 0) {
         return NextResponse.json({ error: 'Grupo não encontrado' }, { status: 404 });
       }
     } else {
-      const item = await queryOne<{ id: number }>(
-        'SELECT id FROM itens_atendimento WHERE id = ? AND atendimento_id = ?',
+      const item = await queryOne<{ id: number; valor_pago:number }>(
+        'SELECT id,valor_pago FROM itens_atendimento WHERE id = ? AND atendimento_id = ?',
         [parseInt(itemId!), parseInt(id as string)]
       );
       if (!item) {
@@ -449,14 +439,29 @@ export const DELETE = withUnit(async (
       return NextResponse.json({ error: 'Retome o procedimento do orçamento antes de removê-lo.' }, { status: 409 });
     }
 
+    if (itensParaRemover.some(item => item.valor_pago > 0)) {
+      if (!atendimento.cliente_id || !userHasAnyRole(context.user,['admin','atendente']))
+        return NextResponse.json({error:'A recepção deve remover procedimentos pagos com cliente vinculado.'},{status:403});
+      const res=await retirarComCredito(Number(id),context.unidadeId,Number(context.user.sub),
+        atendimento.cliente_id,itensParaRemover.map(item=>item.id));
+      return NextResponse.json(res.body,{status:res.status});
+    }
+
     if ((await Promise.all(itensParaRemover.map(item => itemTemCoberturaRastreada(item.id)))).some(Boolean)) return NextResponse.json({ error: 'Atendimento possui histórico financeiro rastreado; os procedimentos devem ser preservados' }, { status: 409 });
 
     const tabelasDisponiveis = new Map<string, boolean>();
 
+    const comandos: {sql:string;params:unknown[]}[]=[];
     for (const item of itensParaRemover) {
-      await removerDependenciasItem(item.id, tabelasDisponiveis);
-      await execute('DELETE FROM itens_atendimento WHERE id = ?', [item.id]);
+      // Aborta todo o lote se um pagamento entrar enquanto a remoção está aberta.
+      comandos.push({sql:`SELECT CASE WHEN EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.id=?
+        AND (coalesce(i.valor_pago,0)<>0 OR EXISTS(SELECT 1 FROM pagamentos_alocacoes WHERE item_atendimento_id=i.id)
+          OR EXISTS(SELECT 1 FROM movimentacoes_saldo WHERE item_atendimento_id=i.id)))
+        THEN json('conflito financeiro') ELSE 1 END`,params:[item.id]});
+      await removerDependenciasItem(comandos,item.id, tabelasDisponiveis);
+      comandos.push({sql:'DELETE FROM itens_atendimento WHERE id = ?',params:[item.id]});
     }
+    await batch(comandos);
 
     return NextResponse.json({
       message: groupId

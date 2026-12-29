@@ -346,7 +346,7 @@ export default function PagamentoPage({
   const [termoOk, setTermoOk] = useState(false);
   const [salvandoDestinos, setSalvandoDestinos] = useState(false);
   const [pagamentoParaCancelar, setPagamentoParaCancelar] = useState<PagamentoParaCancelar | null>(null);
-  const [carteira,setCarteira]=useState<{cliente_id:number;saldo:number;usos:{id:number;nome:string;valor:number;created_at:string}[]} | null>(null);
+  const [carteira,setCarteira]=useState<{cliente_id:number;saldo:number;pendencias?:{pagamento:number;cliente:number;centavos:number}[];usos:{id:number;nome:string;valor:number;created_at:string}[]} | null>(null);
   const [valorCredito,setValorCredito]=useState('');
   const [formaPagamentoId, setFormaPagamentoId] = useState('');
   const [observacoesPagamento, setObservacoesPagamento] = useState('');
@@ -1579,6 +1579,27 @@ export default function PagamentoPage({
               <span className="text-2xl font-bold text-foreground">{formatarMoeda(totalSelecionado)}</span>
             </div>
 
+            {hasRole(['admin']) && carteira?.pendencias?.map(d => (
+              <div key={d.pagamento} className="my-3 rounded-lg border bg-muted/40 p-4 text-sm">
+                <strong>Pagamento #{d.pagamento} · {formatarMoeda(d.centavos/100)} sem procedimento vinculado</strong>
+                <p>Confira o histórico antes de liberar o crédito. O caixa permanece igual.</p>
+                <button type="button" className="mt-2 font-medium text-primary underline" disabled={registrando || salvandoDestinos}
+                  onClick={async()=>{
+                    if (!window.confirm('Liberar '+formatarMoeda(d.centavos/100)+' do pagamento #'+d.pagamento+' como saldo deste cliente, sem nova entrada no caixa?')) return;
+                    setRegistrando(true);
+                    setError('');
+                    try {
+                      const res=await unitFetch('/api/atendimentos/'+id+'/saldo',{method:'PATCH',
+                        headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+                      const data=await res.json();
+                      if(!res.ok) throw new Error(data.error || 'Confira o saldo.');
+                      await carregarDados();
+                      toast.success('Saldo disponível de '+formatarMoeda(data.saldo));
+                    } catch(err) {setError(err instanceof Error?err.message:'Confira o saldo.');}
+                    finally {setRegistrando(false);}
+                  }}>Liberar {formatarMoeda(d.centavos/100)} como saldo</button>
+              </div>
+            ))}
             <form onSubmit={handleRegistrarPagamento} className="flex flex-col gap-4">
               {!carteira && hasRole(['admin','atendente']) && <p role="status" className="text-sm text-muted-foreground">
                 Não foi possível consultar o saldo do cliente. <button type="button" className="underline" disabled={registrando} onClick={()=>void carregarDados()}>Atualizar</button>

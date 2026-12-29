@@ -9,3 +9,4 @@ export { trocarProcedimento } from './troca-procedimento';
 export { conciliarProtese } from './conciliar-protese';
 export { escopoAutorizado } from './escopo-conciliacao';
 export { saldoDaVisita, usarSaldoNaVisita } from './pagamento-saldo';
+export { retirarComCredito, diferencas, conciliarDiferenca } from './credito-remocao';
