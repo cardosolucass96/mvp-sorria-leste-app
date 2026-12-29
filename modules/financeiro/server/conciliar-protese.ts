@@ -23,12 +23,12 @@ function retrato(tabelas: Set<string>) {
   SELECT json_object(
     'status',a.status,'fim',a.finalizado_at,
     'saldo',(SELECT saldo FROM saldo_clientes WHERE cliente_id=a.cliente_id),
-    'mov',(SELECT json_group_array(json_array(id,item_atendimento_id,tipo,valor,saldo_anterior,saldo_novo,created_at)) FROM movimentacoes_saldo WHERE cliente_id=a.cliente_id),
-    'itens',(SELECT json_group_array(json_array(id,procedimento_id,nome,coalesce(valor_final,valor),valor_pago,status,etapa_label,etapas_valores,criado_por_id,tem_etapas)) FROM itens),
-    'etapas',(SELECT json_group_array(nome) FROM (SELECT nome FROM procedimento_etapas_modelo WHERE procedimento_id=(SELECT procedimento_id FROM itens ORDER BY id LIMIT 1) ORDER BY ordem,id)),
-    'pag',(SELECT json_group_array(json_array(id,metodo,valor,cancelado,created_at,pagamento_grupo_id,motivo_cancelamento,forma_pagamento_subgrupo_snapshot)) FROM pg),
-    'aloc',(SELECT json_group_array(json_array(id,pagamento_id,item_atendimento_id,valor_alocado,etapa_modelo_id,agendamento_id,criado_por_id,percentual_comissao,origem_comissao)) FROM pagamentos_alocacoes WHERE pagamento_id IN (SELECT id FROM pg) OR item_atendimento_id IN (SELECT id FROM itens)),
-    'destinos',(SELECT json_group_array(json_array(id,item_atendimento_id,destino_status,etapa_modelo_id,data_agendada)) FROM itens_atendimento_destinos WHERE atendimento_id=a.id),
+    'mov',json((SELECT json_group_array(json_array(id,item_atendimento_id,tipo,valor,saldo_anterior,saldo_novo,created_at)) FROM movimentacoes_saldo WHERE cliente_id=a.cliente_id)),
+    'itens',json((SELECT json_group_array(json_array(id,procedimento_id,nome,coalesce(valor_final,valor),valor_pago,status,etapa_label,etapas_valores,criado_por_id,tem_etapas)) FROM itens)),
+    'etapas',json((SELECT json_group_array(nome) FROM (SELECT nome FROM procedimento_etapas_modelo WHERE procedimento_id=(SELECT procedimento_id FROM itens ORDER BY id LIMIT 1) ORDER BY ordem,id))),
+    'pag',json((SELECT json_group_array(json_array(id,metodo,valor,cancelado,created_at,pagamento_grupo_id,motivo_cancelamento,forma_pagamento_subgrupo_snapshot)) FROM pg)),
+    'aloc',json((SELECT json_group_array(json_array(id,pagamento_id,item_atendimento_id,valor_alocado,etapa_modelo_id,agendamento_id,criado_por_id,percentual_comissao,origem_comissao)) FROM pagamentos_alocacoes WHERE pagamento_id IN (SELECT id FROM pg) OR item_atendimento_id IN (SELECT id FROM itens))),
+    'destinos',json((SELECT json_group_array(json_array(id,item_atendimento_id,destino_status,etapa_modelo_id,data_agendada)) FROM itens_atendimento_destinos WHERE atendimento_id=a.id)),
     'bloqueado',(${bloqueios.join(' OR ') || '0'}
       OR EXISTS(SELECT 1 FROM itens WHERE concluido_at IS NOT NULL OR origem_agendamento_id IS NOT NULL OR adicionado_em_execucao=1)
       OR EXISTS(SELECT 1 FROM comissoes WHERE atendimento_id=a.id)
@@ -127,7 +127,23 @@ export async function conciliarProtese(ids: number[], unidade: number, autor: nu
   if (!row) return { error: 'Selecione a unidade de origem.' };
   const r: Retrato = JSON.parse(row.dados);
   const error = validarRetrato(r, ids);
-  if (error) return { error };
+  if (error) {
+    const itens = r.itens.map((i) => [i[0], i[1], i[3], i[4], i[5]].join('/')).join(', ');
+    const alocacoes = r.aloc.map((l) => l.slice(1, 4).join('/')).join(', ');
+    return {
+      error: [
+        error,
+        r.status,
+        itens,
+        'Alocações (pagamento/item/valor)',
+        alocacoes || 'nenhuma',
+        'Sessões',
+        r.etapas.join(' → ') || 'nenhuma',
+        'Destinos',
+        r.destinos.map((d) => d[2]).join(', ') || 'nenhum',
+      ].join(' · '),
+    };
+  }
   const atual = await resumo(row.dados);
   const destino = r.itens.filter((i) => !i[6] && i[3] === 650).sort((a, b) => a[0] - b[0])[0][0];
   if (versao === undefined) return { versao: atual, etapas: r.etapas, at };
