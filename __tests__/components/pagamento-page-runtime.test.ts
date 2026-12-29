@@ -281,6 +281,27 @@ describe('PagamentoPage runtime', () => {
       expect.objectContaining({method:'POST',body:JSON.stringify({valor:0,alocacoes:[],programar_dinheiro:{item_id:101,dia:'2099-11-21'}})})));
   });
 
+  it('usa parte do saldo e separa o valor restante de um novo recebimento',async()=>{
+    const original=mockUnitFetch.getMockImplementation()!;
+    mockUnitFetch.mockImplementation((url:string,init?:RequestInit)=>url==='/api/atendimentos/14/saldo'
+      ? mockJsonResponse(init?.method==='POST'?{aplicado:125,saldo:75}:{cliente_id:2,saldo:200,usos:[]})
+      : original(url,init));
+    render(React.createElement(PagamentoPage,{params:Promise.resolve({id:'14'})}));
+    const forma=await screen.findByLabelText(/Forma de pagamento/);
+    fireEvent.change(forma,{target:{value:'saldo_cliente'}});
+    const valor=screen.getByLabelText(/Valor do saldo a usar/);
+    const botao=screen.getByText('Confirmar uso do saldo').closest('button');
+    fireEvent.change(valor,{target:{value:'201'}});
+    expect(botao).toBeDisabled();
+    fireEvent.change(valor,{target:{value:'125,00'}});
+    expect(screen.getByText(/325,00/)).toBeVisible();
+    fireEvent.click(botao!);
+    await waitFor(()=>expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/14/saldo',
+      expect.objectContaining({method:'POST',body:expect.stringContaining('"usar":12500')})));
+    expect(mockUnitFetch.mock.calls.some(([url,init])=>url.endsWith('/pagamentos')&&init?.method==='POST')).toBe(false);
+    await waitFor(()=>expect(screen.queryByText('Confirmar uso do saldo')).toBeNull());
+  });
+
   it('seleciona Cortesia pelo método e mostra o valor integral sem cobrar', async () => {
     mockApiFetch.mockResolvedValue(mockJsonResponse([{id:7,nome:'Avaliadora',role:'avaliador',ativo:1}]));
     render(React.createElement(PagamentoPage,{params:Promise.resolve({id:'14'})}));

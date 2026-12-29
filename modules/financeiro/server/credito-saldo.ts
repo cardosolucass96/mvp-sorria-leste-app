@@ -142,7 +142,7 @@ export async function liberarCredito(tx: CreditoTransacao, cobertura: Cobertura,
   return { movimento, lotes };
 }
 
-export async function aplicarCredito(tx: CreditoTransacao, cobertura: Cobertura, aplicar: number, observacoes: string | null, lotes?: Set<string>) {
+export async function aplicarCredito(tx: CreditoTransacao, cobertura: Cobertura, aplicar: number, observacoes: string | null, lotes?: Set<string>, selecionadas?: Map<number|null, {devido:number; usar:number}>) {
   const { item, caixa, creditos, pago } = cobertura;
   const { id: itemId, cliente_id: clienteId, atendimento_id: atendimentoId } = item;
   const restante = centavos(obterValorEfetivoItem(item)) - pago;
@@ -155,6 +155,20 @@ export async function aplicarCredito(tx: CreditoTransacao, cobertura: Cobertura,
       - creditos.filter(c => c.etapa_modelo_id === e.id).reduce((s, c) => s + c.valor_centavos, 0)),
   })) : [{ etapa: null, valor: restante }];
   if (destinos.reduce((s, d) => s+d.valor, 0) !== restante) throw new CreditoErro('Os pagamentos das sessões precisam de conciliação antes de usar crédito');
+  if (selecionadas) {
+    const escolhidas = new Map(selecionadas);
+    for (const destino of destinos) {
+      const escolha = escolhidas.get(destino.etapa);
+      if (escolha && (escolha.devido !== destino.valor || escolha.usar > destino.valor)) {
+        throw new CreditoErro('O saldo da sessão mudou. Atualize o atendimento.');
+      }
+      destino.valor = escolha?.usar ?? 0;
+      escolhidas.delete(destino.etapa);
+    }
+    if (escolhidas.size || destinos.reduce((s,d)=>s+d.valor,0)!==aplicar) {
+      throw new CreditoErro('Confira as sessões selecionadas.');
+    }
+  }
   const partes = await tx.consumir(clienteId, aplicar, 'uso', lotes);
   const movimento = await tx.movimento(clienteId, 'debito', -aplicar, { itemId, atendimentoId, observacoes });
   for (const parte of partes) {
