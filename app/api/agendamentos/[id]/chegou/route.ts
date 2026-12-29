@@ -1,3 +1,4 @@
+import { avulsoSemTermo } from '@/lib/helpers/avulsosTermo';
 import { documentosSql, prepararVinculos, termoOuDispensaSql } from '@/lib/helpers/termoExecucao';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import { itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
@@ -651,9 +652,14 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
     if (quitado) {
       await prepararVinculos();
       const jaLiberado=novoAtendimentoId && await queryOne(
-        `SELECT id FROM atendimentos WHERE id=? AND unidade_id=? AND ${termoOuDispensaSql}`,[novoAtendimentoId,unidadeId]);
+        `SELECT id FROM atendimentos WHERE id=? AND unidade_id=? AND ${await termoOuDispensaSql()}`,[novoAtendimentoId,unidadeId]);
       const chave=termoPlano || body.termo;
-      if (!jaLiberado && !montagemAnterior) {
+      const catalogo = !novoAtendimentoId && agendamentosProcedimento.length
+        ? await query<{id:number;nome:string}>('SELECT id,nome FROM procedimentos WHERE id IN (SELECT value FROM json_each(?))',
+          [JSON.stringify(agendamentosProcedimento.map(a=>a.procedimento_id))]) : [];
+      const avulsos = catalogo.length>0 && agendamentosProcedimento.every(a=>
+        avulsoSemTermo(catalogo.find(p=>p.id===a.procedimento_id)?.nome || '',vinculos.get(a.id)?.roteiro));
+      if (!jaLiberado && !montagemAnterior && !avulsos) {
         const documentos=await query<{chave:string;nome:string;created_at:string}>(`SELECT chave,nome,created_at
           FROM (${documentosSql}) WHERE cliente_id=? ORDER BY created_at DESC,chave`,[agendamento.cliente_id]);
         if (!chave || !documentos.some(d=>d.chave===chave)) return NextResponse.json({
@@ -671,7 +677,7 @@ export const POST = withUnitRole(['admin', 'atendente'], async (
         AND status='pendente' AND valor_pago>0 AND valor_pago+0.001>=coalesce(valor_final,valor)`,[agendamentoId]);
       adicionar(`UPDATE atendimentos SET status='em_execucao',liberado_por_id=?,liberado_em=CURRENT_TIMESTAMP
         WHERE id=(SELECT atendimento_sessao_id FROM agendamentos WHERE id=?) AND unidade_id=? AND cliente_id=?
-        AND status='aguardando_pagamento' AND ${termoOuDispensaSql}
+        AND status='aguardando_pagamento' AND ${await termoOuDispensaSql()}
         AND EXISTS (SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id AND i.status='pago' AND NOT ${fora})
         AND NOT EXISTS(SELECT 1 FROM itens_atendimento i WHERE i.atendimento_id=atendimentos.id AND NOT ${fora}
           AND i.status<>'concluido' AND (i.status<>'pago' OR i.valor_pago+0.001<coalesce(i.valor_final,i.valor)))`,

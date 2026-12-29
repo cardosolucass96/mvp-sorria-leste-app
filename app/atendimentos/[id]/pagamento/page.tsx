@@ -1,4 +1,5 @@
 'use client';
+import { somenteAvulsos } from '@/lib/helpers/avulsosTermo';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
 import { addDaysToClinicDateKey, getClinicDateKey, toClinicDateTimeLocalInput } from '@/lib/time';
@@ -1137,7 +1138,7 @@ export default function PagamentoPage({
   const podeRegistrarCobranca = atendimento.status === 'aguardando_pagamento';
   const podeGerenciarDestinos = podeRegistrarCobranca;
   const modoSomenteHistorico = !podeRegistrarCobranca;
-  const dispensaTermo = antesDaObrigatoriedade(atendimento.created_at);
+  const dispensaTermo = antesDaObrigatoriedade(atendimento.created_at) || somenteAvulsos(atendimento.itens);
   const temItensHojePlanejados = resumoDestinos.fazer_hoje + resumoDestinos.anterior > 0;
   const totalFinanceiro = roundMoney(atendimento.total);
   const pagoFinanceiro = roundMoney(atendimento.total_pago);
@@ -1958,7 +1959,7 @@ export default function PagamentoPage({
             </div>
 
             {resumoDestinos.anterior>0 && <p className="text-sm font-medium">Realizados anteriormente · {resumoDestinos.anterior} para a fila de execução</p>}
-            {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>}
+            {temItensHojePlanejados && dispensaTermo && <p className="text-sm font-medium">Termo dispensado neste atendimento.</p>}
             {temItensHojePlanejados && !dispensaTermo && <TermoExecucao atendimentoId={id} clienteId={atendimento.cliente_id} onChange={setTermoOk} />}
             <Button disabled={acordo !== null || registrando || salvandoBonus || bonusAberto !== null || (temItensHojePlanejados && !dispensaTermo && !termoOk) || Object.values(planos).some(erroEtapas)} className="w-full" onClick={() => void handleSalvarDestinos()} loading={salvandoDestinos}>
               {labelAcaoDestinos}

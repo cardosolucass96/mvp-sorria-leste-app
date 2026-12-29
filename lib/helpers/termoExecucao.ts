@@ -1,3 +1,5 @@
+import { avulsoSql } from './avulsosTermo';
+import { itemForaDaVisitaSql } from './itensOrcamento';
 import { INICIO_TERMO_OBRIGATORIO, INICIO_TERMO_UTC } from './vigenciaTermo';
 import { execute, queryOne } from '@/lib/db';
 import { garantirTermosDigitaisSchema } from './garantirTermosDigitaisSchema';
@@ -46,14 +48,19 @@ const retornoAntigoSql = `(atendimentos.tipo='sessao' AND (SELECT MIN(CASE WHEN
   LEFT JOIN atendimentos venda ON venda.id=origem.atendimento_id
   WHERE s.atendimento_id=atendimentos.id)=1)`;
 
-export const termoOuDispensaSql = `(${termoValidoSql} OR ${retornoAntigoSql} OR CASE
+export async function termoOuDispensaSql() {
+  const avulsos = `(SELECT MIN(CASE WHEN ${avulsoSql} THEN 1 ELSE 0 END)
+    FROM itens_atendimento i LEFT JOIN procedimentos p ON p.id=i.procedimento_id
+    WHERE i.atendimento_id=atendimentos.id AND NOT ${await itemForaDaVisitaSql()})=1`;
+  return `(${avulsos} OR ${termoValidoSql} OR ${retornoAntigoSql} OR CASE
   WHEN length(atendimentos.created_at)=10 THEN
     date(atendimentos.created_at,'+0 days')=atendimentos.created_at AND atendimentos.created_at<'${INICIO_TERMO_OBRIGATORIO}'
   ELSE julianday(atendimentos.created_at)<julianday('${INICIO_TERMO_UTC}')
 END)`;
+}
 
 export async function temTermoOuDispensa(atendimentoId: number) {
   await prepararVinculos();
-  return !!(await queryOne<{id:number}>(`SELECT id FROM atendimentos WHERE id = ? AND ${termoOuDispensaSql}`,
+  return !!(await queryOne<{id:number}>(`SELECT id FROM atendimentos WHERE id = ? AND ${await termoOuDispensaSql()}`,
     [atendimentoId]))?.id;
 }

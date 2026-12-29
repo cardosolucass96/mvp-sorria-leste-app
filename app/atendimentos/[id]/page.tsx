@@ -1,5 +1,6 @@
 'use client';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
+import { somenteAvulsos } from '@/lib/helpers/avulsosTermo';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
 
@@ -1874,8 +1875,8 @@ export default function AtendimentoDetalhePage({
       />
 
       {atendimento.status === 'em_execucao' && hasRole(['admin','atendente']) && (
-        antesDaObrigatoriedade(atendimento.created_at)
-          ? <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>
+        antesDaObrigatoriedade(atendimento.created_at) || somenteAvulsos(atendimento.itens)
+          ? <p className="text-sm font-medium">Termo dispensado neste atendimento.</p>
           : atendimento.itens.length>0 && atendimento.itens.every(i=>lerTratamento(i.etapas_valores)?.montagemAnterior)
           ? <p className="text-sm">Manutenção dispensada do termo pela montagem anterior a 28/12/2026.</p>
           : <TermoExecucao key={atendimento.itens.map(i=>i.id).join(',')} atendimentoId={id} clienteId={atendimento.cliente_id} />

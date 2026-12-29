@@ -518,3 +518,31 @@ test('conclusão individual mantém a data escolhida no início após recarregar
   expect((await alterar({status:'concluido'})).status).toBe(200);
   expect(one('SELECT concluido_at FROM itens_atendimento').concluido_at).toContain('2020-11-08');
 });
+
+test.each(['LIMPEZA COMPLETA','Limpeza Supra','Manutenção 1','MANUTENÇÃO BÁSICA','Manutenção Autoligado'])('libera avulso %s sem termo e preserva prontuário',async nome=>{
+  abrirHojeSemTermo();
+  db.sqlite.prepare('UPDATE procedimentos SET nome=?').run(nome);
+  expect((await liberarHoje()).status).toBe(200);
+  expect((await callRoute(mover,'/api/atendimentos/1',{method:'PUT',body:{status:'em_execucao'}},ctx())).status).toBe(200);
+  expect((await fechar()).status).toBe(409);
+});
+
+test.each(['Manutenção Semestral','Plano Anual Prime','Pacote Orto Anual','Limpeza + Clareamento'])('mantém termo para %s',async nome=>{
+  abrirHojeSemTermo();
+  db.sqlite.prepare('UPDATE procedimentos SET nome=?').run(nome);
+  expect((await enviar()).status).toBe(409);
+});
+
+test('limpeza junto de outro procedimento ativo não libera o conjunto',async()=>{
+  abrirHojeSemTermo();
+  db.sqlite.exec(`INSERT INTO procedimentos(id,nome,valor,categoria_id) VALUES(2,'Limpeza',100,1);
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor,valor_final,valor_pago,status)
+    VALUES(2,1,2,1,100,100,100,'pago')`);
+  const {temTermoOuDispensa}=await import('@/lib/helpers/termoExecucao');
+  expect(await temTermoOuDispensa(1)).toBe(false);
+  db.sqlite.exec("UPDATE procedimentos SET nome='Manutenção Básica' WHERE id=1");
+  expect(await temTermoOuDispensa(1)).toBe(true);
+  db.sqlite.prepare('UPDATE itens_atendimento SET etapas_valores=? WHERE id=1')
+    .run(JSON.stringify({tratamento:{tipo:'manutencao',raiz:10}}));
+  expect(await temTermoOuDispensa(1)).toBe(false);
+});
