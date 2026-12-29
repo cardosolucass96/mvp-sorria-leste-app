@@ -490,27 +490,17 @@ describe('PagamentoPage runtime', () => {
     });
   });
 
-  it('retoma o orçamento na própria tela e só então permite escolher a forma', async () => {
+  it('não oferece retomada na tela financeira quando os itens ficaram em orçamento', async () => {
     const original = mockUnitFetch.getMockImplementation()!;
-    let retomado = false;
     mockUnitFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url === '/api/atendimentos/14/orcamento' && init?.method === 'PATCH') {
-        retomado = true;
-        return mockJsonResponse({retomados:1});
-      }
       const response = await original(url, init);
-      if (url !== '/api/atendimentos/14' || retomado) return response;
-      const dados = await response.json();
-      return mockJsonResponse({...dados, status:'encerrado', itens:[{...dados.itens[0], em_orcamento:1}]});
+      if (url !== '/api/atendimentos/14') return response;
+      return mockJsonResponse({...await response.json(), status:'encerrado', itens:[], total:0, total_pago:0});
     });
     render(React.createElement(PagamentoPage, {params:Promise.resolve({id:'14'})}));
-    const retomar = await screen.findByRole('button',{name:'Retomar para pagamento'});
+    await screen.findByText('Maria Souza');
+    expect(screen.queryByRole('button',{name:/Retomar/i})).toBeNull();
     expect(screen.queryByLabelText(/Forma de pagamento/)).toBeNull();
-    fireEvent.click(retomar);
-    expect(await screen.findByLabelText(/Forma de pagamento/)).toBeVisible();
-    expect(mockUnitFetch).toHaveBeenCalledWith('/api/atendimentos/14/orcamento',
-      expect.objectContaining({method:'PATCH',body:JSON.stringify({itens:[101]})}));
-    expect(mockUnitFetch.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
   });
 
   it('mantém a tela em modo histórico após o encerramento', async () => {

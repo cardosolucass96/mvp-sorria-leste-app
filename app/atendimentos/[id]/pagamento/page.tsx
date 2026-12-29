@@ -1,5 +1,4 @@
 'use client';
-import RetomarOrcamento, { emOrcamento } from '@/components/domain/RetomarOrcamento';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
 import { addDaysToClinicDateKey, getClinicDateKey, toClinicDateTimeLocalInput } from '@/lib/time';
@@ -672,7 +671,7 @@ export default function PagamentoPage({
 
   const orcamento = useOrcamentoAberto(carregarDados, Number(id));
   const enviandoOrcamento = orcamento.enviando;
-  const itensParaOrcamento = atendimento?.itens.filter(i => !emOrcamento(i) && podeOrcar(i)) ?? [];
+  const itensParaOrcamento = atendimento?.itens.filter(i => !(i.orcamento_retomavel ?? i.em_orcamento) && podeOrcar(i)) ?? [];
 
   const resumoDestinos = useMemo(() => {
     const contados = new Set<number>();
@@ -1121,9 +1120,7 @@ export default function PagamentoPage({
         </div>)}
       </Card>}
 
-      {hasRole(['admin','atendente']) && <RetomarOrcamento atendimentoId={Number(id)} itens={atendimento.itens}
-        atualizar={carregarDados} disabled={registrando || salvandoDestinos || enviandoOrcamento || salvandoBonus} />}
-      {modoSomenteHistorico && !atendimento.itens.some(emOrcamento) && (
+      {modoSomenteHistorico && (
         <Alert type="info">{mensagemModoHistorico}</Alert>
       )}
 

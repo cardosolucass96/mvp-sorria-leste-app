@@ -44,6 +44,7 @@ interface AtendimentoComCliente extends Atendimento {
 }
 
 interface ItemAtendimento {
+  em_orcamento?: number;
   id: number;
   atendimento_id: number;
   procedimento_id: number;
@@ -342,7 +343,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     }
 
     // Calcula totais
-    const filtroOrcamento = `AND NOT ${desistido} ` + (atendimento.status === 'aguardando_pagamento' ? `AND NOT ${itemEmOrcamentoSql}` : '');
+    const filtroOrcamento = `AND NOT ${desistido} AND NOT ${itemEmOrcamentoSql}`;
     const totalResult = await queryOne<SumResult>(
       `SELECT SUM(COALESCE(i.valor_final, i.valor)) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
       [parseInt(id)]
@@ -358,7 +359,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     
     return NextResponse.json({
       ...redactPatientContactFields(atendimento, context.user),
-      itens: itensComEtapas,
+      itens: itensComEtapas.filter(item => !item.em_orcamento),
       recebimento_pendente_habilitado: atendimento.status === 'aguardando_pagamento',
       total: totalResult?.total || 0,
       total_pago: totalPagoResult?.total || 0,

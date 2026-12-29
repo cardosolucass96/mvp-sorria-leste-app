@@ -1,5 +1,4 @@
 'use client';
-import RetomarOrcamento, { emOrcamento } from '@/components/domain/RetomarOrcamento';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
@@ -1052,10 +1051,8 @@ export default function AtendimentoDetalhePage({
 
   const statusConfig = STATUS_CONFIG[atendimento.status as AtendimentoStatus];
   const proximoStatus = PROXIMOS_STATUS[atendimento.status as AtendimentoStatus];
-  const somenteOrcamento = atendimento.itens.length > 0 && atendimento.itens.every(emOrcamento);
+  const semAtivos = atendimento.itens.length === 0;
   const statusAnterior = STATUS_ANTERIOR[atendimento.status as AtendimentoStatus];
-  const saldoOrcado = atendimento.itens.reduce((total, item) =>
-    item.em_orcamento ? total + Math.max(0, (item.valor_final ?? item.valor) - item.valor_pago) : total, 0);
   const podeAcessarFinanceiro = ['aguardando_pagamento', 'em_execucao', 'finalizado', 'encerrado'].includes(atendimento.status);
   const labelAcessoFinanceiro = atendimento.status === 'aguardando_pagamento' ? '💳 Ir para Pagamento' : '💳 Ver Financeiro';
   const podeImprimirRecibos = podeAcessarFinanceiro && parseSafeNumber(atendimento.total_pago) > 0;
@@ -1506,7 +1503,7 @@ export default function AtendimentoDetalhePage({
       || (atendimento.status === 'triagem' && podeGerenciarEdicaoRecepcao)
     )
   );
-  const botaoOrcamentos = orcamento.botao(atendimento.itens.filter(i=>!emOrcamento(i)), true, mudandoStatus, 'Orçamentos em aberto');
+  const botaoOrcamentos = orcamento.botao(atendimento.itens.filter(i=>!(i.orcamento_retomavel ?? i.em_orcamento)), true, mudandoStatus, 'Orçamentos em aberto');
   const mostrarAcoes = podRemover || Boolean(botaoOrcamentos);
   const renderAcoesProcedimento = (itens: ItemAtendimento[], grupoId?: string, dente = false) => {
     if (!mostrarAcoes) return null;
@@ -1516,7 +1513,7 @@ export default function AtendimentoDetalhePage({
         <div className="inline-flex items-center gap-1">
           {!grupoId && <TrocarProcedimento atendimento={atendimento} item={itens[0]}
             atualizar={carregarAtendimento} disabled={mudandoStatus || orcamento.enviando} />}
-          {orcamento.botao(itens.filter(i=>!emOrcamento(i)), false, mudandoStatus)}
+          {orcamento.botao(itens.filter(i=>!(i.orcamento_retomavel ?? i.em_orcamento)), false, mudandoStatus)}
           {podRemover && (
             <button
               type="button"
@@ -1849,12 +1846,12 @@ export default function AtendimentoDetalhePage({
                 </Button>
               </Link>
             )}
-            {statusAnterior && !(somenteOrcamento && statusAnterior === 'aguardando_pagamento') && (
+            {statusAnterior && !(semAtivos && statusAnterior === 'aguardando_pagamento') && (
               <Button variant="secondary" onClick={() => handleMudarStatus(statusAnterior)} disabled={mudandoStatus}>
                 {mudandoStatus ? 'Processando...' : `Voltar para ${STATUS_CONFIG[statusAnterior].label}`}
               </Button>
             )}
-            {proximoStatus && !(somenteOrcamento && proximoStatus === 'aguardando_pagamento') && !['em_execucao', 'aguardando_pagamento', 'finalizado', 'encerrado'].includes(atendimento.status) && (
+            {proximoStatus && !(semAtivos && proximoStatus === 'aguardando_pagamento') && !['em_execucao', 'aguardando_pagamento', 'finalizado', 'encerrado'].includes(atendimento.status) && (
               <Button onClick={() => handleMudarStatus(proximoStatus)} disabled={mudandoStatus}>
                 {mudandoStatus ? 'Processando...' : `Avançar para ${STATUS_CONFIG[proximoStatus].label}`}
               </Button>
@@ -1875,8 +1872,6 @@ export default function AtendimentoDetalhePage({
         }
       />
 
-      {hasRole(['admin','atendente']) && <RetomarOrcamento atendimentoId={Number(id)} itens={atendimento.itens}
-        disabled={mudandoStatus || orcamento.enviando} />}
       {atendimento.status === 'em_execucao' && hasRole(['admin','atendente']) && (
         antesDaObrigatoriedade(atendimento.created_at)
           ? <p className="text-sm font-medium">Termo dispensado para atendimentos abertos antes de 28/12/2026.</p>
@@ -2114,7 +2109,7 @@ export default function AtendimentoDetalhePage({
         
         {atendimento.itens.length === 0 ? (
           <div className="flex flex-col items-center gap-2 text-muted py-12">
-            <p className="text-sm">Nenhum procedimento adicionado</p>
+            <p className="text-sm">Nenhum procedimento ativo neste atendimento</p>
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border">
@@ -2187,7 +2182,7 @@ export default function AtendimentoDetalhePage({
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">{renderValorCell(item)}</td>
-                        <td className="px-4 py-3 text-center">{item.em_orcamento ? <Badge color="orange">Orçamento em aberto</Badge> : <StatusBadge type="item" status={item.status} item={item} />}</td>
+                        <td className="px-4 py-3 text-center"><StatusBadge type="item" status={item.status} item={item} /></td>
                         {podeConcluirAssistido && (
                           <td className="px-4 py-3 text-center">{renderAcaoClinica([item])}</td>
                         )}
@@ -2271,14 +2266,13 @@ export default function AtendimentoDetalhePage({
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatarMoeda(totalGrupo)}</td>
                         <td className="px-4 py-3 text-center">
-                          {grupoItens.some(i => i.em_orcamento) && <Badge color="orange">Orçamento em aberto</Badge>}
-                          {!grupoItens.every(i => i.em_orcamento) && <StatusBadge
+                          <StatusBadge
                             type="item"
                             status={statusAgregado}
                             item={grupoACobrar && statusAgregado === 'pago'
                               ? { status: 'pago', adicionado_em_execucao: 1, valor_pago: 0, valor_final: 1 }
                               : primeiro}
-                          />}
+                          />
                         </td>
                         {podeConcluirAssistido && (
                           <td className="px-4 py-3 text-center" onClick={(event) => event.stopPropagation()}>
@@ -2301,7 +2295,7 @@ export default function AtendimentoDetalhePage({
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2" />
                           <td className="px-4 py-2 text-right">{renderValorCell(item, true)}</td>
-                          <td className="px-4 py-2 text-center">{item.em_orcamento ? <Badge color="orange">Orçamento em aberto</Badge> : <StatusBadge type="item" status={item.status} item={item} size="sm" />}</td>
+                          <td className="px-4 py-2 text-center"><StatusBadge type="item" status={item.status} item={item} size="sm" /></td>
                           {podeConcluirAssistido && (
                             <td className="px-4 py-2 text-center">{renderAcaoClinica([item])}</td>
                           )}
@@ -2317,11 +2311,7 @@ export default function AtendimentoDetalhePage({
         )}
 
         {atendimento.itens.length > 0 && atendimento.status === 'aguardando_pagamento' ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-4">
-            <div>
-              <span className="block text-sm text-muted-foreground">Em orçamento</span>
-              <strong>{formatarMoeda(saldoOrcado)}</strong>
-            </div>
+          <div className="mt-4 flex justify-end rounded-xl bg-muted/40 p-4">
             <div className="text-right">
               <span className="block text-sm text-muted-foreground">Saldo a cobrar</span>
               <strong className="text-lg text-primary">{formatarMoeda(Math.max(0, atendimento.total - atendimento.total_pago))}</strong>
