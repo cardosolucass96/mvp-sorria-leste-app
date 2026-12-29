@@ -1,7 +1,7 @@
 import { quitacaoSql } from '@/lib/helpers/quitacaoDinheiro';
 import { alterarBonus, bonusDoAtendimento } from '@/lib/helpers/bonusAvaliador';
 import { temTermoOuDispensa, avisoTermo } from '@/lib/helpers/termoExecucao';
-import { diaAnteriorValido, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
+import { diaRealizacaoValido, registrarDiaExecucao, datasDoExecutor, anteriores, instanteClinico, semPendenciaClinicaSql } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { concluirTratamentos } from '@/lib/helpers/retornosTratamento';
 import { garantirSchemaComissoesOrigem } from '@/lib/helpers/garantirComissaoSchema';
@@ -112,10 +112,12 @@ export const PUT = withUnit(async (
       (status !== undefined && (!['executando','concluido'].includes(status) || anterior.executor_id!==context.user.sub)))) {
       return NextResponse.json({error:'Execução anterior vinculada ao dentista responsável.'},{status:409});
     }
-    if (body.realizado_em !== undefined && (status !== 'concluido' || anterior || !diaAnteriorValido(body.realizado_em))) {
-      return NextResponse.json({error:'Data da realização inválida ou já informada pela recepção.'},{status:400});
+    if (body.realizado_em !== undefined && (!['executando','concluido'].includes(status) || !diaRealizacaoValido(body.realizado_em))) {
+      return NextResponse.json({error:'Informe hoje ou uma data de realização anterior.'},{status:400});
     }
-    const realizado = instanteClinico(anterior?.dia ?? body.realizado_em,nowUtcIso());
+    const diaSalvo = status==='concluido' && body.realizado_em===undefined
+      ? (await datasDoExecutor([item.id])).get(item.id) : undefined;
+    const realizado = instanteClinico(body.realizado_em ?? diaSalvo ?? anterior?.dia,nowUtcIso());
     const tratamento = lerTratamento(item.etapas_valores);
     if (tratamento && (etapa_modelo_id !== undefined || etapa_valor !== undefined ||
         (tratamento.raiz && [valor,valor_final,dentes,criado_por_id].some(v => v !== undefined)))) {
@@ -467,9 +469,13 @@ export const PUT = withUnit(async (
     updateParams.push(parseInt(itemId));
     
     const sqlAtualizar = `UPDATE itens_atendimento SET ${updates.join(', ')} WHERE id = ?`;
+    const datas = body.realizado_em===undefined ? [] :
+      [await registrarDiaExecucao(item.id,context.user.sub,body.realizado_em)];
     if (tratamento && status === 'concluido') {
       await garantirSchemaComissoesOrigem();
-      await batch([{sql:sqlAtualizar, params:updateParams}, ...await concluirTratamentos([item],realizado)]);
+      await batch([...datas,{sql:sqlAtualizar, params:updateParams}, ...await concluirTratamentos([item],realizado)]);
+    } else if (datas.length) {
+      await batch([...datas,{sql:sqlAtualizar,params:updateParams}]);
     } else {
       await execute(sqlAtualizar, updateParams);
     }

@@ -45,6 +45,7 @@ export interface EvolucaoConclusaoModalProps {
   registradorNome: string;
   registroAssistido?: boolean;
   dataRealizacao?: string;
+  onDataRealizacaoChange?: (dia:string)=>void;
   dataAnteriorInformada?: boolean;
   onSuccess: (resultado: EvolucaoConclusaoResultado) => void | Promise<void>;
 }
@@ -62,7 +63,7 @@ export default function EvolucaoConclusaoModal({
   itemIdsIniciais,
   registradorNome,
   registroAssistido = false,
-  dataRealizacao, dataAnteriorInformada,
+  dataRealizacao, dataAnteriorInformada, onDataRealizacaoChange,
   onSuccess,
 }: EvolucaoConclusaoModalProps) {
   const unitFetch = useUnitFetch();
@@ -105,6 +106,10 @@ export default function EvolucaoConclusaoModal({
 
   const prepararConfirmacao = () => {
     if (salvando || confirmando) return;
+    if (onDataRealizacaoChange && (!dataRealizacao || dataRealizacao>getClinicDateKey())) {
+      setErro('Informe hoje ou uma data anterior.');
+      return;
+    }
     if (selecionados.length === 0) {
       setErro('Selecione ao menos um procedimento.');
       return;
@@ -128,7 +133,7 @@ export default function EvolucaoConclusaoModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           item_ids: selecionados,
-          ...(dataRealizacao && !dataAnteriorInformada && dataRealizacao!==getClinicDateKey() ? {realizado_em:dataRealizacao} : {}),
+          ...(dataRealizacao && onDataRealizacaoChange ? {realizado_em:dataRealizacao} : {}),
           ...(Object.keys(avancos).length ? {avancos} : {}),
           ...(Object.keys(beneficios).length ? {beneficios} : {}),
           descricao: descricao.trim(),
@@ -183,7 +188,11 @@ export default function EvolucaoConclusaoModal({
             </Alert>
           )}
 
-          {dataRealizacao && <p className="text-sm font-semibold">Realização em {dataRealizacao.split('-').reverse().join('/')}</p>}
+          {onDataRealizacaoChange ? <label className="block text-sm font-medium">Data da realização
+            <input type="date" className="input mt-1 w-full" required max={getClinicDateKey()}
+              value={dataRealizacao ?? ''} disabled={confirmando || salvando}
+              onChange={e=>onDataRealizacaoChange(e.target.value)}/>
+          </label> : dataRealizacao && <p className="text-sm font-semibold">Realização em {dataRealizacao.split('-').reverse().join('/')}</p>}
           {erro && <Alert type="error">{erro}</Alert>}
 
           <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
@@ -226,7 +235,7 @@ export default function EvolucaoConclusaoModal({
                   </ol>
                 </details>
               )}
-              {t.tipo==='entrega' && !t.historico && !t.programadas && !dataAnteriorInformada && t.numero<t.etapas.length && <label className="block">Última etapa realizada hoje
+              {t.tipo==='entrega' && !t.historico && !t.programadas && !dataAnteriorInformada && t.numero<t.etapas.length && <label className="block">Última etapa realizada nessa data
                 <select className="mt-1 block w-full rounded-md border bg-background p-2" value={avancos[i.id]??t.numero}
                   disabled={salvando} onChange={e=>avancar({...avancos,[i.id]:Number(e.target.value)})}>
                   {t.etapas.map((nome,idx)=>idx+1>=t.numero && <option key={idx} value={idx+1}>{idx+1}. {nome}</option>)}

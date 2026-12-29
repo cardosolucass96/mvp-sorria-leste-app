@@ -1,4 +1,4 @@
-import { batch, query, queryOne } from '@/lib/db';
+import { batch, execute, query, queryOne } from '@/lib/db';
 import { clinicDateTimeInputToUtcIso, getClinicDateKey } from '@/lib/time';
 import { itemForaDaVisitaSql } from './itensOrcamento';
 import { garantirProntuarioEvolucoesSchema } from './garantirProntuarioEvolucoesSchema';
@@ -9,9 +9,38 @@ export function diaAnteriorValido(dia: unknown): dia is string {
   return Number.isFinite(data.getTime()) && data.toISOString().slice(0,10) === dia;
 }
 
+export function diaRealizacaoValido(dia: unknown): dia is string {
+  return dia === getClinicDateKey() || diaAnteriorValido(dia);
+}
+
+// A escolha do executor fica separada do histórico informado pela recepção.
+export async function datasDoExecutor(ids: number[]) {
+  const datas = new Map<number,string>();
+  if (!ids.length) return datas;
+  const tabela = await queryOne<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name='datas_execucao'");
+  if (tabela?.name !== 'datas_execucao') return datas;
+  const rows = await query<{item_id:number;dia:string}>(
+    'SELECT item_id,dia FROM datas_execucao WHERE item_id IN (SELECT value FROM json_each(?))',[JSON.stringify(ids)]);
+  for (const row of rows) datas.set(row.item_id,row.dia);
+  return datas;
+}
+
+export async function registrarDiaExecucao(id:number, executor:number, dia:string) {
+  await execute(`CREATE TABLE IF NOT EXISTS datas_execucao (
+    item_id INTEGER PRIMARY KEY REFERENCES itens_atendimento(id) ON DELETE CASCADE,
+    executor_id INTEGER NOT NULL REFERENCES usuarios(id), dia TEXT NOT NULL,
+    registrado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, valido INTEGER NOT NULL CHECK(valido=1)
+  )`);
+  return {sql:`INSERT INTO datas_execucao(item_id,executor_id,dia,valido)
+    VALUES(?,?,?,EXISTS(SELECT 1 FROM itens_atendimento WHERE id=? AND executor_id=?
+      AND status IN ('pago','pendente','executando') AND concluido_at IS NULL))
+    ON CONFLICT(item_id) DO UPDATE SET dia=excluded.dia,executor_id=excluded.executor_id,
+      registrado_em=CURRENT_TIMESTAMP,valido=excluded.valido`,params:[id,executor,dia,id,executor]};
+}
+
 // A data clínica é um dia local. A criação do prontuário e a liberação preservam a hora real.
 export function instanteClinico(dia: string | undefined, agora: string) {
-  return dia ? clinicDateTimeInputToUtcIso(dia+'T00:00:00')! : agora;
+  return dia && dia !== getClinicDateKey() ? clinicDateTimeInputToUtcIso(dia+'T00:00:00')! : agora;
 }
 
 type Anterior = {item_id:number; dia:string; executor_id:number};
@@ -27,10 +56,13 @@ export async function anteriores(ids:number[]) {
 
 export async function identificarAnteriores(itens:{id:number;etapa_label:string|null}[]) {
   const mapa = await anteriores(itens.map(i=>i.id));
+  const datas = await datasDoExecutor(itens.map(i=>i.id));
   for (const item of itens) {
-    const dia = mapa.get(item.id)?.dia;
-    if (!dia) continue;
+    const dia = datas.get(item.id) ?? mapa.get(item.id)?.dia;
+    if (datas.has(item.id)) Object.assign(item,{data_execucao:dia});
+    if (!dia || !mapa.has(item.id)) continue;
     Object.assign(item,{realizado_em:dia});
+    if (dia === getClinicDateKey()) continue;
     item.etapa_label = [item.etapa_label,'Realizado anteriormente · '+dia.split('-').reverse().join('/')].filter(Boolean).join(' · ');
   }
 }
