@@ -111,7 +111,8 @@ export function agruparOrcamentos(states: Map<string, DescriptorState>): Orcamen
       key: state.key,
       item_id: itensSemAgendamento[0] ?? itemIds[0] ?? null,
       item_ids: itemIds,
-      item_ids_para_retomar: state.item_ids_para_retomar?.filter(id => !itensComAgendamento.has(id)),
+      item_ids_para_retomar: state.item_ids_para_retomar?.filter(id => !activeAgendamentosUnicos.some(ag =>
+        ag.item_atendimento_origem_id === id && (ag.data_agendada || ag.status === 'agendado'))),
       procedimento_id: state.procedimento_id,
       procedimento_nome: state.procedimento_nome,
       etapa_modelo_id: state.etapa_modelo_id,

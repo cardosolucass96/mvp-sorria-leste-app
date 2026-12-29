@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, query, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, obterValorEfetivoItem, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
-import { itemEmOrcamentoSql, itemDesistidoSql, itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
+import { orcamentoRetomavelSql, itemEmOrcamentoSql, itemDesistidoSql, itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
 import { PROXIMOS_STATUS, STATUS_ANTERIOR } from '@/lib/constants/status';
 import { validarUsuarioPorRoles } from '../_helpers';
 import { garantirCamposEmpresaUnidades } from '@/lib/helpers/unidadesEmpresa';
@@ -196,6 +196,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       `SELECT
         i.*,
         ${itemEmOrcamentoSql} AS em_orcamento,
+        ${orcamentoRetomavelSql} AS orcamento_retomavel,
         i.group_id,
         CASE
           WHEN i.group_id IS NOT NULL
@@ -218,6 +219,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
             AND ag_ativo.status IN ('pendente', 'agendado')
         ) THEN 1 ELSE 0 END as possui_agendamento_ativo
       FROM itens_atendimento i
+      INNER JOIN atendimentos a ON a.id = i.atendimento_id
       INNER JOIN procedimentos p ON i.procedimento_id = p.id
       LEFT JOIN usuarios u ON i.executor_id = u.id
       LEFT JOIN usuarios c ON i.criado_por_id = c.id

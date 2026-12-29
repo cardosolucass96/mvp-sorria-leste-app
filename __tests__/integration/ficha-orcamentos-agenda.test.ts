@@ -185,3 +185,60 @@ test('primeira troca em base antiga mantém o Pix e inicia o rastreamento sem at
     expect.objectContaining({valor_pago:300, em_orcamento:0}),
   ]));
 });
+
+const retomarItens = (itens:number[]) => callRoute(retomar, '/api/atendimentos/4/orcamento',
+  { method:'PATCH', body:{ itens } }, atendimento4);
+
+test('retoma o mesmo atendimento, cobra só o restante e libera para execução sem duplicar a venda', async () => {
+  criarAvaliacao('aguardando_pagamento');
+  db.sqlite.exec(`UPDATE atendimentos SET created_at='2026-11-01' WHERE id=4;
+    INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor)
+    VALUES (21,4,1,1,750),(22,4,1,1,500)`);
+  const pagar = (valor:number) => callRoute(receber, '/api/atendimentos/4/pagamentos',
+    {method:'POST',body:{valor,metodo:'pix',alocacoes:[{item_id:21,valor}]}},atendimento4);
+  expect((await pagar(100)).status).toBe(201);
+  expect((await callRoute(enviar, '/api/atendimentos/4/orcamento',
+    { method:'POST',body:{todos:true}},atendimento4)).status).toBe(200);
+  expect((await retomarItens([21])).status).toBe(200);
+  expect((await retomarItens([21])).status).toBe(409);
+  expect((await callRoute(consultarAtendimento,'/api/atendimentos/4',{},atendimento4)).data)
+    .toMatchObject({status:'aguardando_pagamento',total:750,total_pago:100});
+  const executar = () => callRoute(atualizarAtendimento,'/api/atendimentos/4',
+    {method:'PUT',body:{status:'em_execucao'}},atendimento4);
+  expect((await executar()).status).toBe(400);
+  expect((await pagar(650)).status).toBe(201);
+  expect((await executar()).status).toBe(200);
+  expect(db.sqlite.prepare('SELECT COUNT(*) n FROM atendimentos').get().n).toBe(4);
+  expect(db.sqlite.prepare('SELECT SUM(valor) total FROM pagamentos').get().total).toBe(750);
+  expect((await consultar()).data.procedimentos.filter(i=>i.em_orcamento).map(i=>i.id)).toEqual([22]);
+});
+
+test.each(['finalizado','encerrado','em_execucao'])('retoma legado %s preservando demais saldos', async status=>{
+  criarAvaliacao('avaliacao');
+  db.sqlite.prepare('UPDATE atendimentos SET status=? WHERE id=4').run(status);
+  db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor)
+    VALUES (21,4,1,1,750),(22,4,1,1,500)`);
+  const ficha=await callRoute(consultarAtendimento,'/api/atendimentos/4',{},atendimento4);
+  expect(ficha.data).toMatchObject({itens:expect.arrayContaining([expect.objectContaining({id:21,orcamento_retomavel:1})])});
+  expect((await retomarItens([21,999])).status).toBe(409);
+  expect(db.sqlite.prepare('SELECT COUNT(*) n FROM itens_atendimento_destinos').get().n).toBe(0);
+  expect((await retomarItens([21])).status).toBe(200);
+  expect((await consultar()).data.procedimentos.filter(i=>i.em_orcamento).map(i=>i.id)).toEqual([22]);
+  expect((await retomarItens([22])).status).toBe(200);
+  expect((await callRoute(consultarAtendimento,'/api/atendimentos/4',{},atendimento4)).data)
+    .toMatchObject({status:'aguardando_pagamento',total:1250});
+});
+
+test('retomada em lote protege reserva confirmada e substitui só previsão livre',async()=>{
+  criarAvaliacao('avaliacao');
+  db.sqlite.exec(`INSERT INTO itens_atendimento(id,atendimento_id,procedimento_id,criado_por_id,valor)
+    VALUES (21,4,1,1,750),(22,4,1,1,500);
+    UPDATE agendamentos SET atendimento_origem_id=4,item_atendimento_origem_id=21 WHERE id=10;
+    UPDATE agendamentos SET atendimento_origem_id=4,item_atendimento_origem_id=22 WHERE id=11;`);
+  await callRoute(enviar,'/api/atendimentos/4/orcamento',{method:'POST',body:{todos:true}},atendimento4);
+  expect((await retomarItens([21,22])).status).toBe(409);
+  expect(db.sqlite.prepare('SELECT status FROM agendamentos WHERE id=10').get().status).toBe('pendente');
+  expect((await retomarItens([21])).status).toBe(200);
+  expect(db.sqlite.prepare('SELECT status FROM agendamentos WHERE id=10').get().status).toBe('cancelado');
+  expect(db.sqlite.prepare('SELECT status FROM agendamentos WHERE id=11').get().status).toBe('agendado');
+});

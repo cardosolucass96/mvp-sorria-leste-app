@@ -24,3 +24,11 @@ export async function itemDesistidoSql() {
 export async function itemForaDaVisitaSql() {
   return `(${itemEmOrcamentoSql} OR ${await itemDesistidoSql()})`;
 }
+
+// Os atendimentos antigos podem ter saldo na lista sem um destino explícito.
+// Usa os mesmos aliases i e a do repositório de Orçamentos em Aberto.
+export const orcamentoLegadoSql = `(COALESCE(a.tipo, 'normal') != 'sessao'
+  AND i.adicionado_em_execucao = 0 AND a.status IN ('finalizado','encerrado','em_execucao'))`;
+
+export const orcamentoRetomavelSql = `(i.status IN ('pendente','pago') AND ${saldoPendenteSql}
+  AND (${itemEmOrcamentoSql} OR ${orcamentoLegadoSql}))`;
