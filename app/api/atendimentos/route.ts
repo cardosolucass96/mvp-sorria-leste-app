@@ -64,13 +64,7 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
     const restrictedDentistView = isRestrictedDentistPatientView(context.user);
 
     const foraDaVisita = await itemForaDaVisitaSql();
-    let sql = `
-      SELECT
-        a.*,
-        c.nome as cliente_nome,
-        c.cpf as cliente_cpf,
-        c.telefone as cliente_telefone,
-        u.nome as avaliador_nome,
+    const resumos = `
         (SELECT GROUP_CONCAT(nome, ', ') FROM (
            SELECT DISTINCT p.nome FROM itens_atendimento ia
            JOIN procedimentos p ON ia.procedimento_id = p.id
@@ -78,7 +72,15 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
         (SELECT GROUP_CONCAT(nome, ', ') FROM (
            SELECT DISTINCT u2.nome FROM itens_atendimento ia
            JOIN usuarios u2 ON ia.executor_id = u2.id
-           WHERE ia.atendimento_id = a.id AND NOT ${foraDaVisita.replaceAll('i.', 'ia.')})) as executores_resumo
+           WHERE ia.atendimento_id = a.id AND NOT ${foraDaVisita.replaceAll('i.', 'ia.')})) as executores_resumo`;
+    let sql = `
+      SELECT
+        a.*,
+        c.nome as cliente_nome,
+        c.cpf as cliente_cpf,
+        c.telefone as cliente_telefone,
+        u.nome as avaliador_nome,
+        ${resumos}
       FROM atendimentos a
       INNER JOIN clientes c ON a.cliente_id = c.id
       LEFT JOIN usuarios u ON a.avaliador_id = u.id
@@ -180,6 +182,32 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       }
 
       conditions.push(scopedConditions.length > 0 ? `(${scopedConditions.join(' OR ')})` : '1 = 0');
+    }
+
+    if (searchParams.get('kanban') === '1') {
+      // Ordenar e contar dentro do escopo autorizado antes de buscar os resumos.
+      // Os limites vêm de parâmetros vinculados, nunca de trechos de SQL do cliente.
+      const limites: string[] = [];
+      for (const [key, valor] of searchParams) {
+        if (!key.startsWith('mais.') || limites.length >= 6 || !/^\d{1,6}$/.test(valor)) continue;
+        limites.push('WHEN ? THEN ?');
+        params.push(key.slice(5), Math.max(16, Number(valor)));
+      }
+      const limite = limites.length ? `CASE a.status ${limites.join(' ')} ELSE 16 END` : '16';
+      const cards = await query(`
+        WITH ordenados AS (
+          SELECT a.id, a.status, a.created_at, a.liberado_em, c.nome AS cliente_nome,
+            COUNT(*) OVER (PARTITION BY a.status) AS total_coluna,
+            ROW_NUMBER() OVER (PARTITION BY a.status ORDER BY a.created_at DESC, a.id DESC) AS posicao
+          FROM atendimentos a
+          INNER JOIN clientes c ON a.cliente_id = c.id
+          WHERE ${conditions.join(' AND ')}
+        )
+        SELECT a.id, a.status, a.created_at, a.liberado_em, a.cliente_nome, a.total_coluna, ${resumos}
+        FROM ordenados a
+        WHERE a.posicao <= ${limite}
+        ORDER BY a.created_at DESC, a.id DESC`, params);
+      return NextResponse.json(cards);
     }
 
     sql += ' WHERE ' + conditions.join(' AND ');

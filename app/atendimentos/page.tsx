@@ -31,6 +31,7 @@ interface Atendimento {
   liberado_em?: string | null;
   total?: number;
   qtd_itens?: number;
+  total_coluna?: number;
   procedimentos_resumo?: string | null;
   executores_resumo?: string | null;
 }
@@ -60,7 +61,17 @@ export default function AtendimentosPage() {
   }, [busca, termo]);
   const [filtroPeriodo, setFiltroPeriodo] = useState('hoje_ou_fluxo');
   const [filtroStatus, setFiltroStatus] = useState<string>('');
-  const carregarAtendimentos = useCallback(async () => {
+  const [ampliando, setAmpliando] = useState<AtendimentoStatus | null>(null);
+  const [falhaMais, setFalhaMais] = useState<AtendimentoStatus | null>(null);
+  const [consultando, setConsultando] = useState(false);
+  const limites = useRef<Partial<Record<AtendimentoStatus, number>>>({});
+  const carregarAtendimentos = useCallback(async (coluna?: AtendimentoStatus) => {
+    if (!coluna) limites.current = {};
+    const proximos = { ...limites.current };
+    if (coluna) proximos[coluna] = (proximos[coluna] ?? 16) + 32;
+    setConsultando(true);
+    setAmpliando(coluna ?? null);
+    setFalhaMais(null);
     requisicao.current?.abort();
     const ctrl = new AbortController();
     requisicao.current = ctrl;
@@ -68,22 +79,33 @@ export default function AtendimentosPage() {
       const params = new URLSearchParams();
       if (filtroPeriodo) params.append('periodo', filtroPeriodo);
       if (termo) params.append('busca', termo);
-      if (filtroStatus) params.append('status', filtroStatus);
+      if (viewMode === 'kanban') {
+        params.set('kanban', '1');
+        for (const [status, limite] of Object.entries(proximos)) {
+          params.set('mais.' + status, String(limite));
+        }
+      } else if (filtroStatus) params.append('status', filtroStatus);
       
       const res = await unitFetch(`/api/atendimentos?${params}`, { signal: ctrl.signal });
       const data = await res.json();
       if (ctrl.signal.aborted) return;
       if (!res.ok || !(Array.isArray(data))) throw new Error('Resposta inválida');
+      limites.current = proximos;
       setError('');
       setAtendimentos(data);
     } catch (error) {
       if (ctrl.signal.aborted) return;
       console.error('Erro ao carregar atendimentos:', error);
-      setError('Erro ao carregar atendimentos');
+      if (coluna) setFalhaMais(coluna);
+      else setError('Erro ao carregar atendimentos');
     } finally {
-      if (!ctrl.signal.aborted) setLoading(false);
+      if (!ctrl.signal.aborted) {
+        setLoading(false);
+        setConsultando(false);
+        setAmpliando(null);
+      }
     }
-  }, [termo, filtroPeriodo, filtroStatus, unitFetch]);
+  }, [termo, filtroPeriodo, filtroStatus, unitFetch, viewMode]);
 
   useEffect(() => {
     carregarAtendimentos();
@@ -103,6 +125,10 @@ export default function AtendimentosPage() {
     return acc;
   }, {} as Record<AtendimentoStatus, Atendimento[]>);
   const kanbanStatuses = STATUS_ORDER.filter((status) => status !== 'encerrado');
+
+  const totalColuna = (status: AtendimentoStatus) =>
+    atendimentosPorStatus[status][0]?.total_coluna ?? atendimentosPorStatus[status].length;
+  const total = STATUS_ORDER.reduce((n, status) => n + totalColuna(status), 0);
 
   const listaColumns: TableColumn<Atendimento>[] = [
     { key: 'id', label: 'ID', render: (a) => `#${a.id}` },
@@ -138,7 +164,11 @@ export default function AtendimentosPage() {
                 { key: 'lista', label: 'Lista' },
               ]}
               active={viewMode}
-              onChange={(key) => setViewMode(key as 'kanban' | 'lista')}
+              onChange={(key) => {
+                if (key === viewMode) return;
+                setLoading(true);
+                setViewMode(key as 'kanban' | 'lista');
+              }}
             />
             {hasRole(['admin','atendente']) && (
               <Link href="/atendimentos/ortodontia" className="btn btn-secondary">Planos de Ortodontia</Link>
@@ -188,7 +218,7 @@ export default function AtendimentosPage() {
         </form>
       </div>
 
-      {error ? <FalhaConsulta dados="os atendimentos" repetir={carregarAtendimentos} /> : (<>
+      {error ? <FalhaConsulta dados="os atendimentos" repetir={() => carregarAtendimentos()} /> : (<>
         {/* Kanban */}
         {viewMode === 'kanban' && (
           <div className="flex gap-4 overflow-x-auto pb-4">
@@ -200,7 +230,7 @@ export default function AtendimentosPage() {
                     <div className="flex justify-between items-center">
                       <h3 className={`font-semibold ${cfg.cor}`}>{cfg.label}</h3>
                       <span className={`text-sm px-2 py-0.5 rounded-full ${cfg.bgCor} ${cfg.cor}`}>
-                        {atendimentosPorStatus[status].length}
+                        {totalColuna(status)}
                       </span>
                     </div>
                   </div>
@@ -237,6 +267,18 @@ export default function AtendimentosPage() {
                         );
                       })
                     )}
+                    {atendimentosPorStatus[status].length < totalColuna(status) && (
+                      <div className="py-2 text-center text-sm">
+                        {falhaMais === status && <p role="alert">Falha ao carregar. Tente novamente.</p>}
+                        <button type="button" className="btn btn-secondary w-full"
+                          disabled={consultando || termo !== busca}
+                          aria-label={`Carregar mais em ${cfg.label}`}
+                          onClick={() => carregarAtendimentos(status)}>
+                          {ampliando === status ? 'Carregando…' : 'Carregar mais'}
+                          {' '}({atendimentosPorStatus[status].length} de {totalColuna(status)})
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -256,7 +298,7 @@ export default function AtendimentosPage() {
         )}
 
         <div className="text-sm text-muted">
-          Total: {atendimentos.length} atendimento(s)
+          Total: {total} atendimento(s)
         </div>
       </>)}
     </div>
