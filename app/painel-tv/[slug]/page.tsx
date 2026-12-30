@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Image from 'next/image';
 import Link from 'next/link';
@@ -208,7 +209,7 @@ export default function PainelTvFilaPage() {
                       Paciente {index + 1}
                     </p>
                     <h2 className="mt-3 text-3xl font-black leading-tight md:text-4xl">
-                      {paciente.cliente_nome}
+                      {nomePessoa(paciente.cliente_nome)}
                     </h2>
                   </div>
                   <div
@@ -237,7 +238,7 @@ export default function PainelTvFilaPage() {
                       Doutor
                     </p>
                     <p className="mt-2 text-2xl font-bold leading-tight">
-                      {paciente.doutores.length > 0 ? paciente.doutores.join(', ') : 'Ainda não definido'}
+                      {paciente.doutores.length > 0 ? paciente.doutores.map(nome=>nomePessoa(nome)).join(', ') : 'Ainda não definido'}
                     </p>
                   </div>
 

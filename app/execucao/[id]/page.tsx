@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import TrocarProcedimento from '@/components/domain/TrocarProcedimento';
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
@@ -551,7 +552,7 @@ export default function ExecucaoProcedimentoPage() {
             </div>
             {concluida && etapa.concluido_por_nome && (
               <p className="text-xs text-muted mt-0.5">
-                Concluída por {etapa.concluido_por_nome} · {formatarDataHora(etapa.concluido_at!)}
+                Concluída por {nomePessoa(etapa.concluido_por_nome)} · {formatarDataHora(etapa.concluido_at!)}
               </p>
             )}
           </div>
@@ -630,7 +631,7 @@ export default function ExecucaoProcedimentoPage() {
       <PageHeader
         title={item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome}
         icon={<Activity className="w-7 h-7" />}
-        description={`${item.cliente_nome} · Atendimento #${item.atendimento_id}${denteLabel}`}
+        description={`${nomePessoa(item.cliente_nome)} · Atendimento #${item.atendimento_id}${denteLabel}`}
         breadcrumb={[{ label: 'Execução', href: '/execucao' }, { label: item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome }]}
       />
 
@@ -677,7 +678,7 @@ export default function ExecucaoProcedimentoPage() {
 
         <div className="text-sm text-muted mb-4">
           Adicionado em {formatarDataHora(item.created_at)}
-          {item.criado_por_nome && ` por ${item.criado_por_nome}`}
+          {item.criado_por_nome && ` por ${nomePessoa(item.criado_por_nome)}`}
         </div>
 
         {/* Ações */}
@@ -901,7 +902,7 @@ export default function ExecucaoProcedimentoPage() {
                 </div>
               )}
               <p className="text-xs text-muted">
-                Registrado por <strong>{prontuario.usuario_nome}</strong> em {formatarDataHora(prontuario.created_at)}
+                Registrado por <strong>{nomePessoa(prontuario.usuario_nome)}</strong> em {formatarDataHora(prontuario.created_at)}
               </p>
             </div>
           ) : null}
@@ -932,7 +933,7 @@ export default function ExecucaoProcedimentoPage() {
               </div>
             )}
             <p className="text-xs text-muted">
-              Registrado por <strong>{prontuario.usuario_nome}</strong> em {formatarDataHora(prontuario.created_at)}
+              Registrado por <strong>{nomePessoa(prontuario.usuario_nome)}</strong> em {formatarDataHora(prontuario.created_at)}
             </p>
           </div>
         </Card>
@@ -995,7 +996,7 @@ export default function ExecucaoProcedimentoPage() {
         <Card>
           <h2 className="text-lg font-bold mb-4">Ações Adicionais</h2>
           <Button onClick={() => setShowNovoProcedimento(true)} className="w-full">
-            Adicionar Procedimento para {item.cliente_nome}
+            Adicionar Procedimento para {nomePessoa(item.cliente_nome)}
           </Button>
         </Card>
       )}
@@ -1013,7 +1014,7 @@ export default function ExecucaoProcedimentoPage() {
         size="lg"
         className="sm:h-[80vh]"
         title="Adicionar Procedimento">
-        <p className="text-sm text-muted-foreground mb-4">Para: <strong>{item.cliente_nome}</strong></p>
+        <p className="text-sm text-muted-foreground mb-4">Para: <strong>{nomePessoa(item.cliente_nome)}</strong></p>
         <SearchableSelect
           label="Procedimento *"
           name="novo_procedimento_id"
@@ -1040,7 +1041,7 @@ export default function ExecucaoProcedimentoPage() {
         dataAnteriorInformada={!!item.realizado_em}
         onClose={() => setEvolucaoModalOpen(false)}
         itemIdsIniciais={[item.id]}
-        registradorNome={user?.nome || 'Executor'}
+        registradorNome={nomePessoa(user?.nome) || 'Executor'}
         itens={(item.itens_elegiveis_evolucao ?? [{
           id: item.id,
           atendimento_id: item.atendimento_id,

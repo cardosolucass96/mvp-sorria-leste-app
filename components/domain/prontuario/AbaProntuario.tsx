@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Link from 'next/link';
 import { FileText } from 'lucide-react';
@@ -49,7 +50,7 @@ export default function AbaProntuario({ prontuarios }: AbaProntuarioProps) {
                 <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-xs text-muted">
                   {!isEvolucaoAgrupada && item.executor_nome && (
                     <span>
-                      Executor responsável: <span className="text-foreground">{item.executor_nome}</span>
+                      Executor responsável: <span className="text-foreground">{nomePessoa(item.executor_nome)}</span>
                     </span>
                   )}
                   {!isEvolucaoAgrupada && dentes && (
@@ -94,7 +95,7 @@ export default function AbaProntuario({ prontuarios }: AbaProntuarioProps) {
                             : procedimento.procedimento_nome}
                         </p>
                         <p>
-                          {procedimento.executor_nome && `Executor responsável: ${procedimento.executor_nome}`}
+                          {procedimento.executor_nome && `Executor responsável: ${nomePessoa(procedimento.executor_nome)}`}
                           {dentesItem && ` · Dentes: ${dentesItem}`}
                           {procedimento.concluido_at && ` · Concluído em ${formatarDataHora(procedimento.concluido_at)}`}
                         </p>

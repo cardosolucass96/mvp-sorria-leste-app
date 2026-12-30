@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -611,14 +612,14 @@ export default function FechamentoCaixaPage() {
             <tr>
               <td>${escapeHtml(formatarDataHora(item.created_at))}</td>
               <td>${joinPrintLines([
-                item.cliente_nome,
+                nomePessoa(item.cliente_nome),
                 `Telefone: ${formatarTelefone(item.cliente_telefone)}`,
                 `CPF: ${formatarCPF(item.cliente_cpf)}`,
               ])}</td>
               <td>${joinPrintLines(
                 item.formas.map((forma) => `${getPagamentoFormaLabel(forma)}: ${formatarMoeda(forma.valor)}`)
               )}</td>
-              <td>${escapeHtml(item.recebido_por_nome || '-')}</td>
+              <td>${escapeHtml(nomePessoa(item.recebido_por_nome) || '-')}</td>
               <td>${joinPrintLines([
                 item.observacoes,
                 item.cancelado && item.motivo_cancelamento ? `Motivo do cancelamento: ${item.motivo_cancelamento}` : null,
@@ -634,7 +635,7 @@ export default function FechamentoCaixaPage() {
     const rankingAvaliadoresHtml = resultado.graficos.ranking_avaliadores.length > 0
       ? resultado.graficos.ranking_avaliadores.map((item) => `
           <tr>
-            <td>${escapeHtml(item.nome)}</td>
+            <td>${escapeHtml(nomePessoa(item.nome))}</td>
             <td style="text-align:right">${item.quantidade}</td>
             <td style="text-align:right">${formatarMoeda(item.valor_gerado)}</td>
           </tr>
@@ -644,7 +645,7 @@ export default function FechamentoCaixaPage() {
     const rankingExecutoresHtml = resultado.graficos.ranking_executores.length > 0
       ? resultado.graficos.ranking_executores.map((item) => `
           <tr>
-            <td>${escapeHtml(item.nome)}</td>
+            <td>${escapeHtml(nomePessoa(item.nome))}</td>
             <td style="text-align:right">${item.quantidade}</td>
             <td style="text-align:right">${formatarMoeda(item.valor_gerado)}</td>
           </tr>
@@ -658,7 +659,7 @@ export default function FechamentoCaixaPage() {
         ? procedimentosAvaliados.map((procedimento) => `
             <tr>
               <td>${escapeHtml(procedimento.procedimento_label)}</td>
-              <td>${escapeHtml(procedimento.cliente_nome)}</td>
+              <td>${escapeHtml(nomePessoa(procedimento.cliente_nome))}</td>
               <td>${escapeHtml(formatarDataHora(procedimento.pago_em))}</td>
               <td>${escapeHtml(procedimento.origem === 'acrescimo' ? 'Comissão de acréscimo' : 'Comissão de avaliação')}</td>
               <td style="text-align:right">${formatarMoeda(procedimento.valor_comissao)}</td>
@@ -671,7 +672,7 @@ export default function FechamentoCaixaPage() {
         ? dentista.procedimentos_executados.map((procedimento) => `
             <tr>
               <td>${escapeHtml(procedimento.procedimento_label)}</td>
-              <td>${escapeHtml(procedimento.cliente_nome)}</td>
+              <td>${escapeHtml(nomePessoa(procedimento.cliente_nome))}</td>
               <td>${escapeHtml(formatarDataHora(procedimento.concluido_at))}</td>
               <td style="text-align:right">${formatarMoeda(procedimento.valor)}</td>
               <td>${procedimento.included ? 'Incluído' : 'Excluído'}</td>
@@ -690,7 +691,7 @@ export default function FechamentoCaixaPage() {
 
       return `
         <section class="section">
-          <h2>${escapeHtml(dentista.nome)}</h2>
+          <h2>${escapeHtml(nomePessoa(dentista.nome))}</h2>
           <div class="summary-box">
             <div><strong>Status:</strong> ${dentista.included ? 'Incluído' : 'Excluído do fechamento'}</div>
             <div><strong>Diária:</strong> ${formatarMoeda(dentista.valor_diaria)}</div>
@@ -703,7 +704,7 @@ export default function FechamentoCaixaPage() {
             <h3>Comissões de execução por registro do prontuário</h3>
             <table><thead><tr><th>Cliente</th><th>Procedimento</th><th>Realização</th><th>Registro</th><th>Comissão</th></tr></thead>
             <tbody>${execucoesIncluidas(dentista).map(item => `<tr>
-              <td>${escapeHtml(item.cliente)}</td><td>${escapeHtml(item.procedimento)}</td>
+              <td>${escapeHtml(nomePessoa(item.cliente))}</td><td>${escapeHtml(item.procedimento)}</td>
               <td>${escapeHtml(formatarData(item.realizado_em))}</td><td>${escapeHtml(formatarDataHora(item.registrado_em))}</td>
               <td>${formatarMoeda(item.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
           <table>
@@ -798,7 +799,7 @@ export default function FechamentoCaixaPage() {
             <div class="meta-grid">
               <div><strong>Unidade:</strong> ${escapeHtml(resultado.unidade_nome || `Unidade ${resultado.unidade_id}`)}</div>
               <div><strong>Data:</strong> ${escapeHtml(formatarData(resultado.data_referencia))}</div>
-              <div><strong>Fechado por:</strong> ${escapeHtml(meta.fechado_por_nome || '-')}</div>
+              <div><strong>Fechado por:</strong> ${escapeHtml(nomePessoa(meta.fechado_por_nome) || '-')}</div>
               <div><strong>Fechado em:</strong> ${escapeHtml(formatarDataHora(meta.fechado_em))}</div>
               <div><strong>Ajustes manuais:</strong> ${resultado.ajustes_count}</div>
               <div><strong>Procedimentos executados:</strong> ${resultado.resumo.procedimentos_executados}</div>
@@ -970,7 +971,7 @@ export default function FechamentoCaixaPage() {
       key: 'cliente',
       label: 'Cliente',
       render: (item) => {
-        const nomeCliente = item.cliente_nome?.trim() || '-';
+        const nomeCliente = nomePessoa(item.cliente_nome)?.trim() || '-';
         const telefoneCliente = formatarTelefone(item.cliente_telefone);
         const cpfCliente = formatarCPF(item.cliente_cpf);
 
@@ -1044,7 +1045,7 @@ export default function FechamentoCaixaPage() {
       key: 'recebido_por_nome',
       label: 'Recebido por',
       render: (item) => (
-        <span className="text-sm text-muted-foreground">{item.recebido_por_nome || '-'}</span>
+        <span className="text-sm text-muted-foreground">{nomePessoa(item.recebido_por_nome) || '-'}</span>
       ),
     },
     {
@@ -1121,7 +1122,7 @@ export default function FechamentoCaixaPage() {
 
       {meta.status === 'fechado' && (
         <Alert type="info" title="Fechamento oficial do dia">
-          Fechado por {meta.fechado_por_nome || '-'} em {formatarDataHora(meta.fechado_em)}. Esta tela mostra a foto congelada do fechamento.
+          Fechado por {nomePessoa(meta.fechado_por_nome) || '-'} em {formatarDataHora(meta.fechado_em)}. Esta tela mostra a foto congelada do fechamento.
         </Alert>
       )}
 
@@ -1258,7 +1259,7 @@ export default function FechamentoCaixaPage() {
                     Ajustes: {item.ajustes_count}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Fechado por {item.fechado_por_nome || '-'}
+                    Fechado por {nomePessoa(item.fechado_por_nome) || '-'}
                   </p>
                 </button>
               ))}
@@ -1377,7 +1378,7 @@ export default function FechamentoCaixaPage() {
                 resultado.graficos.ranking_avaliadores.slice(0, 10).map((item) => (
                   <div key={`avaliador-${item.usuario_id}`} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="truncate text-sm text-foreground">{item.nome}</span>
+                      <span className="truncate text-sm text-foreground">{nomePessoa(item.nome)}</span>
                       <span className="text-xs text-muted-foreground">{item.quantidade} proc. · {formatarMoeda(item.valor_gerado)}</span>
                     </div>
                     <div className="h-3 rounded-full bg-surface-muted overflow-hidden">
@@ -1401,7 +1402,7 @@ export default function FechamentoCaixaPage() {
                 resultado.graficos.ranking_executores.slice(0, 10).map((item) => (
                   <div key={`executor-${item.usuario_id}`} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="truncate text-sm text-foreground">{item.nome}</span>
+                      <span className="truncate text-sm text-foreground">{nomePessoa(item.nome)}</span>
                       <span className="text-xs text-muted-foreground">{item.quantidade} proc. · {formatarMoeda(item.valor_gerado)}</span>
                     </div>
                     <div className="h-3 rounded-full bg-surface-muted overflow-hidden">
@@ -1498,7 +1499,7 @@ export default function FechamentoCaixaPage() {
                   key: 'cliente',
                   label: 'Cliente',
                   render: (procedimento) => (
-                    <span className="text-sm text-muted-foreground">{procedimento.cliente_nome}</span>
+                    <span className="text-sm text-muted-foreground">{nomePessoa(procedimento.cliente_nome)}</span>
                   ),
                 },
                 {
@@ -1607,7 +1608,7 @@ export default function FechamentoCaixaPage() {
                   key: 'cliente',
                   label: 'Cliente',
                   render: (procedimento) => (
-                    <span className="text-sm text-muted-foreground">{procedimento.cliente_nome}</span>
+                    <span className="text-sm text-muted-foreground">{nomePessoa(procedimento.cliente_nome)}</span>
                   ),
                 },
                 {
@@ -1703,7 +1704,7 @@ export default function FechamentoCaixaPage() {
                         </div>
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-semibold">{dentista.nome}</h3>
+                            <h3 className="text-base font-semibold">{nomePessoa(dentista.nome)}</h3>
                             <Badge color={dentista.included ? 'green' : 'red'}>
                               {dentista.included ? 'Incluído' : 'Excluído'}
                             </Badge>
@@ -1842,7 +1843,7 @@ export default function FechamentoCaixaPage() {
                             data={execucoesIncluidas(dentista)}
                             keyExtractor={item => String(item.item_id)}
                             columns={[
-                              { key: 'cliente', label: 'Cliente' },
+                              { key: 'cliente', label: 'Cliente', render: item => nomePessoa(item.cliente) },
                               { key: 'procedimento', label: 'Procedimento' },
                               { key: 'realizado_em', label: 'Realização', render: item => formatarData(item.realizado_em) },
                               { key: 'registrado_em', label: 'Registro', render: item => formatarDataHora(item.registrado_em) },

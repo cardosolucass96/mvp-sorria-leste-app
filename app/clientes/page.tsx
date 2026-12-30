@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -133,7 +134,7 @@ export default function ClientesPage() {
           href={`/clientes/${cliente.id}`}
           className="group inline-flex items-center gap-2 font-medium text-foreground transition-colors hover:text-primary-600"
         >
-          <span>{cliente.nome}</span>
+          <span>{nomePessoa(cliente.nome)}</span>
           <ArrowRight className="h-4 w-4 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
         </Link>
       ),
@@ -172,7 +173,7 @@ export default function ClientesPage() {
           <Button
             variant="danger"
             size="sm"
-            onClick={() => handleDelete(cliente.id, cliente.nome)}
+            onClick={() => handleDelete(cliente.id, nomePessoa(cliente.nome))}
             className="bg-transparent text-error-500 hover:bg-error-500/10 hover:text-error-400"
           >
             <Trash2 className="mr-1.5 h-4 w-4" />

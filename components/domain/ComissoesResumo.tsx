@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Table from '@/components/ui/Table';
 import type { TableColumn } from '@/components/ui/Table';
@@ -35,7 +36,7 @@ export default function ComissoesResumo({
       label: 'Profissional',
       render: (c) => (
         <div>
-          <span className="font-medium text-foreground">{c.nome}</span>
+          <span className="font-medium text-foreground">{nomePessoa(c.nome)}</span>
           <span className="text-xs text-muted-foreground ml-2">({c.role})</span>
         </div>
       ),

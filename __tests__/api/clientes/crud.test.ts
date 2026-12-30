@@ -268,7 +268,7 @@ describe('POST /api/clientes', () => {
     mockQueryResponse('select id from clientes where cpf', []);
     mockQueryResponse('select * from clientes where id', [{
       id: 12,
-      nome: 'Trimmed',
+      nome: 'José da Silva',
       cpf: '52998224725',
       telefone: '11999',
       email: 'trim@test.com',
@@ -282,7 +282,7 @@ describe('POST /api/clientes', () => {
     await callRoute(createCliente, '/api/clientes', {
       method: 'POST',
       body: {
-        nome: '  Trimmed  ',
+        nome: '  jOSÉ   DA silva  ',
         cpf: '  52998224725  ',
         telefone: '  11999  ',
         email: '  Trim@Test.COM  ',
@@ -296,7 +296,7 @@ describe('POST /api/clientes', () => {
     const insertQuery = queries.find(q => q.sql.includes('INSERT INTO clientes'));
     expect(insertQuery).toBeDefined();
     const params = insertQuery!.params;
-    expect(params[0]).toBe('Trimmed');       // nome
+    expect(params[0]).toBe('José da Silva');       // nome
     expect(params[1]).toBe('52998224725');    // cpf
     expect(params[2]).toBe('11999');          // telefone
     expect(params[3]).toBe('trim@test.com'); // email lowercased + trimmed

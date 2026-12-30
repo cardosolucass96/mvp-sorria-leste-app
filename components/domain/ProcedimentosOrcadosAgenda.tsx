@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import Link from 'next/link';
 import { formatarDataHora, formatarMoeda } from '@/lib/utils/formatters';
 import { AGENDAMENTO_STATUS_CONFIG } from '@/lib/constants/agendamentos';
@@ -33,7 +34,7 @@ export default function ProcedimentosOrcadosAgenda({ itens }: { itens: Procedime
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
             <Link href={`/atendimentos/${item.atendimento_id}`} className="text-info-600 hover:underline">Atendimento #{item.atendimento_id}</Link>
-            <span>Executor: {item.executor_nome || 'A definir'}</span>
+            <span>Executor: {nomePessoa(item.executor_nome) || 'A definir'}</span>
             <span>Total: {item.valor === null ? 'Não informado' : formatarMoeda(item.valor)}</span>
             <span>Pago: {formatarMoeda(item.valor_pago)}</span>
           </div>

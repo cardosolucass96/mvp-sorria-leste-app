@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { Cliente, TermoCampoDraft, TermoCampoSource, TermoCampoTipo, TermoDraft, Unidade } from '@/lib/types';
 import { formatarCPF, formatarTelefone, formatarCNPJ, formatarData, formatarDataHora, formatarAgoraDaClinica, formatarDateNaClinica } from '@/lib/utils/formatters';
 import { getOrigemLabel } from '@/lib/constants/origens';
@@ -249,6 +250,9 @@ export function buildTermoContext(cliente: Cliente, overrides: RenderConfig = {}
     base[key] = normalizarValor(valor);
   });
 
+  for (const campo of ['cliente_nome','responsavel_nome','profissional_nome']) {
+    if (base[campo]) base[campo] = nomePessoa(base[campo]);
+  }
   return base;
 }
 

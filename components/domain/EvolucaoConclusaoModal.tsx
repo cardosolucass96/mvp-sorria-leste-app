@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { getClinicDateKey } from '@/lib/time';
 import { beneficiosDaSessao, lerTratamento } from '@/lib/procedimentos/tratamentos';
 
@@ -79,7 +80,7 @@ export default function EvolucaoConclusaoModal({
   const idsIniciaisKey = itemIdsIniciais.join(',');
   const itemInicial = itens.find((item) => itemIdsIniciais.includes(item.id));
   const executorId = itemInicial?.executor_id ?? null;
-  const executorNome = itemInicial?.executor_nome ?? 'Executor não identificado';
+  const executorNome = nomePessoa(itemInicial?.executor_nome) ?? 'Executor não identificado';
   const idsObrigatorios = new Set(itemIdsIniciais);
   const elegiveis = itens.filter((item) => itemElegivel(item) && item.executor_id === executorId);
 

@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { lerTratamento } from '@/lib/procedimentos/tratamentos';
 import { somenteAvulsos } from '@/lib/helpers/avulsosTermo';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
@@ -709,7 +710,7 @@ export default function AtendimentoDetalhePage({
     if (!atendimento) return;
     openConfirm({
       title: 'Arquivar Atendimento',
-      message: `Arquivar o atendimento #${atendimento.id} de ${atendimento.cliente_nome}? O histórico será preservado e ele sairá do fluxo ativo.`,
+      message: `Arquivar o atendimento #${atendimento.id} de ${nomePessoa(atendimento.cliente_nome)}? O histórico será preservado e ele sairá do fluxo ativo.`,
       confirmLabel: 'Arquivar',
       type: 'danger',
       onConfirm: async () => {
@@ -1205,7 +1206,7 @@ export default function AtendimentoDetalhePage({
           <td>${formatarReferenciasPagamentoImpressao(pagamento.alocacoes)}</td>
           <td>-</td>
           <td style="text-align:right;">${formatarMoeda(parseSafeNumber(pagamento.valor_total))}</td>
-          <td>${escapeHtml(pagamento.recebido_por_nome || '-')}</td>
+          <td>${escapeHtml(nomePessoa(pagamento.recebido_por_nome) || '-')}</td>
           <td>${formatarObservacoesPagamentoImpressao(pagamento)}</td>
         </tr>`;
       }
@@ -1219,7 +1220,7 @@ export default function AtendimentoDetalhePage({
             <td>${formatarReferenciasPagamentoImpressao(alocacoes)}</td>
             <td>${escapeHtml(getMetodoPagamentoLabel(forma) || '-')}</td>
             <td style="text-align:right;">${formatarMoeda(parseSafeNumber(forma.valor))}</td>
-            <td>${escapeHtml(pagamento.recebido_por_nome || '-')}</td>
+            <td>${escapeHtml(nomePessoa(pagamento.recebido_por_nome) || '-')}</td>
             <td>${formatarObservacoesPagamentoImpressao({
               observacoes: forma.observacoes || pagamento.observacoes,
               cancelado: forma.cancelado || pagamento.cancelado,
@@ -1327,7 +1328,7 @@ export default function AtendimentoDetalhePage({
           </section>
           <section class="info-card">
             <h2>Dados do cliente</h2>
-            <div class="info-line"><span>Nome</span><strong>${escapeHtml(atendimento.cliente_nome)}</strong></div>
+            <div class="info-line"><span>Nome</span><strong>${escapeHtml(nomePessoa(atendimento.cliente_nome))}</strong></div>
             <div class="info-line"><span>CPF</span><strong>${escapeHtml(formatarCPF(atendimento.cliente_cpf))}</strong></div>
           </section>
         </div>
@@ -1349,7 +1350,7 @@ export default function AtendimentoDetalhePage({
           <div><strong>Status:</strong> ${escapeHtml(STATUS_CONFIG[atendimento.status as AtendimentoStatus]?.label || atendimento.status)}</div>
           <div><strong>Data de abertura:</strong> ${formatarDataHora(atendimento.created_at)}</div>
           <div><strong>Finalizado em:</strong> ${escapeHtml(formatarDataHora(atendimento.finalizado_at))}</div>
-          <div><strong>Cliente:</strong> ${escapeHtml(atendimento.cliente_nome)}</div>
+          <div><strong>Cliente:</strong> ${escapeHtml(nomePessoa(atendimento.cliente_nome))}</div>
           <div><strong>CPF:</strong> ${escapeHtml(formatarCPF(atendimento.cliente_cpf))} <strong>Telefone:</strong> ${escapeHtml(atendimento.cliente_telefone || '-')}</div>
           <div><strong>Email:</strong> ${escapeHtml(atendimento.cliente_email || '-')}</div>
         </div>
@@ -1365,7 +1366,7 @@ export default function AtendimentoDetalhePage({
             </div>
             <div>
               <span></span>
-              <strong>${escapeHtml(atendimento.cliente_nome)}</strong>
+              <strong>${escapeHtml(nomePessoa(atendimento.cliente_nome))}</strong>
             </div>
           </div>
         </footer>
@@ -1547,7 +1548,7 @@ export default function AtendimentoDetalhePage({
     if (avaliadores.some((avaliador) => avaliador.id === atendimento.avaliador_id)) return avaliadores;
 
     return [
-      { id: atendimento.avaliador_id, nome: `${atendimento.avaliador_nome} (atual)`, role: 'avaliador' },
+      { id: atendimento.avaliador_id, nome: `${nomePessoa(atendimento.avaliador_nome)} (atual)`, role: 'avaliador' },
       ...avaliadores,
     ];
   })();
@@ -1557,7 +1558,7 @@ export default function AtendimentoDetalhePage({
     if (vendedores.some((vendedor) => vendedor.id === item.criado_por_id)) return vendedores;
 
     return [
-      { id: item.criado_por_id, nome: `${item.criado_por_nome} (atual)`, role: 'avaliador' },
+      { id: item.criado_por_id, nome: `${nomePessoa(item.criado_por_nome)} (atual)`, role: 'avaliador' },
       ...vendedores,
     ];
   };
@@ -1630,8 +1631,8 @@ export default function AtendimentoDetalhePage({
         ? atendimento.itens.map((item) => `
             <tr>
               <td>${escapeHtml(nomeProcedimentoItem(item))}</td>
-              <td>${escapeHtml(item.criado_por_nome || '-')}</td>
-              <td>${escapeHtml(item.executor_nome || '-')}</td>
+              <td>${escapeHtml(nomePessoa(item.criado_por_nome) || '-')}</td>
+              <td>${escapeHtml(nomePessoa(item.executor_nome) || '-')}</td>
               <td>${escapeHtml(item.status)}</td>
               <td style="text-align:right">${formatarMoeda(parseSafeNumber(item.valor))}</td>
               <td>${escapeHtml(formatarDentes(item.dentes) || item.dente_unico || '-')}</td>
@@ -1757,7 +1758,7 @@ export default function AtendimentoDetalhePage({
     label: string
   ) => {
     if (!podEditarVendedor) {
-      return item.criado_por_nome || '-';
+      return nomePessoa(item.criado_por_nome) || '-';
     }
 
     const emEdicao = trocandoVendedor === key;
@@ -1789,7 +1790,7 @@ export default function AtendimentoDetalhePage({
           </option>
           {vendedoresItem.map((vendedor) => (
             <option key={vendedor.id} value={vendedor.id}>
-              {vendedor.nome}
+              {nomePessoa(vendedor.nome)}
             </option>
           ))}
         </select>
@@ -1807,7 +1808,7 @@ export default function AtendimentoDetalhePage({
         className="text-left hover:text-primary-600 hover:underline transition-colors"
         title={itemIds.length > 1 ? 'Clique para trocar vendedor do grupo' : 'Clique para trocar vendedor'}
       >
-        {item.criado_por_nome || <span className="text-muted italic">Sem vendedor</span>}
+        {nomePessoa(item.criado_por_nome) || <span className="text-muted italic">Sem vendedor</span>}
       </button>
     );
   };
@@ -1915,7 +1916,7 @@ export default function AtendimentoDetalhePage({
           <div className="space-y-3">
             <div>
               <p className="text-sm text-muted">Nome</p>
-              <p className="font-medium">{atendimento.cliente_nome}</p>
+              <p className="font-medium">{nomePessoa(atendimento.cliente_nome)}</p>
             </div>
             {atendimento.cliente_cpf && (
               <div>
@@ -1972,7 +1973,7 @@ export default function AtendimentoDetalhePage({
                     </option>
                     {avaliadoresDisponiveis.map((avaliador) => (
                       <option key={avaliador.id} value={avaliador.id}>
-                        {avaliador.nome}
+                        {nomePessoa(avaliador.nome)}
                       </option>
                     ))}
                   </select>
@@ -1992,7 +1993,7 @@ export default function AtendimentoDetalhePage({
                 </div>
               ) : (
                 <p className="font-medium">
-                  {atendimento.avaliador_nome || 'Não definido'}
+                  {nomePessoa(atendimento.avaliador_nome) || 'Não definido'}
                 </p>
               )}
             </div>
@@ -2005,7 +2006,7 @@ export default function AtendimentoDetalhePage({
                 <p className="text-sm text-muted">Liberado para execução</p>
                 <p className="font-medium">{formatarDataHora(atendimento.liberado_em)}</p>
                 {atendimento.liberado_por_nome && (
-                  <p className="text-xs text-muted">por {atendimento.liberado_por_nome}</p>
+                  <p className="text-xs text-muted">por {nomePessoa(atendimento.liberado_por_nome)}</p>
                 )}
               </div>
             )}
@@ -2166,7 +2167,7 @@ export default function AtendimentoDetalhePage({
                               >
                                 <option value="">Sem executor</option>
                                 {executores.map(ex => (
-                                  <option key={ex.id} value={ex.id}>{ex.nome}</option>
+                                  <option key={ex.id} value={ex.id}>{nomePessoa(ex.nome)}</option>
                                 ))}
                               </select>
                             ) : (
@@ -2175,12 +2176,12 @@ export default function AtendimentoDetalhePage({
                                 className="text-left hover:text-primary-600 hover:underline transition-colors"
                                 title="Clique para trocar executor"
                               >
-                                {item.executor_nome || <span className="text-muted italic">Sem executor</span>}
+                                {nomePessoa(item.executor_nome) || <span className="text-muted italic">Sem executor</span>}
                                 {item.executor_id && item.executor_habilitado === 0 && <span className="block text-warning-700 text-xs">Perfil sem permissão clínica — trocar executor</span>}
                               </button>
                             )
                           ) : (
-                            item.executor_nome || '-'
+                            nomePessoa(item.executor_nome) || '-'
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">{renderValorCell(item)}</td>
@@ -2249,7 +2250,7 @@ export default function AtendimentoDetalhePage({
                               >
                                 <option value="">Sem executor</option>
                                 {executores.map(ex => (
-                                  <option key={ex.id} value={ex.id}>{ex.nome}</option>
+                                  <option key={ex.id} value={ex.id}>{nomePessoa(ex.nome)}</option>
                                 ))}
                               </select>
                             ) : (
@@ -2258,12 +2259,12 @@ export default function AtendimentoDetalhePage({
                                 className="text-left hover:text-primary-600 hover:underline transition-colors"
                                 title="Clique para trocar executor de todo o grupo"
                               >
-                                {primeiro.executor_nome || <span className="text-muted italic">Sem executor</span>}
+                                {nomePessoa(primeiro.executor_nome) || <span className="text-muted italic">Sem executor</span>}
                                 {primeiro.executor_id && primeiro.executor_habilitado === 0 && <span className="block text-warning-700 text-xs">Perfil sem permissão clínica — trocar executor</span>}
                               </button>
                             )
                           ) : (
-                            primeiro.executor_nome || '-'
+                            nomePessoa(primeiro.executor_nome) || '-'
                           )}
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatarMoeda(totalGrupo)}</td>
@@ -2344,7 +2345,7 @@ export default function AtendimentoDetalhePage({
         open={evolucaoAssistida.open}
         onClose={() => setEvolucaoAssistida({ open: false, itemIds: [] })}
         itemIdsIniciais={evolucaoAssistida.itemIds}
-        registradorNome={user?.nome || 'Recepção'}
+        registradorNome={nomePessoa(user?.nome) || 'Recepção'}
         registroAssistido
         itens={atendimento.itens.filter(item => !item.em_orcamento && !item.realizado_em).map((item) => ({
           id: item.id,
@@ -2411,7 +2412,7 @@ export default function AtendimentoDetalhePage({
             })()}
             {atendimento?.status === 'em_execucao' ? (
               <Alert type="info">
-                O acréscimo será vinculado a {user?.nome || 'você'} como venda e execução.
+                O acréscimo será vinculado a {nomePessoa(user?.nome) || 'você'} como venda e execução.
               </Alert>
             ) : (
               <Select
@@ -2419,7 +2420,7 @@ export default function AtendimentoDetalhePage({
                 name="executor"
                 value={execId}
                 onChange={setExecId}
-                options={executores.map(e => ({ value: String(e.id), label: e.nome }))}
+                options={executores.map(e => ({ value: String(e.id), label: nomePessoa(e.nome) }))}
                 placeholder="Definir depois"
               />
             )}
@@ -2478,7 +2479,7 @@ export default function AtendimentoDetalhePage({
         ) : dadosCliente ? (
           <div className="space-y-3">
             {[
-              { label: 'Nome', value: dadosCliente.nome },
+              { label: 'Nome', value: nomePessoa(dadosCliente.nome) },
               { label: 'CPF', value: dadosCliente.cpf },
               { label: 'Telefone', value: dadosCliente.telefone },
               { label: 'Email', value: dadosCliente.email },
@@ -2526,7 +2527,7 @@ export default function AtendimentoDetalhePage({
               name="agExecutor"
               value={agExecId}
               onChange={setAgExecId}
-              options={executores.map(e => ({ value: String(e.id), label: e.nome }))}
+              options={executores.map(e => ({ value: String(e.id), label: nomePessoa(e.nome) }))}
               placeholder="Definir depois"
             />
             <Input

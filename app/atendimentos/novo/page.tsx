@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import RetornosPagos from '@/components/domain/RetornosPagos';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
@@ -484,7 +485,7 @@ function NovoAtendimentoForm() {
           {clienteSelecionado ? (
             <div className="flex items-center justify-between rounded-lg border border-primary/35 bg-primary/10 p-3">
               <div>
-                <p className="font-medium">{clienteSelecionado.nome}</p>
+                <p className="font-medium">{nomePessoa(clienteSelecionado.nome)}</p>
                 <p className="text-sm text-muted">{clienteSelecionado.telefone || 'Sem telefone'}</p>
               </div>
               <Button type="button" variant="ghost" size="sm"
@@ -513,7 +514,7 @@ function NovoAtendimentoForm() {
                       onClick={() => handleSelecionarCliente(c)}
                       className="w-full flex items-center gap-3 p-3 text-left hover:bg-surface-secondary transition-colors">
                       <div className="flex-1">
-                        <p className="font-medium text-sm">{c.nome}</p>
+                        <p className="font-medium text-sm">{nomePessoa(c.nome)}</p>
                         <p className="text-xs text-muted">
                           {[c.cpf && `CPF: ${c.cpf}`, c.telefone && `Tel: ${c.telefone}`].filter(Boolean).join(' • ')}
                         </p>
@@ -531,7 +532,7 @@ function NovoAtendimentoForm() {
         </Card>
 
         {clienteSelecionado && hasRole?.(['admin','atendente']) &&
-          <RetornosPagos key={currentUnidade+'-'+clienteId} cliente={clienteSelecionado.id} nome={clienteSelecionado.nome} planos/>}
+          <RetornosPagos key={currentUnidade+'-'+clienteId} cliente={clienteSelecionado.id} nome={nomePessoa(clienteSelecionado.nome)} planos/>}
         {/* 2 — Categoria (fila) */}
         {categorias.length > 0 && (
           <Card>
@@ -667,7 +668,7 @@ function NovoAtendimentoForm() {
                       name={`executor_id_${index}`}
                       value={item.executorId}
                       onChange={(value) => atualizarProcedimentoSelecionado(index, { executorId: value })}
-                      options={executoresCompativeis.map(u => ({ value: String(u.id), label: u.nome }))}
+                      options={executoresCompativeis.map(u => ({ value: String(u.id), label: nomePessoa(u.nome) }))}
                       placeholder="-- Deixar disponível para qualquer executor --"
                     />
                   </div>
@@ -680,7 +681,7 @@ function NovoAtendimentoForm() {
             <h2 className="text-lg font-semibold mb-1">4. Avaliador</h2>
             <p className="text-sm text-muted mb-3">Pode ser definido depois na fila de avaliação</p>
             <Select label="Avaliador" name="avaliador" value={avaliadorId} onChange={setAvaliadorId}
-              options={avaliadores.map((a) => ({ value: String(a.id), label: a.nome }))}
+              options={avaliadores.map((a) => ({ value: String(a.id), label: nomePessoa(a.nome) }))}
               placeholder="-- Definir depois --"
               hint="Se existir um único avaliador com role primária 'avaliador' na unidade, ele entra como padrão. Caso contrário, o sistema usa quem estiver criando."
             />
@@ -694,7 +695,7 @@ function NovoAtendimentoForm() {
               <div className="py-4 text-center text-sm text-muted">Buscando agendamentos...</div>
             ) : agendamentos.length === 0 ? (
               <div className="py-4 text-center text-sm text-muted">
-                Nenhum agendamento pendente para {clienteSelecionado.nome}.
+                Nenhum agendamento pendente para {nomePessoa(clienteSelecionado.nome)}.
               </div>
             ) : (
               <div className="space-y-2">

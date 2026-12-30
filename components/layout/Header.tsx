@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Image from 'next/image';
 import Link from 'next/link';
@@ -167,7 +168,7 @@ export default function Header() {
         setClientesSugeridos(
           normalized.map((cliente: ClienteSugestao) => ({
             id: cliente.id,
-            nome: cliente.nome,
+            nome: nomePessoa(cliente.nome),
             cpf: cliente.cpf,
             telefone: cliente.telefone,
             email: cliente.email,
@@ -290,7 +291,7 @@ export default function Header() {
                                       onClick={() => handleSelecionarCliente(cliente.id)}
                                       className="w-full rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                                     >
-                                      <p className="font-medium text-foreground">{cliente.nome}</p>
+                                      <p className="font-medium text-foreground">{nomePessoa(cliente.nome)}</p>
                                       {(cliente.cpf || cliente.telefone || cliente.email) && (
                                         <p className="text-xs text-muted-foreground">
                                           {[cliente.cpf, cliente.telefone, cliente.email].filter(Boolean).join(' • ')}
@@ -365,9 +366,9 @@ export default function Header() {
                 <DropdownMenuTrigger
                   className="flex items-center gap-2 rounded-md p-1 transition-colors cursor-pointer outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
-                  <UserAvatar nome={user.nome} className="h-8 w-8" />
+                  <UserAvatar nome={nomePessoa(user.nome)} className="h-8 w-8" />
                   <div className="hidden md:block text-left">
-                    <p className="text-sm font-medium text-foreground leading-tight">{user.nome}</p>
+                    <p className="text-sm font-medium text-foreground leading-tight">{nomePessoa(user.nome)}</p>
                     <p className="text-xs text-muted-foreground leading-tight">
                       {isAdmin && viewMode === 'dentista' ? 'Dentista' : ROLE_LABELS[user.role]}
                     </p>
@@ -379,7 +380,7 @@ export default function Header() {
                   <DropdownMenuGroup className="md:hidden">
                     <DropdownMenuLabel>
                       <div>
-                        <p className="font-medium">{user.nome}</p>
+                        <p className="font-medium">{nomePessoa(user.nome)}</p>
                         <p className="text-xs text-muted-foreground font-normal">
                           {isAdmin && viewMode === 'dentista' ? 'Dentista' : ROLE_LABELS[user.role]}
                         </p>

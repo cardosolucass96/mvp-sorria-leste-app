@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useMemo } from 'react';
 import { ptBR } from 'date-fns/locale';
@@ -173,8 +174,8 @@ export default function AgendaCalendario<T extends AgendamentoMinimal>({
           timeLabel,
           hasExplicitTime: hasAgendaExplicitTime(agendamento.data_agendada),
           clienteId: agendamento.cliente_id,
-          clienteNome: agendamento.cliente_nome,
-          firstName: getFirstName(agendamento.cliente_nome),
+          clienteNome: nomePessoa(agendamento.cliente_nome),
+          firstName: getFirstName(nomePessoa(agendamento.cliente_nome)),
           statusDom: agendamento.status,
           total: 1,
           items: [agendamento],

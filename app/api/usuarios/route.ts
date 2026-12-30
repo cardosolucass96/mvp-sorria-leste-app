@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, batch } from '@/lib/db';
@@ -263,7 +264,7 @@ export const POST = withRole(['admin'], async (request: NextRequest) => {
     const resultados = await batch([
       {
         sql: 'INSERT INTO usuarios (nome, email, role, valor_diaria, senha, cro) VALUES (?, ?, ?, ?, ?, ?)',
-        params: [nome.trim(), emailNormalizado, primariaParaColuna, valorDiariaNum, senhaHash, cro],
+        params: [nomePessoa(nome), emailNormalizado, primariaParaColuna, valorDiariaNum, senhaHash, cro],
       },
       ...idsToAssign.map((uid: number) => ({
         sql: 'INSERT OR IGNORE INTO usuario_unidades (usuario_id, unidade_id) VALUES ((SELECT id FROM usuarios WHERE email = ?), ?)',

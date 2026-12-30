@@ -202,17 +202,17 @@ describe('POST /api/usuarios', () => {
     setLastInsertId(13);
     mockQueryResponse('select id from usuarios where email', []);
     mockQueryResponse('from usuarios where id', [{
-      id: 13, nome: 'Trimmed', email: 'trim@test.com', role: 'avaliador', ativo: 1, created_at: '2025-03-20',
+      id: 13, nome: 'José da Silva', email: 'trim@test.com', role: 'avaliador', ativo: 1, created_at: '2025-03-20',
     }]);
 
     await callRoute(createUsuario, '/api/usuarios', {
       method: 'POST',
-      body: { nome: '  Trimmed  ', email: 'trim@test.com', role: 'avaliador', cro:'CE 12345' },
+      body: { nome: '  jOSÉ   DA silva  ', email: 'trim@test.com', role: 'avaliador', cro:'CE 12345' },
     });
 
     const queries = getExecutedQueries();
     const insertQuery = queries.find(q => q.sql.includes('INSERT INTO usuarios'));
-    expect(insertQuery!.params[0]).toBe('Trimmed');
+    expect(insertQuery!.params[0]).toBe('José da Silva');
   });
 
   it('nunca retorna campo senha no response', async () => {

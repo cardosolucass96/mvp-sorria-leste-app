@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Link from 'next/link';
 import { formatarDataHora, formatarMoeda } from '@/lib/utils/formatters';
@@ -50,7 +51,7 @@ export default function AbaPagamentos({ pagamentos, movimentacoes }: AbaPagament
                         Atend. #{p.atendimento_id}
                       </Link>
                       <span>{formatarDataHora(p.created_at)}</span>
-                      {p.recebido_por_nome && <span>Por: {p.recebido_por_nome}</span>}
+                      {p.recebido_por_nome && <span>Por: {nomePessoa(p.recebido_por_nome)}</span>}
                     </div>
                   </div>
                   <div className="text-right shrink-0">

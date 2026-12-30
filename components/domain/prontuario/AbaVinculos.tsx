@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Link from 'next/link';
 import { Users } from 'lucide-react';
@@ -26,7 +27,7 @@ export default function AbaVinculos({ vinculos }: AbaVinculosProps) {
             href={`/clientes/${v.outro_cliente_id}`}
             className="font-medium text-primary-600 hover:underline text-sm"
           >
-            {v.outro_cliente_nome}
+            {nomePessoa(v.outro_cliente_nome)}
           </Link>
           <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 text-xs text-muted">
             {v.outro_cliente_cpf && <span>CPF: {v.outro_cliente_cpf}</span>}

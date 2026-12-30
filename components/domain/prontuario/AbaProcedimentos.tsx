@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Link from 'next/link';
 import { StatusBadge } from '@/components/domain';
@@ -33,7 +34,7 @@ export default function AbaProcedimentos({ procedimentos }: AbaProcedimentosProp
                   >
                     Atend. #{p.atendimento_id}
                   </Link>
-                  {p.executor_nome && <span>Executor: {p.executor_nome}</span>}
+                  {p.executor_nome && <span>Executor: {nomePessoa(p.executor_nome)}</span>}
                   <span>{formatarData(p.created_at)}</span>
                 </div>
                 {dentes.length > 0 && (

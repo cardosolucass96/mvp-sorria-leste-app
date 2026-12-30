@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -59,7 +60,7 @@ export default function AgendaOrto({busca,ocupado,chegar}:{
           {linhas.filter(l=>l.dia.startsWith(filtro)).map(({p,idx,dia})=>
             <div key={p.raiz+'-'+idx} className="flex flex-wrap gap-3 items-center py-3 text-sm">
               <time dateTime={dia} className="tabular-nums">{dia.split('-').reverse().join('/')}</time>
-              <div className="flex-1 min-w-48"><strong>{p.cliente}</strong>
+              <div className="flex-1 min-w-48"><strong>{nomePessoa(p.cliente)}</strong>
                 <p className="text-muted-foreground">{p.plano} · Quitado · #{p.atendimento_id}</p>
                 {!!p.previsoes?.[idx]?.beneficios.length && <p className="text-primary">{p.previsoes[idx].beneficios.join(' · ')}</p>}
               </div>

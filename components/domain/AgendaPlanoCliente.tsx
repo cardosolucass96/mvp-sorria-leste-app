@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Button, Modal } from '@/components/ui';
@@ -84,7 +85,7 @@ export default function AgendaPlanoCliente({planos,erro,atualizar,admin=false,re
     {ativo && <ManutencaoOrto p={ativo} fechar={()=>setAtivo(undefined)} salvo={concluir}/>}
     {cancelar && <Modal isOpen title="Desfazer chegada" onClose={()=>{if(!ocupado)setCancelar(undefined);}}>
       <div className="space-y-4">
-        <strong>{cancelar.cliente} · Atendimento #{cancelar.visita}</strong>
+        <strong>{nomePessoa(cancelar.cliente)} · Atendimento #{cancelar.visita}</strong>
         <p>Arquivar a visita e retirar a manutenção da fila? A compra, o saldo e as previsões serão mantidos.</p>
         {mensagem && <Alert type="error">{mensagem}</Alert>}
         <Button variant="danger" loading={ocupado} onClick={desfazer}>Arquivar visita e manter previsão</Button>

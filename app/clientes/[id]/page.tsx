@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import ConciliarProtese from '@/components/domain/ConciliarProtese';
 import RetornosPagos from '@/components/domain/RetornosPagos';
 import { idadeNoTermo, lerResponsavel, erroResponsavel } from '@/lib/helpers/responsavelTermo';
@@ -656,7 +657,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
           tamanho: a.tamanho,
           created_at: a.created_at,
           origem: 'cliente',
-          usuarioNome: a.usuario_nome || null,
+          usuarioNome: nomePessoa(a.usuario_nome) || null,
           descricao: a.descricao || null,
         })));
       }
@@ -680,7 +681,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                 atendimentoId: prontuario?.atendimento_id,
                 procedimentoNome: prontuario?.procedimento_nome_item ?? prontuario?.procedimento_nome,
                 etapaLabel: prontuario?.etapa_label_item ?? prontuario?.etapa_label ?? null,
-                usuarioNome: anexo.usuario_nome || null,
+                usuarioNome: nomePessoa(anexo.usuario_nome) || null,
                 descricao: anexo.descricao || null,
               };
             });
@@ -963,7 +964,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     if (temAtendimentos) {
       openConfirm({
         title: 'Não é possível excluir',
-        message: `O cliente "${cliente?.nome}" possui ${ficha?.atendimentos.length} atendimento(s) vinculado(s). Não é possível excluir clientes com atendimentos.`,
+        message: `O cliente "${nomePessoa(cliente?.nome)}" possui ${ficha?.atendimentos.length} atendimento(s) vinculado(s). Não é possível excluir clientes com atendimentos.`,
         confirmLabel: 'Entendi',
         type: 'warning',
         onConfirm: async () => {
@@ -974,7 +975,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
     }
     openConfirm({
       title: 'Excluir Cliente',
-      message: `Deseja excluir o cliente "${cliente?.nome}"? Esta ação não pode ser desfeita.`,
+      message: `Deseja excluir o cliente "${nomePessoa(cliente?.nome)}"? Esta ação não pode ser desfeita.`,
       confirmLabel: 'Excluir',
       type: 'danger',
       onConfirm: async () => {
@@ -1202,7 +1203,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       <html>
         <head>
           <meta charset=\"utf-8\" />
-          <title>${escapeHtml(tituloDocumento)} - ${escapeHtml(cliente.nome)}</title>
+          <title>${escapeHtml(tituloDocumento)} - ${escapeHtml(nomePessoa(cliente.nome))}</title>
           <style>
             ${PRINT_STYLE_TOKENS_CLIENT_HEADER}
             body { font-family: Arial, Helvetica, sans-serif; padding: 16px; color: var(--sorria-ink); font-size: 12px; background: var(--sorria-surface); }
@@ -1237,7 +1238,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               </div>
               <div><strong>${escapeHtml(contadorLabel)}:</strong> ${escapeHtml(contadorValor)}</div>
             </div>
-            <div><strong>Cliente:</strong> ${escapeHtml(cliente.nome)}</div>
+            <div><strong>Cliente:</strong> ${escapeHtml(nomePessoa(cliente.nome))}</div>
             <div><strong>CPF:</strong> ${escapeHtml(formatarCPF(cliente.cpf))} <strong>Telefone:</strong> ${escapeHtml(formatarTelefone(cliente.telefone))}</div>
             <div><strong>Email:</strong> ${escapeHtml(cliente.email || '-')} <strong>Plano:</strong> ${escapeHtml(cliente.plano_odontologico || '-')}</div>
             <div><strong>Sexo:</strong> ${escapeHtml(cliente.sexo ? cliente.sexo.charAt(0).toUpperCase() + cliente.sexo.slice(1) : '-')} <strong>Data nascimento:</strong> ${escapeHtml(cliente.data_nascimento ? formatarData(cliente.data_nascimento) : '-')}</div>
@@ -1347,7 +1348,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
       <html>
         <head>
           <meta charset="utf-8" />
-          <title>Recibo de Pagamento - ${escapeHtml(cliente.nome)}</title>
+          <title>Recibo de Pagamento - ${escapeHtml(nomePessoa(cliente.nome))}</title>
           <style>
             ${PRINT_STYLE_TOKENS_BASE}
             @page { size: A4; margin: 12mm; }
@@ -1428,7 +1429,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               </section>
               <section class="info-card">
                 <h2>Dados do cliente</h2>
-                <div class="info-line"><span>Nome</span><strong>${escapeHtml(cliente.nome)}</strong></div>
+                <div class="info-line"><span>Nome</span><strong>${escapeHtml(nomePessoa(cliente.nome))}</strong></div>
                 <div class="info-line"><span>CPF</span><strong>${escapeHtml(formatarCPF(cliente.cpf))}</strong></div>
               </section>
             </div>
@@ -1455,7 +1456,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                 </div>
                 <div>
                   <span></span>
-                  <strong>${escapeHtml(cliente.nome)}</strong>
+                  <strong>${escapeHtml(nomePessoa(cliente.nome))}</strong>
                 </div>
               </div>
             </footer>
@@ -1488,7 +1489,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
         ? itens.map((item) => `
             <tr>
               <td>${escapeHtml(item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome)}</td>
-              <td>${escapeHtml(item.executor_nome || '-')}</td>
+              <td>${escapeHtml(nomePessoa(item.executor_nome) || '-')}</td>
               <td>${escapeHtml(item.status)}</td>
               <td style=\"text-align:right\">${formatarMoeda(parseSafeNumber(item.valor))}</td>
               <td style=\"text-align:right\">${formatarMoeda(parseSafeNumber(item.valor_pago))}</td>
@@ -1510,7 +1511,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
             <td>${formatMetodo(pagamento)}</td>
             <td style=\"text-align:right;\">${formatarMoeda(parseSafeNumber(pagamento.valor))}</td>
             <td style=\"text-align:right;\">${pagamento.cancelado ? 'Cancelado' : 'Ativo'}</td>
-            <td>${escapeHtml(pagamento.recebido_por_nome || '-')}</td>
+            <td>${escapeHtml(nomePessoa(pagamento.recebido_por_nome) || '-')}</td>
             <td>${escapeHtml(pagamento.observacoes || '-')}</td>
           </tr>
         `).join('')
@@ -1537,13 +1538,13 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
             )).join(', ');
             const executores = [...new Set(
               itens
-                .map((procedimento) => procedimento.executor_nome)
+                .map((procedimento) => nomePessoa(procedimento.executor_nome))
                 .filter((nome): nome is string => Boolean(nome))
             )].join(', ');
             const linhas = [
               `<strong>${escapeHtml(itens.length > 1 ? `Evolução com ${itens.length} procedimentos` : procedimentos)}</strong>`,
               `Procedimentos: ${escapeHtml(procedimentos)}`,
-              `Executor responsável: ${escapeHtml(executores || item.executor_nome || '-')}`,
+              `Executor responsável: ${escapeHtml(executores || nomePessoa(item.executor_nome) || '-')}`,
               `Registrado por: ${escapeHtml(item.prontuario_autor || '-')} em ${escapeHtml(formatarDataHora(item.prontuario_data || item.concluido_at))}`,
               item.prontuario_descricao ? `Descrição: ${escapeHtml(item.prontuario_descricao)}` : null,
               item.prontuario_observacoes ? `Observações: ${escapeHtml(item.prontuario_observacoes)}` : null,
@@ -1565,7 +1566,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
           <div style=\"margin: 8px 0 12px;\">
             <div><strong>Data:</strong> ${formatarDataHora(atendimento.created_at)}</div>
             <div><strong>Status:</strong> ${escapeHtml(atendimento.status)}</div>
-            <div><strong>Avaliador:</strong> ${escapeHtml(atendimento.avaliador_nome || '-')}</div>
+            <div><strong>Avaliador:</strong> ${escapeHtml(nomePessoa(atendimento.avaliador_nome) || '-')}</div>
             <div><strong>Total:</strong> ${formatarMoeda(parseSafeNumber(atendimento.total))}</div>
             <div><strong>Pago:</strong> ${formatarMoeda(parseSafeNumber(atendimento.total_pago))}</div>
           </div>
@@ -1700,7 +1701,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
           <td>${formatarReferenciasPagamento(pagamento.id)}</td>
           <td>${formatMetodo(pagamento)}</td>
           <td style=\"text-align:right;\">${formatarMoeda(parseSafeNumber(pagamento.valor))}</td>
-          <td>${escapeHtml(pagamento.recebido_por_nome || '-')}</td>
+          <td>${escapeHtml(nomePessoa(pagamento.recebido_por_nome) || '-')}</td>
           <td>${escapeHtml(detalhesObservacao.join(' | ') || '-')}</td>
         </tr>
       `;
@@ -1929,7 +1930,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
   const handleRemoveVinculo = (vinculo: VinculoCliente) => {
     openConfirm({
       title: 'Remover Vínculo',
-      message: `Deseja remover o vínculo com "${vinculo.outro_cliente_nome}"?`,
+      message: `Deseja remover o vínculo com "${nomePessoa(vinculo.outro_cliente_nome)}"?`,
       confirmLabel: 'Remover',
       type: 'danger',
       onConfirm: async () => {
@@ -2030,12 +2031,12 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
   return (
     <div className="space-y-6">
       <PageHeader
-        title={cliente.nome}
+        title={nomePessoa(cliente.nome)}
         icon={<User className="w-7 h-7" />}
         description={`Cadastrado em ${formatarData(cliente.created_at)} • Total gasto: ${formatarMoeda(totalGasto)}`}
         breadcrumb={[
           { label: 'Clientes', href: '/clientes' },
-          { label: cliente.nome },
+          { label: nomePessoa(cliente.nome) },
         ]}
         actions={
           !isEditing ? (
@@ -2069,7 +2070,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
           {isEditing ? (
             <ClienteForm
               initialData={{
-                nome: cliente.nome || '',
+                nome: nomePessoa(cliente.nome) || '',
                 cpf: cliente.cpf || '',
                 telefone: cliente.telefone || '',
                 email: cliente.email || '',
@@ -2091,7 +2092,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               <div>
                 <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Dados Pessoais</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div><p className="text-xs text-muted">Nome Completo</p><p className="font-medium">{cliente.nome}</p></div>
+                  <div><p className="text-xs text-muted">Nome Completo</p><p className="font-medium">{nomePessoa(cliente.nome)}</p></div>
                   <div><p className="text-xs text-muted">CPF</p><p className="font-medium">{cliente.cpf ? formatarCPF(cliente.cpf) : '-'}</p></div>
                   <div>
                     <p className="text-xs text-muted">Data de Nascimento</p>
@@ -2199,8 +2200,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                         )}
                         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
                           <span>Vencimento: {formatarDataHora(followup.vencimento_em)}</span>
-                          <span>Responsável: {followup.responsavel_usuario_nome}</span>
-                          <span>Criado por: {followup.criado_por_nome}</span>
+                          <span>Responsável: {nomePessoa(followup.responsavel_usuario_nome)}</span>
+                          <span>Criado por: {nomePessoa(followup.criado_por_nome)}</span>
                           {followup.concluida_em && <span>Concluído em: {formatarDataHora(followup.concluida_em)}</span>}
                         </div>
                         {followup.nota_conclusao && (
@@ -2271,7 +2272,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     <td className="px-4 py-3 font-medium">#{a.id}</td>
                     <td className="px-4 py-3 text-sm text-muted">{formatarDataHora(a.created_at)}</td>
                     <td className="px-4 py-3"><StatusBadge type="atendimento" status={a.status} /></td>
-                    <td className="px-4 py-3 text-sm">{a.avaliador_nome || '-'}</td>
+                    <td className="px-4 py-3 text-sm">{nomePessoa(a.avaliador_nome) || '-'}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatarMoeda(a.total ?? 0)}</td>
                     <td className="px-4 py-3 text-right text-success-600 font-medium">{formatarMoeda(a.total_pago ?? 0)}</td>
                     <td className="px-4 py-3 text-right">
@@ -2358,7 +2359,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                                 #{grupo.atendimento_id}
                               </Link>
                             </span>
-                            <span>Executor: {grupo.executor_nome || itemPrincipal.executor_nome || '-'}</span>
+                            <span>Executor: {nomePessoa(grupo.executor_nome) || nomePessoa(itemPrincipal.executor_nome) || '-'}</span>
                             <span>Pago: <span className="font-medium text-foreground">{formatarMoeda(grupo.total_pago)}</span></span>
                             <span>Total: <span className="font-medium text-foreground">{formatarMoeda(grupo.total_valor)}</span></span>
                           </div>
@@ -2439,8 +2440,8 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                                       <p className="mt-1 text-xs text-muted line-clamp-2">{item.observacoes}</p>
                                     )}
                                   </td>
-                                  <td className="px-4 py-3 text-sm">{item.criado_por_nome || '-'}</td>
-                                  <td className="px-4 py-3 text-sm">{item.executor_nome || '-'}</td>
+                                  <td className="px-4 py-3 text-sm">{nomePessoa(item.criado_por_nome) || '-'}</td>
+                                  <td className="px-4 py-3 text-sm">{nomePessoa(item.executor_nome) || '-'}</td>
                                   <td className="px-4 py-3 text-right font-medium">{formatarMoeda(item.valor)}</td>
                                   <td className="px-4 py-3 text-right font-medium">{formatarMoeda(item.valor_pago)}</td>
                                   <td className="px-4 py-3 text-center">
@@ -2565,7 +2566,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                       <td className={`px-4 py-3 text-right font-medium ${p.cancelado ? 'text-muted-foreground line-through' : 'text-success-600 dark:text-success-300'}`}>
                         {formatarMoeda(p.valor)}
                       </td>
-                      <td className="px-4 py-3 text-sm">{p.recebido_por_nome || '-'}</td>
+                      <td className="px-4 py-3 text-sm">{nomePessoa(p.recebido_por_nome) || '-'}</td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex flex-wrap justify-end gap-x-3 gap-y-2">
                           <button onClick={() => setModalPagamento(p)} className="text-sm text-info-600 hover:text-info-800">Ver →</button>
@@ -2640,7 +2641,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               <Plus className="w-4 h-4 mr-1.5" /> Novo Agendamento
             </Button>
           </div>
-          {hasRole(['admin','atendente']) && <RetornosPagos key={currentUnidade+'-'+id} cliente={Number(id)} nome={cliente.nome}/>}
+          {hasRole(['admin','atendente']) && <RetornosPagos key={currentUnidade+'-'+id} cliente={Number(id)} nome={nomePessoa(cliente.nome)}/>}
           <AgendaPlanoCliente key={id+'-'+currentUnidade} {...agendaPlano} admin={hasRole(['admin'])}
             recarregar={()=>{void Promise.allSettled([carregarFicha(),carregarAgendamentos(),carregarFollowups()]);}}/>
           {!agendamentos.length ? agendaPlano.planos.length || agendaPlano.erro ? null : (
@@ -2674,7 +2675,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                           <p className="text-xs text-muted mt-1 line-clamp-2">{agendamento.observacoes}</p>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-sm">{agendamento.executor_nome || '-'}</td>
+                      <td className="px-4 py-3 text-sm">{nomePessoa(agendamento.executor_nome) || '-'}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${statusConfig.bgCor} ${statusConfig.cor}`}>
                           {statusConfig.label}
@@ -2740,7 +2741,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                           : item.etapa_label ? `${item.procedimento_nome} — ${item.etapa_label}` : item.procedimento_nome}
                       </h3>
                       <div className="flex flex-wrap gap-3 mt-1 text-sm text-muted">
-                        {!isEvolucaoAgrupada && item.executor_nome && <span>Executor responsável: <span className="text-foreground">{item.executor_nome}</span></span>}
+                        {!isEvolucaoAgrupada && item.executor_nome && <span>Executor responsável: <span className="text-foreground">{nomePessoa(item.executor_nome)}</span></span>}
                         {!isEvolucaoAgrupada && dentes && <span>Dentes: <span className="text-foreground">{dentes}</span></span>}
                         {!isEvolucaoAgrupada && item.quantidade > 1 && <span>Qtd: <span className="text-foreground">{item.quantidade}</span></span>}
                         <Link href={`/atendimentos/${item.atendimento_id}`} className="text-info-600 hover:text-info-800">
@@ -2772,7 +2773,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                                   : procedimento.procedimento_nome}
                               </p>
                               <p>
-                                {procedimento.executor_nome && `Executor responsável: ${procedimento.executor_nome}`}
+                                {procedimento.executor_nome && `Executor responsável: ${nomePessoa(procedimento.executor_nome)}`}
                                 {dentesItem && ` · Dentes: ${dentesItem}`}
                                 {procedimento.concluido_at && ` · Concluído em ${formatarDataHora(procedimento.concluido_at)}`}
                               </p>
@@ -2877,7 +2878,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                           )}
                         </div>
                         <p className="text-sm text-muted">
-                          Signatário: <span className="text-foreground">{termoDigital.signatario_nome}</span>
+                          Signatário: <span className="text-foreground">{nomePessoa(termoDigital.signatario_nome)}</span>
                         </p>
                         <p className="text-xs text-muted">
                           Criado em {formatarDataHora(termoDigital.created_at)}
@@ -3086,7 +3087,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                 <div key={v.id} className="flex items-start justify-between gap-4 rounded-lg border border-border p-4 hover:bg-surface-secondary">
                   <div className="flex-1 min-w-0">
                     <Link href={`/clientes/${v.outro_cliente_id}`} className="font-medium text-info-600 hover:text-info-800 hover:underline">
-                      {v.outro_cliente_nome}
+                      {nomePessoa(v.outro_cliente_nome)}
                     </Link>
                     <div className="flex flex-wrap gap-3 mt-0.5 text-xs text-muted">
                       {v.outro_cliente_cpf && <span>CPF: {v.outro_cliente_cpf}</span>}
@@ -3146,9 +3147,9 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     <button
                       key={c.id}
                       className="w-full px-3 py-2 text-left text-sm hover:bg-surface-secondary"
-                      onClick={() => { setVinculoClienteSelecionado(c); setVinculoBusca(c.nome); setVinculoBuscaResultados([]); }}
+                      onClick={() => { setVinculoClienteSelecionado(c); setVinculoBusca(nomePessoa(c.nome)); setVinculoBuscaResultados([]); }}
                     >
-                      <span className="font-medium">{c.nome}</span>
+                      <span className="font-medium">{nomePessoa(c.nome)}</span>
                       {c.cpf && <span className="text-muted ml-2">{c.cpf}</span>}
                       {c.telefone && <span className="text-muted ml-2">{c.telefone}</span>}
                     </button>
@@ -3157,7 +3158,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               )}
               {vinculoClienteSelecionado && (
                 <div className="tone-primary mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-sm">
-                  <span className="font-medium text-foreground">{vinculoClienteSelecionado.nome}</span>
+                  <span className="font-medium text-foreground">{nomePessoa(vinculoClienteSelecionado.nome)}</span>
                   <button onClick={() => { setVinculoClienteSelecionado(null); setVinculoBusca(''); }} className="ml-auto text-primary hover:text-primary/80 text-xs">Trocar</button>
                 </div>
               )}
@@ -3239,7 +3240,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
 
             {modalProntuario.prontuario && (
               <p className="text-xs text-muted">
-                Registrado por {modalProntuario.prontuario.usuario_nome} em {formatarDataHora(modalProntuario.prontuario.created_at)}.
+                Registrado por {nomePessoa(modalProntuario.prontuario.usuario_nome)} em {formatarDataHora(modalProntuario.prontuario.created_at)}.
               </p>
             )}
           </div>
@@ -3283,13 +3284,13 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               {modalProcedimento.executor_nome && (
                 <div>
                   <p className="text-xs text-muted uppercase tracking-wide">Executor</p>
-                  <p className="font-medium">{modalProcedimento.executor_nome}</p>
+                  <p className="font-medium">{nomePessoa(modalProcedimento.executor_nome)}</p>
                 </div>
               )}
               {modalProcedimento.criado_por_nome && (
                 <div>
                   <p className="text-xs text-muted uppercase tracking-wide">Vendido por</p>
-                  <p className="font-medium">{modalProcedimento.criado_por_nome}</p>
+                  <p className="font-medium">{nomePessoa(modalProcedimento.criado_por_nome)}</p>
                 </div>
               )}
               {modalProcedimento.quantidade > 1 && (
@@ -3379,7 +3380,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
               {modalPagamento.recebido_por_nome && (
                 <div>
                   <p className="text-xs text-muted uppercase tracking-wide">Recebido por</p>
-                  <p className="font-medium">{modalPagamento.recebido_por_nome}</p>
+                  <p className="font-medium">{nomePessoa(modalPagamento.recebido_por_nome)}</p>
                 </div>
               )}
               <div>
@@ -3533,7 +3534,7 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                       setTermoPlaceholders(prev=>Object.fromEntries(Object.entries(prev).filter(([k])=>!['profissional_nome','profissional_cro'].includes(k))));
                     }}>
                     <option value="">Selecione...</option>
-                    {dentistas.map(d=><option key={d.id} disabled={!d.cro} value={d.id}>{d.nome} · {d.cro || 'CRO pendente'}</option>)}
+                    {dentistas.map(d=><option key={d.id} disabled={!d.cro} value={d.id}>{nomePessoa(d.nome)} · {d.cro || 'CRO pendente'}</option>)}
                   </select>
                 </label>
                 <label className="text-sm font-medium">CRO do profissional
@@ -3733,10 +3734,10 @@ export default function ClienteDetalhePage({ params }: { params: Promise<{ id: s
                     {transferResultados.map((c) => (
                       <button
                         key={c.id}
-                        onClick={() => { setTransferenciaDestinoId(c.id); setTransferenciaDestinoNome(c.nome); setTransferBusca(''); setTransferResultados([]); }}
+                        onClick={() => { setTransferenciaDestinoId(c.id); setTransferenciaDestinoNome(nomePessoa(c.nome)); setTransferBusca(''); setTransferResultados([]); }}
                         className="w-full px-3 py-2 text-left text-sm hover:bg-accent/40"
                       >
-                        {c.nome}
+                        {nomePessoa(c.nome)}
                         {c.cpf && <span className="text-muted ml-2">({c.cpf})</span>}
                       </button>
                     ))}

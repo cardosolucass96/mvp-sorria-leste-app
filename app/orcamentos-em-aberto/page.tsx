@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -167,7 +168,7 @@ export default function OrcamentosEmAbertoPage() {
           }
 
           const tokens = [
-            item.cliente_nome,
+            nomePessoa(item.cliente_nome),
             procedimento.procedimento_nome,
             procedimento.etapa_label,
             procedimento.dentes_labels.join(' '),
@@ -406,7 +407,7 @@ export default function OrcamentosEmAbertoPage() {
               <div className="flex flex-col gap-4 border-b border-border p-5 lg:flex-row lg:items-start lg:justify-between">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold text-foreground">{item.cliente_nome}</h2>
+                    <h2 className="text-lg font-semibold text-foreground">{nomePessoa(item.cliente_nome)}</h2>
                     <Badge color="orange">#{item.atendimento_id}</Badge>
                     <Badge color="gray">{item.procedimentos.length} procedimento(s)</Badge>
                   </div>

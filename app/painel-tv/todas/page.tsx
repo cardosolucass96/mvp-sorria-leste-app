@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Image from 'next/image';
 import Link from 'next/link';
@@ -265,7 +266,7 @@ export default function PainelTvTodasPage() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <h3 className="text-2xl font-black leading-tight">{paciente.cliente_nome}</h3>
+                            <h3 className="text-2xl font-black leading-tight">{nomePessoa(paciente.cliente_nome)}</h3>
                             <p className="mt-2 inline-flex items-center gap-2 text-sm uppercase tracking-[0.2em] text-muted-foreground">
                               <Clock3 className="h-4 w-4" />
                               {formatarHorario(paciente.entrou_na_fila_em)}
@@ -289,7 +290,7 @@ export default function PainelTvTodasPage() {
                               Doutor
                             </p>
                             <p className="mt-2 text-lg font-bold leading-tight">
-                              {paciente.doutores.length > 0 ? paciente.doutores.join(', ') : 'Ainda não definido'}
+                              {paciente.doutores.length > 0 ? paciente.doutores.map(nome=>nomePessoa(nome)).join(', ') : 'Ainda não definido'}
                             </p>
                           </div>
 

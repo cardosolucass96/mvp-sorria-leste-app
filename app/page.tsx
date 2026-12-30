@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -135,7 +136,7 @@ export default function Home() {
             Painel Administrativo
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Olá, {user?.nome?.split(' ')[0]}! O que merece atenção na operação de hoje.
+            Olá, {nomePessoa(user?.nome)?.split(' ')[0]}! O que merece atenção na operação de hoje.
           </p>
         </div>
 
@@ -267,7 +268,7 @@ export default function Home() {
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-foreground">
-            Olá, {user?.nome?.split(' ')[0]}!
+            Olá, {nomePessoa(user?.nome)?.split(' ')[0]}!
           </h1>
           <p className="mt-2 text-muted-foreground">
             Área de Recepção — prioridades do dia e próximos atendimentos.
@@ -361,7 +362,7 @@ export default function Home() {
             Área do Avaliador
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Olá, Dr(a). {user?.nome?.split(' ')[0]}! O que precisa da sua avaliação agora.
+            Olá, Dr(a). {nomePessoa(user?.nome)?.split(' ')[0]}! O que precisa da sua avaliação agora.
           </p>
         </div>
 
@@ -442,7 +443,7 @@ export default function Home() {
             {isDentista ? 'Área do Dentista' : 'Área do Executor'}
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Olá, Dr(a). {user?.nome?.split(' ')[0]}! Foque no que já está com você e no que ainda pode assumir.
+            Olá, Dr(a). {nomePessoa(user?.nome)?.split(' ')[0]}! Foque no que já está com você e no que ainda pode assumir.
           </p>
         </div>
 

@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useState, useEffect, useRef, use } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -542,12 +543,12 @@ export default function AvaliacaoDetalhePage({
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <PageHeader
-        title={atendimento.cliente_nome}
+        title={nomePessoa(atendimento.cliente_nome)}
         icon={<Search className="h-6 w-6" />}
         description={`Avaliação · Atendimento #${atendimento.id}`}
         breadcrumb={[
           { label: 'Avaliações', href: '/avaliacao' },
-          { label: atendimento.cliente_nome },
+          { label: nomePessoa(atendimento.cliente_nome) },
         ]}
       />
 
@@ -649,7 +650,7 @@ export default function AvaliacaoDetalhePage({
             value={executorId}
             disabled={formularioBloqueado}
             onChange={(value) => setExecutorId(value)}
-            options={executores.map((exec) => ({ value: String(exec.id), label: exec.nome }))}
+            options={executores.map((exec) => ({ value: String(exec.id), label: nomePessoa(exec.nome) }))}
             placeholder="Definir depois"
           />
 
@@ -777,7 +778,7 @@ export default function AvaliacaoDetalhePage({
                       <p className="text-xs text-muted-foreground mt-1">{item.observacoes}</p>
                     )}
                     {item.criado_por_nome && (
-                      <p className="text-xs text-muted-foreground mt-0.5">Vendedor: {item.criado_por_nome}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Vendedor: {nomePessoa(item.criado_por_nome)}</p>
                     )}
                   </div>
 
@@ -844,7 +845,7 @@ export default function AvaliacaoDetalhePage({
                     <option value="">Executor: não definido</option>
                     {executores.map((exec) => (
                       <option key={exec.id} value={exec.id}>
-                        {exec.nome}
+                        {nomePessoa(exec.nome)}
                       </option>
                     ))}
                   </select>
@@ -886,7 +887,7 @@ export default function AvaliacaoDetalhePage({
                             )}
                             <div className="p-2">
                               <p className="font-medium text-xs truncate">{anexo.nome_arquivo}</p>
-                              <p className="text-xs text-muted-foreground">{anexo.usuario_nome}</p>
+                              <p className="text-xs text-muted-foreground">{nomePessoa(anexo.usuario_nome)}</p>
                               <p className="text-xs text-muted-foreground">{(anexo.tamanho / 1024 / 1024).toFixed(2)} MB</p>
                               {anexo.descricao && (
                                 <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{anexo.descricao}</p>

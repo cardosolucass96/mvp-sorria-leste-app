@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -296,7 +297,7 @@ export default function DashboardAdminPage() {
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Realização</th><th>Procedimento</th><th>Dentista</th><th className="text-right">Quantidade</th></tr></thead>
                 <tbody>{data.producaoClinica.map((r,i)=><tr key={i} className="border-t border-border">
-                  <td className="py-2 pr-3">{r.dia?.split('-').reverse().join('/')}</td><td>{r.procedimento}</td><td>{r.dentista}</td><td className="text-right">{r.quantidade}</td>
+                  <td className="py-2 pr-3">{r.dia?.split('-').reverse().join('/')}</td><td>{r.procedimento}</td><td>{nomePessoa(r.dentista)}</td><td className="text-right">{r.quantidade}</td>
                 </tr>)}</tbody>
               </table>
             </div> : <p className="text-sm text-muted-foreground">Nenhum procedimento realizado no período.</p>}
@@ -448,7 +449,7 @@ export default function DashboardAdminPage() {
                         }`}>
                         {idx + 1}
                       </span>
-                      <span className="flex-1 font-medium text-foreground">{v.nome}</span>
+                      <span className="flex-1 font-medium text-foreground">{nomePessoa(v.nome)}</span>
                       <span className="text-success-600 font-semibold">{formatCurrency(v.total)}</span>
                     </div>
                   ))
@@ -472,7 +473,7 @@ export default function DashboardAdminPage() {
                       }`}>
                         {idx + 1}
                       </span>
-                      <span className="flex-1 font-medium text-foreground">{e.nome}</span>
+                      <span className="flex-1 font-medium text-foreground">{nomePessoa(e.nome)}</span>
                       <span className="text-info-600 font-semibold">{formatCurrency(e.total)}</span>
                     </div>
                   ))

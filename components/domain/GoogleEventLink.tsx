@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { useState } from 'react';
 import type { ExternalEvent } from '@/modules/google-calendar/contracts';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -20,7 +21,7 @@ export default function GoogleEventLink({ event }: { event: ExternalEvent }) {
       const response = await unitFetch(`/api/agendamentos?${new URLSearchParams({ status: 'agendado', executor_id: String(ownerId), data_inicio: range.start, data_fim: range.end })}`);
       if (!response.ok) throw new Error();
       const rows = await response.json() as { id: number; cliente_nome: string; data_agendada: string }[];
-      setOptions(rows.map(row => ({ value: String(row.id), label: `#${row.id} · ${row.cliente_nome} · ${formatarDataAgendada(row.data_agendada)}` })));
+      setOptions(rows.map(row => ({ value: String(row.id), label: `#${row.id} · ${nomePessoa(row.cliente_nome)} · ${formatarDataAgendada(row.data_agendada)}` })));
     } catch { setError('Não foi possível buscar agendamentos.'); }
     finally { setBusy(false); }
   }

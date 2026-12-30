@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute } from '@/lib/db';
 import { Cliente } from '@/lib/types';
@@ -121,7 +122,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         observacoes = ?
       WHERE id = ?`,
       [
-        nome?.trim() || null,
+        nomePessoa(nome) || null,
         cpf?.trim() || null,
         telefone?.trim() || null,
         email?.trim().toLowerCase() || null,

@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { Cliente } from '@/lib/types';
 import { formatarData, formatarMoeda, formatarCPF, formatarTelefone } from '@/lib/utils/formatters';
@@ -22,7 +23,7 @@ export default function AbaDados({ cliente, saldo, restricted = false }: AbaDado
       <div>
         <h3 className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Dados do Paciente</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Campo label="Nome Completo" value={cliente.nome} />
+          <Campo label="Nome Completo" value={nomePessoa(cliente.nome)} />
           <Campo label="Idade" value={idade !== null ? `${idade} anos` : null} />
           <Campo label="Sexo" value={sexo} />
         </div>
@@ -53,7 +54,7 @@ export default function AbaDados({ cliente, saldo, restricted = false }: AbaDado
       <div>
         <h3 className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Dados Pessoais</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Campo label="Nome Completo" value={cliente.nome} />
+          <Campo label="Nome Completo" value={nomePessoa(cliente.nome)} />
           <Campo label="CPF" value={cliente.cpf ? formatarCPF(cliente.cpf) : null} />
           <Campo
             label="Data de Nascimento"

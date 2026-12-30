@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute, batch } from '@/lib/db';
@@ -152,7 +153,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
         ${body.cro !== undefined ? ", cro = ?" : ""}
       WHERE id = ?`,
       [
-        nome?.trim() || null,
+        nomePessoa(nome) || null,
         email?.toLowerCase().trim() || null,
         primariaParaColuna,
         valorDiariaNum ?? null,

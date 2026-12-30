@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useState, useEffect, useCallback } from 'react';
 import { FileText, Paperclip } from 'lucide-react';
@@ -170,7 +171,7 @@ export default function ProntuarioDrawer({
         <SheetHeader className="border-b border-border px-4 py-3 pr-12">
           <SheetTitle className="flex items-center gap-2 text-base">
             <FileText className="w-4 h-4 text-primary" />
-            <span className="truncate">{cliente ? cliente.nome : 'Prontuário'}</span>
+            <span className="truncate">{cliente ? nomePessoa(cliente.nome) : 'Prontuário'}</span>
           </SheetTitle>
           <SheetDescription className="text-xs">
             {isDentistPatientView

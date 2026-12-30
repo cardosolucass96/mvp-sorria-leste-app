@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { lerTratamento, type Tratamento } from '@/lib/procedimentos/tratamentos';
 import { formatarDataHora } from '@/lib/utils/formatters';
 
@@ -39,7 +40,7 @@ export default function TratamentosCliente({itens}:{itens:Item[]}) {
           const extras=lerTratamento(sessao?.etapas_valores)?.realizados;
           return <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
             <span>{i+1}. {nome}{extras?.length ? ' · '+extras.join(' e ') : ''}</span>
-            <span className="text-muted-foreground">{sessao ? [sessao.executor_nome,sessao.concluido_at && formatarDataHora(sessao.concluido_at)].filter(Boolean).join(' · ') : i===feitas?'Próxima':'Pendente'}</span>
+            <span className="text-muted-foreground">{sessao ? [nomePessoa(sessao.executor_nome),sessao.concluido_at && formatarDataHora(sessao.concluido_at)].filter(Boolean).join(' · ') : i===feitas?'Próxima':'Pendente'}</span>
           </li>;
         })}</ol>
       </details>;

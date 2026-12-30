@@ -72,7 +72,7 @@ function alteracoes() {
 async function abrirAvaliacao() {
   const params = Promise.resolve({ id: '10' });
   await act(async () => { render(<AvaliacaoDetalhePage params={params} />); });
-  await screen.findByRole('heading', { name: 'Paciente de teste' });
+  await screen.findByRole('heading', { name: 'Paciente de Teste' });
 }
 
 async function selecionarLimpeza(user: ReturnType<typeof userEvent.setup>) {
