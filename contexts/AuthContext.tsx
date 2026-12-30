@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { exigeCro, normalizarCro, avisoCro } from '@/lib/cro';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
@@ -295,7 +296,7 @@ function CompletarCro({usuario,sair,concluir}:{usuario:Usuario;sair:()=>void;con
       void verificar(cro);
     }}>
       <h1 className="text-xl font-semibold">Complete seu cadastro</h1>
-      <p>{usuario.nome}, informe seu CRO para continuar usando a Sorria Leste.</p>
+      <p>{nomePessoa(usuario.nome)}, informe seu CRO para continuar usando a Sorria Leste.</p>
       <label className="block font-medium">CRO (estado e número)
         <input className="field-control mt-2 w-full" placeholder="CE 12345" required value={valor}
           disabled={ocupado} onChange={e=>setValor(e.target.value.toUpperCase())}/>

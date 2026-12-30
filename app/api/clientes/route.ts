@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { buscaCliente } from '@/lib/helpers/buscaCliente';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute, batch } from '@/lib/db';
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
       `INSERT INTO clientes (nome, cpf, telefone, email, data_nascimento, endereco, origem, sexo, plano_odontologico, observacoes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        nome.trim(),
+        nomePessoa(nome),
         cpf?.trim() || null,
         telefone?.trim() || null,
         email?.trim().toLowerCase() || null,

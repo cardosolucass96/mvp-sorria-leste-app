@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -126,7 +127,7 @@ export default function AvaliacaoPage() {
                       <Stethoscope className="w-6 h-6 text-primary-400" aria-hidden="true" />
                       <div>
                         <h3 className="font-semibold text-lg text-foreground">
-                          {atendimento.cliente_nome}
+                          {nomePessoa(atendimento.cliente_nome)}
                         </h3>
                         <p className="text-sm text-muted">
                           Atendimento #{atendimento.id} • {formatarDataHora(atendimento.created_at)}
@@ -192,7 +193,7 @@ export default function AvaliacaoPage() {
                       <PlusCircle className="w-6 h-6 text-warning-500" aria-hidden="true" />
                       <div>
                         <h3 className="font-semibold text-lg text-foreground">
-                          {atendimento.cliente_nome}
+                          {nomePessoa(atendimento.cliente_nome)}
                         </h3>
                         <p className="text-sm text-muted">
                           Atendimento #{atendimento.id} • {formatarDataHora(atendimento.created_at)}

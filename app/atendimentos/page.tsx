@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useAuth } from '@/contexts/AuthContext';
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
@@ -97,12 +98,12 @@ export default function AtendimentosPage() {
       key: 'cliente', label: 'Cliente',
       render: (a) => (
         <div>
-          <div className="font-medium text-foreground">{a.cliente_nome}</div>
+          <div className="font-medium text-foreground">{nomePessoa(a.cliente_nome)}</div>
           <div className="text-sm text-muted">{a.cliente_telefone}</div>
         </div>
       ),
     },
-    { key: 'avaliador_nome', label: 'Avaliador', render: (a) => a.avaliador_nome || '-' },
+    { key: 'avaliador_nome', label: 'Avaliador', render: (a) => nomePessoa(a.avaliador_nome) || '-' },
     { key: 'status', label: 'Status', align: 'center', render: (a) => <StatusBadge status={a.status} type="atendimento" /> },
     { key: 'created_at', label: 'Criado em', render: (a) => formatarDataHora(a.created_at) },
     { key: 'acoes', label: 'Ações', align: 'right', render: (a) => <Link href={`/atendimentos/${a.id}`} className="text-info-600 hover:text-info-800 text-sm">Ver detalhes</Link> },
@@ -202,7 +203,7 @@ export default function AtendimentosPage() {
                         return (
                           <Link key={atendimento.id} href={`/atendimentos/${atendimento.id}`}
                             className="block rounded-lg border border-border bg-card p-3 shadow-sm transition-all hover:bg-accent/35 hover:shadow-md">
-                            <div className="font-medium text-foreground mb-1">{atendimento.cliente_nome}</div>
+                            <div className="font-medium text-foreground mb-1">{nomePessoa(atendimento.cliente_nome)}</div>
                             {atendimento.procedimentos_resumo && (
                               <div className="mb-1 truncate text-xs text-muted-foreground" title={atendimento.procedimentos_resumo}>
                                 🦷 {atendimento.procedimentos_resumo}

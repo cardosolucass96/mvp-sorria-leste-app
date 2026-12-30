@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -42,7 +43,7 @@ export default function QuitacoesDinheiro({busca = ''}: {busca?: string}) {
     <div className="max-h-72 divide-y overflow-y-auto">{lista.map(q=>
       <div key={q.item_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
         <span className={q.dia<=hoje?'font-semibold text-primary':''}>{q.dia.split('-').reverse().join('/')} {q.dia<hoje?'· Em atraso':q.dia===hoje?'· Hoje':''}</span>
-        <span>{q.cliente} · {q.procedimento}</span>
+        <span>{nomePessoa(q.cliente)} · {q.procedimento}</span>
         <strong>{formatarMoeda(q.saldo)}</strong>
         <Link className="text-primary underline" href={`/atendimentos/${q.atendimento_id}/pagamento#quitacao-${q.item_id}`}>Pagamento #{q.atendimento_id}</Link>
       </div>)}</div>

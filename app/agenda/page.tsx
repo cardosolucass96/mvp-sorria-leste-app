@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import RetornosPagos from '@/components/domain/RetornosPagos';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -699,7 +700,7 @@ export default function AgendaPage() {
           const cliente = await res.json() as ClienteBusca;
           setNovoClienteSelecionado({
             id: cliente.id,
-            nome: cliente.nome,
+            nome: nomePessoa(cliente.nome),
             telefone: cliente.telefone || null,
             cpf: cliente.cpf || null,
           });
@@ -1336,7 +1337,7 @@ export default function AgendaPage() {
     setConfirmDialog({
       isOpen: true,
       title: 'Registrar falta',
-      message: `${grupo.cliente_nome} não compareceu?`,
+      message: `${nomePessoa(grupo.cliente_nome)} não compareceu?`,
       type: 'warning',
       confirmLabel: 'Confirmar',
       onConfirm: () => marcarFaltouGrupo(grupo),
@@ -1481,7 +1482,7 @@ export default function AgendaPage() {
     ).join(', ');
     const data = grupo.agendamentos[0]?.data_agendada;
     const dataFmt = data ? formatarDataAgendada(data) : null;
-    const msg = `Olá ${grupo.cliente_nome}! Passamos para lembrar sobre seu(s) agendamento(s) de *${nomes}*${dataFmt ? ` para *${dataFmt}*` : ''}. Qualquer dúvida, estamos à disposição 😊\n\nSorria Leste`;
+    const msg = `Olá ${nomePessoa(grupo.cliente_nome)}! Passamos para lembrar sobre seu(s) agendamento(s) de *${nomes}*${dataFmt ? ` para *${dataFmt}*` : ''}. Qualquer dúvida, estamos à disposição 😊\n\nSorria Leste`;
     return `https://wa.me/${numero}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -1517,7 +1518,7 @@ export default function AgendaPage() {
         {/* Cabeçalho */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-secondary px-4 py-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-foreground">{grupo.cliente_nome}</span>
+            <span className="font-semibold text-foreground">{nomePessoa(grupo.cliente_nome)}</span>
             {isAdminOrAtendente && grupo.cliente_telefone && (
               <span className="text-sm text-muted-foreground">{formatarTelefone(grupo.cliente_telefone)}</span>
             )}
@@ -1679,10 +1680,10 @@ export default function AgendaPage() {
                           className="block text-xs text-muted-foreground transition-colors hover:text-primary-600 hover:underline"
                           title={`Clique para trocar ${roleLabel.toLowerCase()}`}
                         >
-                          {roleLabel}: {ag.executor_nome}
+                          {roleLabel}: {nomePessoa(ag.executor_nome)}
                         </button>
                       ) : (
-                        <span className="block text-xs text-muted-foreground">{roleLabel}: {ag.executor_nome}</span>
+                        <span className="block text-xs text-muted-foreground">{roleLabel}: {nomePessoa(ag.executor_nome)}</span>
                       );
                     }
                     return podTrocar ? (
@@ -1738,7 +1739,7 @@ export default function AgendaPage() {
       <PageHeader
         title={isDentista ? 'Minha Agenda' : 'Agenda'}
         icon={<Calendar className="w-7 h-7" />}
-        description={isDentista ? `Seus agendamentos, ${user?.nome}` : 'Gestão de retornos agendados'}
+        description={isDentista ? `Seus agendamentos, ${nomePessoa(user?.nome)}` : 'Gestão de retornos agendados'}
         actions={
           <div className="flex items-center gap-2">
             <ViewModeToggle
@@ -1761,7 +1762,7 @@ export default function AgendaPage() {
 
       {isAdminOrAtendente && <QuitacoesDinheiro key={'quitacao-'+currentUnidade} busca={busca} />}
       {isAdminOrAtendente && <AgendaOrto key={currentUnidade} busca={busca} ocupado={!!grupoLoading}
-        chegar={(p,id)=>void registrarChegada({cliente_id:p.cliente_id,cliente_nome:p.cliente,data_key:p.inicioPrevisao,
+        chegar={(p,id)=>void registrarChegada({cliente_id:p.cliente_id,cliente_nome:nomePessoa(p.cliente),data_key:p.inicioPrevisao,
           agendamentos:[{id,status:'pendente'}],unico:true})}/>}
       <GoogleCalendarPanel key={`${currentUnidade}:${isDentista ? user?.id : filtroDentista}`} />
 
@@ -1808,7 +1809,7 @@ export default function AgendaPage() {
                 }}
                 options={profissionaisAgenda.map((profissional) => ({
                   value: String(profissional.id),
-                  label: profissional.nome,
+                  label: nomePessoa(profissional.nome),
                 }))}
                 placeholder="Todos os dentistas"
               />
@@ -1961,12 +1962,12 @@ export default function AgendaPage() {
 
       {/* ─── Dialogs ─────────────────────────────────────────────── */}
 
-      {retorno && <Modal isOpen title={retorno.cliente_nome} onClose={()=>setRetorno(undefined)}>
-        <RetornosPagos key={currentUnidade+'-'+retorno.cliente_id} cliente={retorno.cliente_id} nome={retorno.cliente_nome} planos/>
+      {retorno && <Modal isOpen title={nomePessoa(retorno.cliente_nome)} onClose={()=>setRetorno(undefined)}>
+        <RetornosPagos key={currentUnidade+'-'+retorno.cliente_id} cliente={retorno.cliente_id} nome={nomePessoa(retorno.cliente_nome)} planos/>
       </Modal>}
       {termoChegada && <Modal isOpen title="Termo para execução" onClose={()=>setTermoChegada(null)}>
         <div className="space-y-4">
-          <p>{termoChegada.grupo.cliente_nome} · Procedimento quitado</p>
+          <p>{nomePessoa(termoChegada.grupo.cliente_nome)} · Procedimento quitado</p>
           <label className="block">Termo assinado ou anexo deste atendimento
             <select className="block w-full rounded-lg border bg-background p-2 mt-2" value={docEscolhido} onChange={e=>setDocEscolhido(e.target.value)}>
               <option value="">{termoChegada.documentos.length?'Selecione o documento':'Nenhum documento disponível'}</option>
@@ -2046,7 +2047,7 @@ export default function AgendaPage() {
       {reagendarDialog.isOpen && reagendarDialog.grupo && (
         <Modal isOpen onClose={() => setReagendarDialog({ isOpen: false, grupo: null, novaData: '' })} title="Faltou — Reagendar">
           <p className="mb-1 text-sm text-muted-foreground">
-            <strong>{reagendarDialog.grupo.cliente_nome}</strong>
+            <strong>{nomePessoa(reagendarDialog.grupo.cliente_nome)}</strong>
           </p>
           <p className="mb-4 text-sm text-muted-foreground">
             Escolha a nova data para todos os procedimentos:
@@ -2095,7 +2096,7 @@ export default function AgendaPage() {
             </Alert>
           )}
           <p className="mb-1 text-sm text-muted-foreground">
-            Atualizar as sessões ativas de <strong>{reagendarDiretoDialog.grupo.cliente_nome}</strong>.
+            Atualizar as sessões ativas de <strong>{nomePessoa(reagendarDiretoDialog.grupo.cliente_nome)}</strong>.
           </p>
           <p className="mb-4 text-sm text-muted-foreground">
             Você pode alterar o início e o fim, o executor, ou os dois ao mesmo tempo.
@@ -2134,7 +2135,7 @@ export default function AgendaPage() {
                 { value: GROUP_EXECUTOR_CLEAR_VALUE, label: 'Remover executor de todas' },
                 ...profissionaisAgenda.map((profissional) => ({
                   value: String(profissional.id),
-                  label: profissional.nome,
+                  label: nomePessoa(profissional.nome),
                 })),
               ]}
               placeholder="Manter executores atuais"
@@ -2187,7 +2188,7 @@ export default function AgendaPage() {
           )}
 
           <div className="mb-4 rounded-lg bg-surface-secondary px-3 py-2 text-sm">
-            <p className="font-medium text-foreground">{editarAgendamentoDialog.agendamento.cliente_nome}</p>
+            <p className="font-medium text-foreground">{nomePessoa(editarAgendamentoDialog.agendamento.cliente_nome)}</p>
             <p className="text-muted-foreground">
               {editarAgendamentoDialog.agendamento.tipo === 'avaliacao' ? 'Avaliação' : editarAgendamentoDialog.agendamento.procedimento_nome}
               {editarAgendamentoDialog.agendamento.etapa_modelo_nome ? ` — ${editarAgendamentoDialog.agendamento.etapa_modelo_nome}` : ''}
@@ -2202,7 +2203,7 @@ export default function AgendaPage() {
               onChange={(value) => setEditarAgendamentoDialog((prev) => ({ ...prev, executorId: value, error: '' }))}
               options={profissionaisAgenda.map((profissional) => ({
                 value: String(profissional.id),
-                label: profissional.nome,
+                label: nomePessoa(profissional.nome),
               }))}
               placeholder={editarAgendamentoDialog.agendamento.tipo === 'avaliacao' ? 'Sem avaliador' : 'Sem executor'}
             />
@@ -2267,7 +2268,7 @@ export default function AgendaPage() {
       {cancelarDialog.isOpen && cancelarDialog.grupo && (
         <Modal isOpen onClose={() => setCancelarDialog({ isOpen: false, grupo: null, motivo: '' })} title="Cancelar Agendamento">
           <p className="mb-4 text-sm text-muted-foreground">
-            Cancelar todos os agendamentos ativos de <strong>{cancelarDialog.grupo.cliente_nome}</strong>?
+            Cancelar todos os agendamentos ativos de <strong>{nomePessoa(cancelarDialog.grupo.cliente_nome)}</strong>?
           </p>
           <Textarea
             label="Motivo (opcional)"
@@ -2313,7 +2314,7 @@ export default function AgendaPage() {
               { value: '', label: executorDialog.agendamento.tipo === 'avaliacao' ? 'Sem avaliador' : 'Sem executor' },
               ...profissionaisAgenda.map((profissional) => ({
                 value: String(profissional.id),
-                label: profissional.nome,
+                label: nomePessoa(profissional.nome),
               })),
             ]}
           />
@@ -2367,7 +2368,7 @@ export default function AgendaPage() {
                     }}
                     className="w-full border-b border-border px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-surface-secondary last:border-0"
                   >
-                    <span className="font-medium">{c.nome}</span>
+                    <span className="font-medium">{nomePessoa(c.nome)}</span>
                     {isAdminOrAtendente && c.telefone && (
                       <span className="ml-2 text-muted-foreground">{formatarTelefone(c.telefone)}</span>
                     )}
@@ -2384,7 +2385,7 @@ export default function AgendaPage() {
             {/* Cliente selecionado */}
             <div className="flex items-center justify-between rounded-lg bg-surface-secondary px-3 py-2">
               <div>
-                <span className="text-sm font-medium">{novoClienteSelecionado.nome}</span>
+                <span className="text-sm font-medium">{nomePessoa(novoClienteSelecionado.nome)}</span>
                 {isAdminOrAtendente && novoClienteSelecionado.telefone && (
                   <span className="ml-2 text-xs text-muted-foreground">{formatarTelefone(novoClienteSelecionado.telefone)}</span>
                 )}
@@ -2542,13 +2543,13 @@ export default function AgendaPage() {
                   { value: '', label: novoTipo === 'avaliacao' ? 'Sem avaliador' : 'Sem executor' },
                   ...profissionaisAgenda.map((profissional) => ({
                     value: String(profissional.id),
-                    label: profissional.nome,
+                    label: nomePessoa(profissional.nome),
                   })),
                 ]}
               />
             ) : (
               <p className="text-sm text-muted-foreground">
-                {novoTipo === 'avaliacao' ? 'Avaliador' : 'Executor'}: <strong>{user?.nome}</strong>
+                {novoTipo === 'avaliacao' ? 'Avaliador' : 'Executor'}: <strong>{nomePessoa(user?.nome)}</strong>
               </p>
             )}
 

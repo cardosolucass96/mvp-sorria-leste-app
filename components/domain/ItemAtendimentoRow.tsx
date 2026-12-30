@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 /**
  * ItemAtendimentoRow — dados de renderização para uma linha de item de atendimento.
  * Usado como render functions dentro do Table genérico.
@@ -60,7 +61,7 @@ export default function ItemAtendimentoRow({
         )}
       </td>
       <td className="px-4 py-3 text-muted-foreground">
-        {item.executor_nome || '-'}
+        {nomePessoa(item.executor_nome) || '-'}
       </td>
       <td className="px-4 py-3 text-right font-medium">
         {formatarMoeda(item.valor)}

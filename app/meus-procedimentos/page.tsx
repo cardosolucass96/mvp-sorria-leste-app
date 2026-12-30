@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -347,7 +348,7 @@ export default function MeusProcedimentosPage() {
             {
               key: 'cliente',
               label: 'Paciente',
-              render: (proc) => <span className="text-foreground">{proc.cliente_nome}</span>,
+              render: (proc) => <span className="text-foreground">{nomePessoa(proc.cliente_nome)}</span>,
             },
             {
               key: 'tipo',
@@ -414,7 +415,7 @@ export default function MeusProcedimentosPage() {
             >
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4">
                 <div>
-                  <p className="text-sm font-semibold text-foreground">{grupo.cliente_nome}</p>
+                  <p className="text-sm font-semibold text-foreground">{nomePessoa(grupo.cliente_nome)}</p>
                   <p className="text-xs text-muted-foreground">
                     {grupo.quantidade} procedimento(s)
                     {grupo.quantidade_avaliacao > 0 ? ` · ${grupo.quantidade_avaliacao} avaliação` : ''}
@@ -479,7 +480,7 @@ export default function MeusProcedimentosPage() {
                   data={grupo.procedimentos}
                   keyExtractor={(proc) => `${proc.tipo}-${proc.item_id}`}
                   emptyMessage="Nenhum procedimento para este paciente"
-                  caption={`Procedimentos do paciente ${grupo.cliente_nome}`}
+                  caption={`Procedimentos do paciente ${nomePessoa(grupo.cliente_nome)}`}
                   className="border-0 shadow-none"
                 />
               </div>

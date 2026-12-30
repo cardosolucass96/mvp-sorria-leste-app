@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -65,7 +66,7 @@ export default function Acao({p,fechar,salvo}:{p:ControlePlano & {agendamento?:n
   }
   const campo='block w-full rounded-lg border bg-background p-2 mt-1';
   return <Modal isOpen title={inicial?'Confirmar histórico':'Liberar manutenção'} onClose={()=>{if(!enviando) fechar();}}
-    description={p.cliente+' · '+p.plano+' · Atendimento #'+p.atendimento_id}>
+    description={nomePessoa(p.cliente)+' · '+p.plano+' · Atendimento #'+p.atendimento_id}>
     <div className="space-y-4">
       {inicial ? <>
         <label className="block">Manutenções já realizadas

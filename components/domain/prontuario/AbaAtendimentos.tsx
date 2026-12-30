@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
@@ -31,7 +32,7 @@ export default function AbaAtendimentos({ atendimentos, readOnly = false }: AbaA
               </div>
               <p className="text-xs text-muted mt-1">{formatarDataHora(a.created_at)}</p>
               {a.avaliador_nome && (
-                <p className="text-xs text-muted">Avaliador: {a.avaliador_nome}</p>
+                <p className="text-xs text-muted">Avaliador: {nomePessoa(a.avaliador_nome)}</p>
               )}
             </div>
             <div className="text-right shrink-0">

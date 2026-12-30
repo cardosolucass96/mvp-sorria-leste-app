@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -128,7 +129,7 @@ export default function MinhasComissoesPage() {
 
   const columns: TableColumn<Comissao>[] = [
     { key: 'created_at', label: 'Data', render: (c) => formatarData(c.created_at) },
-    { key: 'cliente_nome', label: 'Cliente' },
+    { key: 'cliente_nome', label: 'Cliente', render: item => nomePessoa(item.cliente_nome) },
     { key: 'procedimento_nome', label: 'Procedimento' },
     {
       key: 'tipo', label: 'Tipo', align: 'center',
@@ -312,7 +313,7 @@ export default function MinhasComissoesPage() {
             >
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4">
                 <div>
-                  <p className="text-sm font-semibold text-foreground">{grupo.cliente_nome}</p>
+                  <p className="text-sm font-semibold text-foreground">{nomePessoa(grupo.cliente_nome)}</p>
                   <p className="text-xs text-muted-foreground">
                     {grupo.quantidade} procedimento(s)
                     {grupo.quantidade_venda > 0 ? ` · ${grupo.quantidade_venda} venda` : ''}
@@ -335,7 +336,7 @@ export default function MinhasComissoesPage() {
                   data={grupo.comissoes}
                   keyExtractor={(c) => c.id}
                   emptyMessage="Nenhuma comissão para este cliente"
-                  caption={`Comissões do cliente ${grupo.cliente_nome}`}
+                  caption={`Comissões do cliente ${nomePessoa(grupo.cliente_nome)}`}
                   className="border-0 shadow-none"
                 />
               </div>

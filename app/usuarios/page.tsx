@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
 import { useAuth } from '@/contexts/AuthContext';
@@ -91,7 +92,7 @@ export default function UsuariosPage() {
 
     return {
       cro: usuario.cro ?? '',
-      nome: usuario.nome,
+      nome: nomePessoa(usuario.nome),
       email: usuario.email,
       roles: userRoles,
       role_primaria: primaria,
@@ -200,8 +201,8 @@ export default function UsuariosPage() {
     openConfirm({
       title: dispensar ? 'Dispensar CRO no acesso' : 'Voltar a exigir CRO',
       message: dispensar
-        ? `Dispensar o pedido de CRO no acesso de ${u.nome}? Os termos que exigem CRO continuam exigindo um registro válido.`
-        : `Voltar a pedir o CRO de ${u.nome} no próximo login?`,
+        ? `Dispensar o pedido de CRO no acesso de ${nomePessoa(u.nome)}? Os termos que exigem CRO continuam exigindo um registro válido.`
+        : `Voltar a pedir o CRO de ${nomePessoa(u.nome)} no próximo login?`,
       confirmLabel: dispensar ? 'Dispensar no acesso' : 'Exigir novamente',
       type: 'warning',
       onConfirm: async () => {
@@ -212,7 +213,7 @@ export default function UsuariosPage() {
             body:JSON.stringify({dispensar,nome:u.nome,email:u.email})
           });
           if (!res.ok) throw new Error((await res.json()).error);
-          setSuccess('Exigência de CRO atualizada para '+u.nome+'.');
+          setSuccess('Exigência de CRO atualizada para '+nomePessoa(u.nome)+'.');
           await loadUsuarios();
         } catch(err) {
           setError(err instanceof Error ? err.message : 'Confira a situação do CRO.');
@@ -529,12 +530,12 @@ export default function UsuariosPage() {
           {
             key: 'nome',
             label: 'Nome',
-            render: (u) => <div><span className="font-medium text-foreground">{u.nome}</span>
+            render: (u) => <div><span className="font-medium text-foreground">{nomePessoa(u.nome)}</span>
               {u.cro ? <p className="text-sm text-muted-foreground">CRO {u.cro}</p> :
                 exigeCro(u.roles?.length ? u.roles : [u.role]) && <div className="text-sm">
                   <p>{u.cro_dispensado===1 ? 'CRO dispensado no acesso' : 'CRO pendente'}</p>
                   {!!u.ativo && hasRole('admin') && <button type="button" className="text-primary underline"
-                    aria-label={(u.cro_dispensado===1?'Voltar a exigir CRO de ':'Dispensar CRO no acesso de ')+u.nome}
+                    aria-label={(u.cro_dispensado===1?'Voltar a exigir CRO de ':'Dispensar CRO no acesso de ')+nomePessoa(u.nome)}
                     onClick={()=>alterarDispensa(u)}>
                     {u.cro_dispensado===1?'Voltar a exigir CRO':'Dispensar no acesso'}
                   </button>}
@@ -609,7 +610,7 @@ export default function UsuariosPage() {
                   Editar
                 </Button>
                 {u.ativo ? (
-                  <Button variant="ghost" size="sm" onClick={() => handleDelete(u.id, u.nome)} className="text-error-600 hover:text-error-800">
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(u.id, nomePessoa(u.nome))} className="text-error-600 hover:text-error-800">
                     Desativar
                   </Button>
                 ) : (

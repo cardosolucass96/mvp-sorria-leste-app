@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useState, useEffect, use, useCallback } from 'react';
 import { useUnitFetch } from '@/lib/hooks/useUnitFetch';
@@ -158,7 +159,7 @@ export default function EncerrarAtendimentoPage({
     <div className="max-w-3xl mx-auto space-y-6 p-4">
       <PageHeader
         title={jaEncerrado ? `Atendimento #${id} — Encerrado` : `Revisar e Encerrar — Atendimento #${id}`}
-        description={atendimento.cliente_nome}
+        description={nomePessoa(atendimento.cliente_nome)}
         breadcrumb={[
           { label: 'Atendimentos', href: '/atendimentos' },
           { label: `#${id}`, href: `/atendimentos/${id}` },
@@ -195,7 +196,7 @@ export default function EncerrarAtendimentoPage({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">{nomeProcedimento(item)}</p>
                   {item.executor_nome && (
-                    <p className="text-xs text-muted">Executor: {item.executor_nome}</p>
+                    <p className="text-xs text-muted">Executor: {nomePessoa(item.executor_nome)}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-3 shrink-0 ml-4">
@@ -243,7 +244,7 @@ export default function EncerrarAtendimentoPage({
                     {getPagamentoLabel(pag)}
                   </p>
                   {pag.recebido_por_nome && (
-                    <p className="text-xs text-muted">Recebido por {pag.recebido_por_nome} · {formatarDataHora(pag.created_at)}</p>
+                    <p className="text-xs text-muted">Recebido por {nomePessoa(pag.recebido_por_nome)} · {formatarDataHora(pag.created_at)}</p>
                   )}
                 </div>
                 <span className="text-sm font-semibold">{formatarMoeda(pag.valor)}</span>

@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -330,7 +331,7 @@ export default function FinanceiroPage() {
       render: (item) => (
         <div className="flex flex-col gap-1">
           <Link href={`/clientes/${item.cliente_id}`} className="font-medium text-primary hover:underline">
-            {item.cliente_nome}
+            {nomePessoa(item.cliente_nome)}
           </Link>
           <span className="text-xs text-muted-foreground">Telefone: {formatarTelefone(item.cliente_telefone)}</span>
           <span className="text-xs text-muted-foreground">CPF: {formatarCPF(item.cliente_cpf)}</span>
@@ -353,7 +354,7 @@ export default function FinanceiroPage() {
     {
       key: 'recebido_por',
       label: 'Recebido por',
-      render: (item) => <span className="text-sm text-muted-foreground">{item.recebido_por_nome || '-'}</span>,
+      render: (item) => <span className="text-sm text-muted-foreground">{nomePessoa(item.recebido_por_nome) || '-'}</span>,
     },
     {
       key: 'observacoes',

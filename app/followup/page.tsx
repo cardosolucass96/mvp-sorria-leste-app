@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import QuitacoesDinheiro from '@/components/domain/QuitacoesDinheiro';
 import FollowupOrto from '@/components/domain/FollowupOrto';
@@ -187,7 +188,7 @@ function normalizeResponsavelSummary(
 
   return {
     responsavel_usuario_id: responsavelId,
-    responsavel_usuario_nome: responsavel.responsavel_usuario_nome || 'Responsável',
+    responsavel_usuario_nome: nomePessoa(responsavel.responsavel_usuario_nome) || 'Responsável',
     abertas,
     criadas,
     atrasadas: toSummaryNumber(responsavel.atrasadas),
@@ -285,7 +286,7 @@ function getResponsavelBreakdown(
   return summary.por_responsavel
     .map((responsavel) => ({
       id: responsavel.responsavel_usuario_id,
-      nome: responsavel.responsavel_usuario_nome,
+      nome: nomePessoa(responsavel.responsavel_usuario_nome),
       total: responsavel[metric],
     }))
     .filter((responsavel) => responsavel.total > 0)
@@ -335,7 +336,7 @@ function FollowupSummaryCard({
                   className="flex items-center justify-between gap-3 text-xs"
                 >
                   <span className="min-w-0 truncate text-muted-foreground">
-                    {responsavel.nome}
+                    {nomePessoa(responsavel.nome)}
                   </span>
                   <Badge color={badgeColor} size="sm" className="shrink-0">
                     {responsavel.total}
@@ -381,7 +382,7 @@ export default function FollowupPage() {
     const canFallbackCurrentUser = !Number.isNaN(currentUserId)
       && user?.nome
       && (currentUserRoles.includes('atendente') || currentUserRoles.includes('admin'));
-    return canFallbackCurrentUser ? [{ id: currentUserId, nome: user.nome }] : [];
+    return canFallbackCurrentUser ? [{ id: currentUserId, nome: nomePessoa(user.nome) }] : [];
   }, [currentUserRoles, user]);
 
   const [tarefas, setTarefas] = useState<FollowupTarefaCompleta[]>([]);
@@ -761,11 +762,11 @@ export default function FollowupPage() {
         ...prev,
         cliente: {
           id: cliente.id,
-          nome: cliente.nome,
+          nome: nomePessoa(cliente.nome),
           telefone: cliente.telefone || null,
           cpf: cliente.cpf || null,
         },
-        clienteBusca: cliente.nome,
+        clienteBusca: nomePessoa(cliente.nome),
       }));
     } catch {
       setTaskFormError('Não foi possível carregar o cliente para pré-seleção.');
@@ -811,11 +812,11 @@ export default function FollowupPage() {
     setTaskForm({
       cliente: {
         id: task.cliente_id,
-        nome: task.cliente_nome,
+        nome: nomePessoa(task.cliente_nome),
         telefone: task.cliente_telefone,
         cpf: null,
       },
-      clienteBusca: task.cliente_nome,
+      clienteBusca: nomePessoa(task.cliente_nome),
       responsavelUsuarioId: String(task.responsavel_usuario_id),
       tipo: task.tipo,
       titulo: task.titulo,
@@ -839,7 +840,7 @@ export default function FollowupPage() {
     setTaskForm((prev) => ({
       ...prev,
       cliente,
-      clienteBusca: cliente.nome,
+      clienteBusca: nomePessoa(cliente.nome),
     }));
     setClienteResultados([]);
   }
@@ -1054,7 +1055,7 @@ export default function FollowupPage() {
             placeholder: loadingResponsaveis ? 'Carregando...' : 'Todos',
             options: responsaveis.map((responsavel) => ({
               value: String(responsavel.id),
-              label: responsavel.nome,
+              label: nomePessoa(responsavel.nome),
             })),
           },
           { type: 'date', name: 'vencimentoDe', label: 'Vencimento de' },
@@ -1232,7 +1233,7 @@ export default function FollowupPage() {
 
             {taskForm.cliente && (
               <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
-                <p className="font-medium text-foreground">{taskForm.cliente.nome}</p>
+                <p className="font-medium text-foreground">{nomePessoa(taskForm.cliente.nome)}</p>
                 <p className="text-muted-foreground">
                   {formatarTelefone(taskForm.cliente.telefone)}
                 </p>
@@ -1247,7 +1248,7 @@ export default function FollowupPage() {
                     onClick={() => selecionarCliente(cliente)}
                     className="w-full px-3 py-2 text-left hover:bg-accent transition-colors"
                   >
-                    <p className="font-medium text-foreground">{cliente.nome}</p>
+                    <p className="font-medium text-foreground">{nomePessoa(cliente.nome)}</p>
                     <p className="text-sm text-muted-foreground">{formatarTelefone(cliente.telefone)}</p>
                   </button>
                 ))}
@@ -1263,7 +1264,7 @@ export default function FollowupPage() {
               onChange={(value) => setTaskForm((prev) => ({ ...prev, responsavelUsuarioId: value }))}
               options={responsaveis.map((responsavel) => ({
                 value: String(responsavel.id),
-                label: responsavel.nome,
+                label: nomePessoa(responsavel.nome),
               }))}
               placeholder={loadingResponsaveis ? 'Carregando...' : 'Selecione o responsável'}
               required
@@ -1345,7 +1346,7 @@ export default function FollowupPage() {
           {taskToConclude && (
             <div className="rounded-lg border border-border bg-muted/20 px-3 py-3 text-sm space-y-1">
               <p className="font-medium text-foreground">{taskToConclude.titulo}</p>
-              <p className="text-muted-foreground">{taskToConclude.cliente_nome}</p>
+              <p className="text-muted-foreground">{nomePessoa(taskToConclude.cliente_nome)}</p>
               <p className="text-muted-foreground">
                 Vencimento: {formatarDataHora(taskToConclude.vencimento_em)}
               </p>
@@ -1429,7 +1430,7 @@ function FollowupTaskCard({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
             <p className="text-muted-foreground">
               Cliente:{' '}
-              <span className="font-medium text-foreground">{task.cliente_nome}</span>
+              <span className="font-medium text-foreground">{nomePessoa(task.cliente_nome)}</span>
             </p>
             <p className="text-muted-foreground">
               Telefone:{' '}
@@ -1437,11 +1438,11 @@ function FollowupTaskCard({
             </p>
             <p className="text-muted-foreground">
               Responsável:{' '}
-              <span className="font-medium text-foreground">{task.responsavel_usuario_nome}</span>
+              <span className="font-medium text-foreground">{nomePessoa(task.responsavel_usuario_nome)}</span>
             </p>
             <p className="text-muted-foreground">
               Criado por:{' '}
-              <span className="font-medium text-foreground">{task.criado_por_nome}</span>
+              <span className="font-medium text-foreground">{nomePessoa(task.criado_por_nome)}</span>
             </p>
             <p className="text-muted-foreground">
               Vencimento:{' '}
@@ -1465,7 +1466,7 @@ function FollowupTaskCard({
               <p className="text-sm text-foreground whitespace-pre-wrap">{notaConclusao}</p>
               {task.concluida_por_nome && (
                 <p className="text-xs text-muted-foreground mt-2">
-                  Por {task.concluida_por_nome} em {formatarDataHora(task.concluida_em)}
+                  Por {nomePessoa(task.concluida_por_nome)} em {formatarDataHora(task.concluida_em)}
                 </p>
               )}
             </div>

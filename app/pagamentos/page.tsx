@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -75,7 +76,7 @@ export default function PagamentosPage() {
   if (error) return <FalhaConsulta dados="os pagamentos" repetir={carregarDados} />;
 
   const atendColumns: TableColumn<AtendimentoComTotais>[] = [
-    { key: 'cliente_nome', label: 'Cliente' },
+    { key: 'cliente_nome', label: 'Cliente', render: item => nomePessoa(item.cliente_nome) },
     { key: 'id', label: 'Atendimento', render: (a) => `#${a.id} - ${formatarData(a.created_at)}` },
     { key: 'total', label: 'Total', align: 'right', render: (a) => formatarMoeda(a.total) },
     { key: 'total_pago', label: 'Pago', align: 'right', render: (a) => <span className="text-success-600">{formatarMoeda(a.total_pago)}</span> },

@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 /**
  * ProntuarioEditor — editor de prontuário com textarea, botão salvar e histórico.
  * Usa Textarea, Button, Alert (Sprint 1).
@@ -82,7 +83,7 @@ export default function ProntuarioEditor({
             >
               <div className="flex justify-between items-start mb-1">
                 <span className="text-sm font-medium text-foreground">
-                  {entry.autor_nome}
+                  {nomePessoa(entry.autor_nome)}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {formatarDataCompleta(entry.created_at)}

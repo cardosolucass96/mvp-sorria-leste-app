@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 /**
  * ComissoesResumo — tabela resumo de comissões por profissional.
  * Usa Table (Sprint 1) + formatarMoeda (Sprint 0).
@@ -35,7 +36,7 @@ export default function ComissoesResumo({
       label: 'Profissional',
       render: (c) => (
         <div>
-          <span className="font-medium text-foreground">{c.nome}</span>
+          <span className="font-medium text-foreground">{nomePessoa(c.nome)}</span>
           <span className="text-xs text-muted-foreground ml-2">({c.role})</span>
         </div>
       ),

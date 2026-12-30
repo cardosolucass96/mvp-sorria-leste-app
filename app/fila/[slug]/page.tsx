@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -214,7 +215,7 @@ export default function FilaPage() {
             {fila.pendenciasAgendamento!.map(proc => (
               <li key={proc.id}>
                 <Button variant="ghost" onClick={() => router.push(detalheHref(proc.id))}>
-                  {proc.cliente_nome} — {proc.procedimento_nome} · Atendimento #{proc.atendimento_id}
+                  {nomePessoa(proc.cliente_nome)} — {proc.procedimento_nome} · Atendimento #{proc.atendimento_id}
                 </Button>
               </li>
             ))}
@@ -396,7 +397,7 @@ function PacienteSection({
               <Card key={grupo.atendimento_id} variant="outlined">
                 <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <h3 className="text-base font-semibold text-foreground">{grupo.cliente_nome}</h3>
+                    <h3 className="text-base font-semibold text-foreground">{nomePessoa(grupo.cliente_nome)}</h3>
                     <p className="text-xs text-muted-foreground">Atendimento #{grupo.atendimento_id}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -412,7 +413,7 @@ function PacienteSection({
                     </Button>
                     {disp.length > 0 && (
                       <Button
-                        onClick={() => onPegarTodos(grupo.atendimento_id, grupo.cliente_nome, disp)}
+                        onClick={() => onPegarTodos(grupo.atendimento_id, nomePessoa(grupo.cliente_nome), disp)}
                         disabled={carregandoEste}
                         size="xs"
                         className="shrink-0 font-semibold"
@@ -475,7 +476,7 @@ function ProcedimentoCard({ proc, irmaos, onClick }: { proc: Procedimento; irmao
           <h3 className="text-lg font-semibold text-foreground">
             <NomeProcedimento proc={proc} />
           </h3>
-          <p className="text-sm text-muted-foreground">{proc.cliente_nome}</p>
+          <p className="text-sm text-muted-foreground">{nomePessoa(proc.cliente_nome)}</p>
           <p className="text-xs text-muted-foreground/80">Atendimento #{proc.atendimento_id}</p>
         </div>
         <StatusBadge type="item" status={proc.status} item={proc} />

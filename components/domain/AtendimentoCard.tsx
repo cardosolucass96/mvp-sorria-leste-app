@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 /**
  * AtendimentoCard — card para listagem de atendimentos.
  * Exibe cliente, status badge, data, total, quantidade de itens.
@@ -46,7 +47,7 @@ export default function AtendimentoCard({
             </div>
             <div className="min-w-0">
               <h3 className="font-semibold text-lg text-foreground truncate">
-                {atendimento.cliente_nome}
+                {nomePessoa(atendimento.cliente_nome)}
               </h3>
               <p className="text-sm text-muted-foreground">
                 Atendimento #{atendimento.id} • {formatarDataHora(atendimento.created_at)}
@@ -71,7 +72,7 @@ export default function AtendimentoCard({
               {atendimento.avaliador_nome && (
                 <span className="flex items-center gap-1">
                   <User className="w-3.5 h-3.5" />
-                  {atendimento.avaliador_nome}
+                  {nomePessoa(atendimento.avaliador_nome)}
                 </span>
               )}
             </div>

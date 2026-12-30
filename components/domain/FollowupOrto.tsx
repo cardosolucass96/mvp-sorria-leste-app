@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { ControlePlano } from '@/lib/helpers/planosAntigos';
@@ -31,7 +32,7 @@ export default function FollowupOrto(){
     <p className="my-3 text-sm text-muted-foreground">Retorno a cada 30 dias após a montagem ou manutenção realizada. Todas as datas.</p>
     <div className="max-h-72 overflow-y-auto divide-y">
       {retornos.map(p=><div key={p.raiz} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-        <Link href={'/clientes/'+p.cliente_id} className="font-medium hover:underline">{p.cliente} · {p.plano}</Link>
+        <Link href={'/clientes/'+p.cliente_id} className="font-medium hover:underline">{nomePessoa(p.cliente)} · {p.plano}</Link>
         <span className={p.proxima!<=hoje?'font-bold text-primary':''}>{p.proxima!.split('-').reverse().join('/')} · {p.saldo} restantes</span>
       </div>)}
     </div>

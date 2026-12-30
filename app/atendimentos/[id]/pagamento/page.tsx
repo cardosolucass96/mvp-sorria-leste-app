@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { somenteAvulsos } from '@/lib/helpers/avulsosTermo';
 import { antesDaObrigatoriedade } from '@/lib/helpers/vigenciaTermo';
 import TermoExecucao from '@/components/domain/TermoExecucao';
@@ -727,7 +728,7 @@ export default function PagamentoPage({
   const executoresOptions = useMemo(() => {
     return executores.map((executor) => ({
       value: String(executor.id),
-      label: executor.nome,
+      label: nomePessoa(executor.nome),
     }));
   }, [executores]);
 
@@ -1179,7 +1180,7 @@ export default function PagamentoPage({
         <CardContent className="flex flex-col gap-5 p-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0 flex flex-1 flex-col gap-1">
             <p className="text-sm text-muted-foreground">Atendimento #{atendimento.id}</p>
-            <h1 className="text-3xl font-semibold">{atendimento.cliente_nome}</h1>
+            <h1 className="text-3xl font-semibold">{nomePessoa(atendimento.cliente_nome)}</h1>
             <p className="text-sm text-muted-foreground">
               {descricaoCabecalho}
             </p>
@@ -1209,7 +1210,7 @@ export default function PagamentoPage({
         <h2 className="font-semibold">Bônus do avaliador</h2>
         {atendimento.itens.map(item=>item.bonus && <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-3 text-sm">
           <div><strong>{nomeProcedimentoItem(item)}</strong> · Cortesia de {formatarMoeda(item.bonus.valor)}
-            <p className="text-muted-foreground">Concedida por {item.bonus.nome}</p>
+            <p className="text-muted-foreground">Concedida por {nomePessoa(item.bonus.nome)}</p>
           </div>
           {podeRegistrarCobranca && hasRole(['admin','atendente']) && (bonusAberto===item.id ?
             <div className="flex flex-wrap items-center gap-2">
@@ -1425,7 +1426,7 @@ export default function PagamentoPage({
                         <p className="text-sm">Cortesia integral de <strong>{formatarMoeda(item.valor_final??item.valor)}</strong>. O paciente não será cobrado por este procedimento.</p>
                         <Select label="Avaliador que concedeu o bônus" name={'avaliador-bonus-'+item.id} required
                           value={avaliadorBonus} onChange={setAvaliadorBonus} disabled={salvandoBonus}
-                          options={avaliadores.map(u=>({value:String(u.id),label:u.nome}))}
+                          options={avaliadores.map(u=>({value:String(u.id),label:nomePessoa(u.nome)}))}
                           placeholder={avaliadores.length?'Selecione o avaliador':'Nenhum avaliador disponível nesta unidade'}/>
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button variant="outline" disabled={salvandoBonus} onClick={()=>setBonusAberto(null)}>Cancelar</Button>
@@ -1644,7 +1645,7 @@ export default function PagamentoPage({
                   </> : cortesia ? <>
                     <Select label="Avaliador que concedeu a cortesia" name="avaliador_cortesia" required
                       value={avaliadorBonus} onChange={setAvaliadorBonus} disabled={salvandoBonus || !itemCortesia}
-                      options={avaliadores.map(u=>({value:String(u.id),label:u.nome}))}
+                      options={avaliadores.map(u=>({value:String(u.id),label:nomePessoa(u.nome)}))}
                       placeholder={avaliadores.length ? 'Selecione o avaliador' : 'Nenhum avaliador disponível nesta unidade'} />
                     <div className="rounded-xl border border-border bg-muted/20 p-4 text-sm md:col-span-2">
                       {itemCortesia ? <div className="flex flex-wrap justify-between gap-3">
@@ -1850,7 +1851,7 @@ export default function PagamentoPage({
                       <div className="flex flex-col gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-semibold">{nomeProcedimentoItem(item)}</p>
-                          {item.bonus?<Badge color="green" size="sm">Cortesia · {item.bonus.nome}</Badge>:<Badge color={financeiroItemBadge.color} size="sm">{financeiroItemBadge.label}</Badge>}
+                          {item.bonus?<Badge color="green" size="sm">Cortesia · {nomePessoa(item.bonus.nome)}</Badge>:<Badge color={financeiroItemBadge.color} size="sm">{financeiroItemBadge.label}</Badge>}
                           {operacaoItemBadge && (
                             <Badge color={operacaoItemBadge.color} size="sm">{operacaoItemBadge.label}</Badge>
                           )}
@@ -2035,7 +2036,7 @@ export default function PagamentoPage({
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {formatarDataHora(pagamento.created_at)}
-                    {pagamento.recebido_por_nome ? ` · ${pagamento.recebido_por_nome}` : ''}
+                    {nomePessoa(pagamento.recebido_por_nome) ? ` · ${nomePessoa(pagamento.recebido_por_nome)}` : ''}
                   </p>
                 </div>
                 <Badge color={pagamento.cancelado ? 'red' : 'green'} size="sm">

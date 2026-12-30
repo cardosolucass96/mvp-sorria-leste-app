@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import FalhaConsulta from '@/components/ui/FalhaConsulta';
 
@@ -121,7 +122,7 @@ export default function ComissoesPage() {
   }
 
   const resumoColumns: TableColumn<ResumoComissao>[] = [
-    { key: 'usuario_nome', label: 'Usuário' },
+    { key: 'usuario_nome', label: 'Usuário', render: item => nomePessoa(item.usuario_nome) },
     { key: 'total_avaliacao', label: 'Comissão Avaliação', align: 'right', render: (r) => <span className="text-success-600">{formatarMoeda(r.total_avaliacao)}</span> },
     { key: 'total_acrescimo', label: 'Comissão Acréscimo', align: 'right', render: (r) => <span className="text-warning-600">{formatarMoeda(r.total_acrescimo)}</span> },
     { key: 'total_execucao', label: 'Comissão Execução', align: 'right', render: (r) => <span className="text-info-600">{formatarMoeda(r.total_execucao)}</span> },
@@ -139,8 +140,8 @@ export default function ComissoesPage() {
 
   const detalheColumns: TableColumn<Comissao>[] = [
     { key: 'created_at', label: 'Data', render: (c) => formatarData(c.created_at) },
-    { key: 'usuario_nome', label: 'Usuário' },
-    { key: 'cliente_nome', label: 'Cliente' },
+    { key: 'usuario_nome', label: 'Usuário', render: item => nomePessoa(item.usuario_nome) },
+    { key: 'cliente_nome', label: 'Cliente', render: item => nomePessoa(item.cliente_nome) },
     { key: 'procedimento_nome', label: 'Procedimento' },
     {
       key: 'tipo', label: 'Tipo', align: 'center',

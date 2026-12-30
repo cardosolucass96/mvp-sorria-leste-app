@@ -1,4 +1,5 @@
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -55,7 +56,7 @@ function Lista() {
       }}/>}
       {lista.slice(0,limite).map(p=><Card key={p.raiz} className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link className="font-semibold hover:underline" href={`/clientes/${p.cliente_id}`}>{p.cliente}</Link>
+          <Link className="font-semibold hover:underline" href={`/clientes/${p.cliente_id}`}>{nomePessoa(p.cliente)}</Link>
           <div className="text-sm">{p.plano} · {p.total} manutenções contratadas</div>
           {p.total===12 && <p className="text-sm text-muted-foreground">Montagem · 12 profilaxias · 1 clareamento · limpeza profunda na última manutenção
             {/prime/i.test(p.plano) && ' · remoção · contenções superior e inferior'}</p>}

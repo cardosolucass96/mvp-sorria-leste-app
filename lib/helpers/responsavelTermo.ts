@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { calculateAgeFromDateOnly } from '@/lib/time';
 import { validarCPF } from '@/lib/utils/validators';
 
@@ -13,7 +14,7 @@ export function idadeNoTermo(nascimento?: string | null, hoje = new Date()) {
 export function lerResponsavel(valor: unknown): ResponsavelTermo {
   const dados = valor && typeof valor === 'object' ? valor as Record<string, unknown> : {};
   const texto = (v:unknown) => typeof v === 'string' ? v.trim().replace(/\s+/g,' ') : '';
-  return { nome:texto(dados.nome), cpf:texto(dados.cpf).replace(/[.\s-]/g,''), relacao:texto(dados.relacao) };
+  return { nome:nomePessoa(texto(dados.nome)), cpf:texto(dados.cpf).replace(/[.\s-]/g,''), relacao:texto(dados.relacao) };
 }
 
 export function erroResponsavel(idade: number | null, dados: ResponsavelTermo, cpfPaciente?: string | null) {

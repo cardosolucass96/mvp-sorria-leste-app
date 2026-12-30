@@ -1,3 +1,4 @@
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 import { termoComDentista } from '@/lib/cro';
 import { dentistasTermo } from './dentistasTermo';
 import { idadeNoTermo, erroResponsavel, lerResponsavel, type ResponsavelTermo } from './responsavelTermo';
@@ -37,6 +38,7 @@ export async function carregarTermoRenderizadoParaCliente(params: {
   );
 
   if (!cliente) return null;
+  cliente.nome = nomePessoa(cliente.nome);
 
   await garantirTermosSchema();
   await garantirCamposEmpresaUnidades();
@@ -73,7 +75,7 @@ export async function carregarTermoRenderizadoParaCliente(params: {
     const dentista = typeof id==='number' && Number.isSafeInteger(id) && id>0
       ? (await dentistasTermo(unidadeId,id))[0] : undefined;
     if (!dentista?.cro) erro ||= 'Selecione um dentista ativo da unidade com CRO cadastrado.';
-    context.profissional_nome = dentista?.nome ?? '';
+    context.profissional_nome = nomePessoa(dentista?.nome ?? '');
     context.profissional_cro = dentista?.cro ?? '';
   }
   const modelo = responsavel ? modeloParaMenor(templateNormalizado) : templateNormalizado;
