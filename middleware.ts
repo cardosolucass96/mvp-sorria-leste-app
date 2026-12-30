@@ -24,7 +24,7 @@ export async function middleware(
     );
   }
 
-  if (request.nextUrl.pathname !== '/api/auth/cro' && !usuario.cro_confirmado &&
+  if (request.nextUrl.pathname !== '/api/auth/cro' && !usuario.cro_confirmado && usuario.cro_dispensado !== true &&
       exigeCro(usuario.roles?.length ? usuario.roles : [usuario.role])) {
     return NextResponse.json({error:'Complete seu CRO para continuar.',codigo:'CRO_PENDENTE'},{status:403});
   }

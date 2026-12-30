@@ -57,3 +57,16 @@ test('valida cadastro e edição com função clínica secundária',async()=>{
   expect((await novo('RJ 123')).status).toBe(201);
   expect(normalizarCro('ce0012')).toBe('CE 0012');
 });
+
+test('dispensa assinada libera apenas o acesso da conta e mantém o CRO ausente nos termos',async()=>{
+  db.sqlite.exec('UPDATE usuarios SET cro_dispensado=1 WHERE id=2');
+  const token=await generateToken(conta);
+  const result=await callRoute(GET,'/api/auth/cro',{headers:{Authorization:'Bearer '+token}});
+  expect(result.data).toEqual({id:2,cro:null,dispensado:true});
+  const novo=result.headers.get('set-cookie')!.split(';')[0].split('=')[1];
+  const acesso=(jwt:string)=>middleware(new NextRequest('https://teste.local/api/clientes',{headers:{Authorization:'Bearer '+jwt}}));
+  expect((await acesso(novo)).status).toBe(200);
+  expect((await acesso(token)).status).toBe(403);
+  expect((await verifyToken(novo))?.cro_confirmado).toBeFalsy();
+  expect(await dentistasTermo(1,2)).toEqual([{id:2,nome:'Teste',cro:null}]);
+});

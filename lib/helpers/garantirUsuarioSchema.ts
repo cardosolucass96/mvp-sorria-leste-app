@@ -24,5 +24,12 @@ export async function garantirSchemaUsuariosValorDiaria() {
       if (!/duplicate column name: cro/i.test(String(err))) throw err;
     }
   }
+  if (!colunasUsuarios.some(c => c.name === 'cro_dispensado')) {
+    try {
+      await execute('ALTER TABLE usuarios ADD COLUMN cro_dispensado INTEGER NOT NULL DEFAULT 0 CHECK(cro_dispensado IN (0,1))');
+    } catch (err) {
+      if (!/duplicate column name: cro_dispensado/i.test(String(err))) throw err;
+    }
+  }
   schemaUsuariosGarantido = true;
 }

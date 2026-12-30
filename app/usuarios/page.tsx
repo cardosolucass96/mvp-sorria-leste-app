@@ -1,6 +1,7 @@
 'use client';
 
 import {exigeCro, normalizarCro, avisoCro} from '@/lib/cro';
+import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect } from 'react';
 import { Usuario, UserRole, Unidade } from '@/lib/types';
 import { Users, Building2, Shield } from 'lucide-react';
@@ -38,6 +39,7 @@ const initialFormData: UsuarioFormData = {
 
 export default function UsuariosPage() {
   usePageTitle('Usuários');
+  const { hasRole } = useAuth();
   const [usuarios, setUsuarios] = useState<UsuarioComUnidades[]>([]);
   const [unidades, setUnidades] = useState<Unidade[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -191,12 +193,40 @@ export default function UsuariosPage() {
     setError('');
   };
 
+  const dispensaAtiva = editingId !== null && usuarios.some(u=>u.id===editingId && u.cro_dispensado===1);
+  const pedirCro = exigeCro(formData.roles) && !dispensaAtiva;
+  const alterarDispensa = (u: UsuarioComUnidades) => {
+    const dispensar = u.cro_dispensado !== 1;
+    openConfirm({
+      title: dispensar ? 'Dispensar CRO no acesso' : 'Voltar a exigir CRO',
+      message: dispensar
+        ? `Dispensar o pedido de CRO no acesso de ${u.nome}? Os termos que exigem CRO continuam exigindo um registro válido.`
+        : `Voltar a pedir o CRO de ${u.nome} no próximo login?`,
+      confirmLabel: dispensar ? 'Dispensar no acesso' : 'Exigir novamente',
+      type: 'warning',
+      onConfirm: async () => {
+        setConfirmDialog(prev=>({...prev,isOpen:false}));
+        try {
+          const res=await apiFetch(`/api/usuarios/${u.id}`,{
+            method:'PATCH',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({dispensar,nome:u.nome,email:u.email})
+          });
+          if (!res.ok) throw new Error((await res.json()).error);
+          setSuccess('Exigência de CRO atualizada para '+u.nome+'.');
+          await loadUsuarios();
+        } catch(err) {
+          setError(err instanceof Error ? err.message : 'Confira a situação do CRO.');
+        }
+      },
+    });
+  };
+
   // Salvar (criar ou atualizar)
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if ((exigeCro(formData.roles) || formData.cro.trim()) && !normalizarCro(formData.cro)) {
+    if ((pedirCro || formData.cro.trim()) && !normalizarCro(formData.cro)) {
       setError(avisoCro);
       return;
     }
@@ -391,8 +421,8 @@ export default function UsuariosPage() {
                 onChange={(v) => setFormData({ ...formData, email: v })}
                 required
               />
-              <Input label="CRO" name="cro" placeholder="CE 12345" required={exigeCro(formData.roles)}
-                hint={exigeCro(formData.roles) ? 'Obrigatório para executores e avaliadores. Use UF e número.' : 'Sigla do estado e número do registro.'}
+              <Input label="CRO" name="cro" placeholder="CE 12345" required={pedirCro}
+                hint={dispensaAtiva ? 'Dispensado no acesso. Informar um CRO válido encerra a dispensa.' : pedirCro ? 'Obrigatório para executores e avaliadores. Use UF e número.' : 'Sigla do estado e número do registro.'}
                 value={formData.cro} onChange={cro=>setFormData(prev=>({...prev,cro:cro.toUpperCase()}))}/>
               <Input
                 label="Valor de diária (R$)"
@@ -501,7 +531,14 @@ export default function UsuariosPage() {
             label: 'Nome',
             render: (u) => <div><span className="font-medium text-foreground">{u.nome}</span>
               {u.cro ? <p className="text-sm text-muted-foreground">CRO {u.cro}</p> :
-                exigeCro(u.roles?.length ? u.roles : [u.role]) && <p className="text-sm text-amber-700">CRO pendente</p>}</div>,
+                exigeCro(u.roles?.length ? u.roles : [u.role]) && <div className="text-sm">
+                  <p>{u.cro_dispensado===1 ? 'CRO dispensado no acesso' : 'CRO pendente'}</p>
+                  {!!u.ativo && hasRole('admin') && <button type="button" className="text-primary underline"
+                    aria-label={(u.cro_dispensado===1?'Voltar a exigir CRO de ':'Dispensar CRO no acesso de ')+u.nome}
+                    onClick={()=>alterarDispensa(u)}>
+                    {u.cro_dispensado===1?'Voltar a exigir CRO':'Dispensar no acesso'}
+                  </button>}
+                </div>}</div>,
           },
           {
             key: 'email',

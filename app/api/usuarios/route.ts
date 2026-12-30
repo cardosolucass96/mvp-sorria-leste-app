@@ -85,7 +85,7 @@ export const GET = withAuth(async (request: NextRequest) => {
 
       try {
         usuarios = await query<Usuario>(
-          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at, u.cro
+          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at, u.cro, u.cro_dispensado
              FROM usuarios u
              ${conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''}
             ORDER BY u.nome`,
@@ -123,7 +123,7 @@ export const GET = withAuth(async (request: NextRequest) => {
         fallbackConditions.push('u.ativo = 1');
 
         usuarios = await query<Usuario>(
-          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at, u.cro
+          `SELECT DISTINCT u.id, u.nome, u.email, u.role, u.ativo, u.valor_diaria, u.created_at, u.cro, u.cro_dispensado
              FROM usuarios u
             WHERE ${fallbackConditions.join(' AND ')}
             ORDER BY u.nome`,
@@ -132,7 +132,7 @@ export const GET = withAuth(async (request: NextRequest) => {
       }
     } else {
       usuarios = await query<Usuario>(
-        'SELECT id, nome, email, role, ativo, valor_diaria, created_at, cro FROM usuarios ORDER BY nome'
+        'SELECT id, nome, email, role, ativo, valor_diaria, created_at, cro, cro_dispensado FROM usuarios ORDER BY nome'
       );
     }
 

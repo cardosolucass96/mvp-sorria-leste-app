@@ -29,6 +29,7 @@ interface JwtHeader {
 
 export interface JwtPayload {
   cro_confirmado?: boolean;
+  cro_dispensado?: boolean;
   sub: number;       // user id
   email: string;
   role: string;      // role primária (display). Autorização usa `roles`.
@@ -100,6 +101,7 @@ async function verify(input: string, signatureStr: string): Promise<boolean> {
  */
 export async function generateToken(user: {
   cro_confirmado?: boolean;
+  cro_dispensado?: boolean;
   exp?: number;
   id: number;
   email: string;
@@ -113,6 +115,7 @@ export async function generateToken(user: {
 
   const header: JwtHeader = { alg: 'HS256', typ: 'JWT' };
   const payload: JwtPayload = {
+    ...(user.cro_dispensado === true ? {cro_dispensado:true} : {}),
     ...(user.cro_confirmado ? {cro_confirmado:true} : {}),
     sub: user.id,
     email: user.email,
