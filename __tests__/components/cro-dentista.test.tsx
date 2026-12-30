@@ -24,3 +24,15 @@ test('bloqueia a ficha na sessão restaurada de um avaliador até completar o CR
     method:'PUT',body:JSON.stringify({cro:'CE 12345',usuario_id:2})
   }));
 });
+
+test('sessão com dispensa individual entra sem preencher um CRO fictício',async()=>{
+  localStorage.setItem('sorria-leste-user',JSON.stringify({id:3,nome:'Teste',role:'avaliador',cro:null,unidade_ids:[1]}));
+  global.fetch=jest.fn(async (url:string)=>({
+    ok:true,status:200,json:async()=>url==='/api/unidades'?[]:{id:3,cro:null,dispensado:true}
+  })) as unknown as typeof fetch;
+  render(<AuthProvider><p>Ficha liberada</p></AuthProvider>);
+  await screen.findByLabelText(/CRO \(estado/);
+  expect(await screen.findByText('Ficha liberada')).toBeVisible();
+  expect(JSON.parse(localStorage.getItem('sorria-leste-user')!)).toMatchObject({cro:null,cro_dispensado:1});
+  expect(screen.queryByText('Salvar e continuar')).toBeNull();
+});

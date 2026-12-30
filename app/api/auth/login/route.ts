@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
     // Gerar JWT
     const token = await generateToken({
       cro_confirmado: !!normalizarCro(user.cro),
+      cro_dispensado: user.cro_dispensado === 1,
       id: user.id,
       email: user.email,
       role: user.role,

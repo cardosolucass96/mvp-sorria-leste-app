@@ -65,6 +65,7 @@ export type OrigemCliente =
   | 'indicacao';
 
 export interface Usuario {
+  cro_dispensado?: number;
   cro?: string | null;
   id: number;
   nome: string;

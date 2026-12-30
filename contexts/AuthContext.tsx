@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else if (parsed.unidade_atual) {
             setCurrentUnidade(parsed.unidade_atual);
           }
-          if (!exigeCro(parsed.roles?.length ? parsed.roles : [parsed.role]) || normalizarCro(parsed.cro)) void fetchUnidadeNomes();
+          if (parsed.cro_dispensado===1 || !exigeCro(parsed.roles?.length ? parsed.roles : [parsed.role]) || normalizarCro(parsed.cro)) void fetchUnidadeNomes();
         } catch {
           localStorage.removeItem(STORAGE_KEY);
         }
@@ -114,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unidadeInicial = usuario.unidade_atual || usuario.unidade_ids?.[0] || 1;
     setCurrentUnidade(unidadeInicial);
     localStorage.setItem(UNIT_KEY, String(unidadeInicial));
-    if (!exigeCro(usuario.roles?.length ? usuario.roles : [usuario.role]) || normalizarCro(usuario.cro)) void fetchUnidadeNomes();
+    if (usuario.cro_dispensado===1 || !exigeCro(usuario.roles?.length ? usuario.roles : [usuario.role]) || normalizarCro(usuario.cro)) void fetchUnidadeNomes();
 
     if (usuario.role === 'admin') {
       setViewMode('admin');
@@ -236,9 +236,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       viewMode, toggleViewMode, effectiveRole, isAdmin,
       currentUnidade, availableUnidades, unidadeNomes, switchUnit
     }}>
-      {user && exigeCro(user.roles?.length ? user.roles : [user.role]) && !normalizarCro(user.cro) ?
+      {user && user.cro_dispensado!==1 && exigeCro(user.roles?.length ? user.roles : [user.role]) && !normalizarCro(user.cro) ?
         <CompletarCro key={user.id} usuario={user} sair={logout} concluir={cro=>{
-          const atualizado = {...user,cro};
+          const atualizado = {...user,cro,cro_dispensado:cro===null?1:0};
           localStorage.setItem(STORAGE_KEY,JSON.stringify(atualizado));
           setUser(atualizado);
           void fetchUnidadeNomes();
@@ -257,7 +257,7 @@ export function useAuth() {
 }
 
 
-function CompletarCro({usuario,sair,concluir}:{usuario:Usuario;sair:()=>void;concluir:(cro:string)=>void}) {
+function CompletarCro({usuario,sair,concluir}:{usuario:Usuario;sair:()=>void;concluir:(cro:string|null)=>void}) {
   const [valor,setValor]=useState('');
   const [erro,setErro]=useState('');
   const [ocupado,setOcupado]=useState(true);
@@ -273,6 +273,7 @@ function CompletarCro({usuario,sair,concluir}:{usuario:Usuario;sair:()=>void;con
       if(signal?.aborted) return;
       if(!res.ok || dados.id!==usuario.id) throw new Error(dados.error || 'Entre novamente para confirmar o cadastro.');
       if(dados.cro) concluir(dados.cro);
+      else if(dados.dispensado===true) concluir(null);
       else if(cro) setErro('Não foi possível confirmar o CRO. Consulte a administração.');
     } catch(e) {
       if(!signal?.aborted) setErro(e instanceof Error?e.message:'Falha ao consultar o cadastro.');

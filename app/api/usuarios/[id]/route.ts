@@ -13,7 +13,7 @@ export const GET = withRole(['admin'], async (request: NextRequest, context) => 
     await garantirSchemaUsuariosValorDiaria();
     const { id } = await params;
     const usuario = await queryOne<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro, cro_dispensado FROM usuarios WHERE id = ?',
       [id]
     );
 
@@ -67,7 +67,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
 
     // Verifica se usuário existe
     const existing = await queryOne<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro, cro_dispensado FROM usuarios WHERE id = ?',
       [id]
     );
 
@@ -134,7 +134,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
     }
     const cro = normalizarCro(body.cro === undefined ? existing.cro : body.cro);
     const desativando = Object.keys(body).length === 1 && (ativo === false || ativo === 0);
-    if (!desativando && !cro && (exigeCro(perfis) || body.cro)) {
+    if (!desativando && !cro && ((exigeCro(perfis) && existing.cro_dispensado!==1) || body.cro)) {
       return NextResponse.json({error:avisoCro},{status:400});
     }
     const comandos: { sql: string; params: unknown[] }[] = [];
@@ -148,6 +148,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
         role = COALESCE(?, role),
         valor_diaria = COALESCE(?, valor_diaria),
         ativo = COALESCE(?, ativo)
+        ${cro || desativando ? ", cro_dispensado = 0" : ""}
         ${body.cro !== undefined ? ", cro = ?" : ""}
       WHERE id = ?`,
       [
@@ -186,7 +187,7 @@ export const PUT = withRole(['admin'], async (request: NextRequest, context) => 
     await batch(comandos);
 
     const updated = await queryOne<Usuario>(
-      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, role, valor_diaria, ativo, created_at, cro, cro_dispensado FROM usuarios WHERE id = ?',
       [id]
     );
 
@@ -249,7 +250,7 @@ export const DELETE = withRole(['admin'], async (request: NextRequest, context) 
 
     // Soft delete - apenas marca como inativo
     await execute(
-      'UPDATE usuarios SET ativo = 0 WHERE id = ?',
+      'UPDATE usuarios SET ativo = 0, cro_dispensado = 0 WHERE id = ?',
       [id]
     );
 
@@ -261,4 +262,22 @@ export const DELETE = withRole(['admin'], async (request: NextRequest, context) 
       { status: 500 }
     );
   }
+});
+
+// A dispensa libera somente o acesso. Não preenche o registro profissional.
+export const PATCH = withRole(['admin'], async (request, context) => {
+  const { id } = await context.params!;
+  const body = await request.json().catch(() => null);
+  if (typeof body?.dispensar !== 'boolean' || typeof body?.email !== 'string' || typeof body?.nome !== 'string') {
+    return NextResponse.json({error:'Confira o cadastro selecionado.'},{status:400});
+  }
+  await garantirSchemaUsuariosValorDiaria();
+  const resultado = await execute(`UPDATE usuarios SET cro_dispensado=?
+    WHERE id=? AND nome=? AND email=? AND ativo=1 AND cro_dispensado=?
+    AND trim(coalesce(cro,''))='' AND (
+      EXISTS (SELECT 1 FROM usuario_roles r WHERE r.usuario_id=usuarios.id AND r.role IN ('avaliador','executor'))
+      OR (role IN ('avaliador','executor') AND NOT EXISTS (SELECT 1 FROM usuario_roles r WHERE r.usuario_id=usuarios.id))
+    )`,[Number(body.dispensar),id,body.nome,body.email,Number(!body.dispensar)]);
+  if (resultado.changes!==1) return NextResponse.json({error:'O cadastro mudou. Atualize a lista de usuários.'},{status:409});
+  return NextResponse.json({dispensado:body.dispensar});
 });

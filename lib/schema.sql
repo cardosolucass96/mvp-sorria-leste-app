@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   role TEXT NOT NULL CHECK (role IN ('atendente', 'avaliador', 'executor', 'admin')),
   ativo INTEGER NOT NULL DEFAULT 1,
   cro TEXT,
+  cro_dispensado INTEGER NOT NULL DEFAULT 0 CHECK(cro_dispensado IN (0,1)),
   valor_diaria REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
