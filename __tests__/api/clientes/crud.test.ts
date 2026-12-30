@@ -180,7 +180,7 @@ describe('GET /api/clientes', () => {
     expect(data.clientes[0].nome).toBe(CLIENTE_BASICO.nome);
 
     const queries = getExecutedQueries().filter(q => q.sql.includes('LIKE'));
-    expect(queries).toHaveLength(2);
+    expect(queries).toHaveLength(1);
     for (const query of queries) {
       expect(query.sql).not.toContain('cpf');
       expect(query.sql).not.toContain('telefone');

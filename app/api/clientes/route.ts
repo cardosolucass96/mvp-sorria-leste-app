@@ -33,21 +33,23 @@ export async function GET(request: NextRequest) {
 
     if (busca) {
       const { sql: searchWhere, params: searchParams } = buscaCliente(busca, restrictedDentistView, '');
-      const [countResult, dataResult] = await batch([
-        {
-          sql: `SELECT COUNT(*) as total FROM clientes
-                WHERE ${searchWhere}`,
-          params: searchParams,
-        },
-        {
-          sql: `SELECT * FROM clientes
-                WHERE ${searchWhere}
-                ORDER BY ${ordem} LIMIT ? OFFSET ?`,
-          params: [...searchParams, limit, offset],
-        },
-      ]);
-      total    = (countResult.results[0] as { total: number }).total;
-      clientes = dataResult.results as Cliente[];
+      // Aplicar a busca uma única vez. A contagem continua disponível mesmo
+      // quando o OFFSET passa da última página. Só buscar fichas da página pedida.
+      const rows = await query<Cliente & { total_busca: number }>(
+        `WITH encontrados AS MATERIALIZED (
+           SELECT id, nome, created_at FROM clientes WHERE ${searchWhere}
+         ), pagina AS (
+           SELECT id FROM encontrados ORDER BY ${ordem} LIMIT ? OFFSET ?
+         )
+         SELECT c.*, contagem.total_busca
+         FROM (SELECT COUNT(*) AS total_busca FROM encontrados) contagem
+         LEFT JOIN pagina ON 1=1
+         LEFT JOIN clientes c ON c.id = pagina.id
+         ORDER BY ${ordem === 'nome, id' ? 'c.nome, c.id' : 'c.created_at DESC, c.id DESC'}`,
+        [...searchParams, limit, offset],
+      );
+      total = rows[0]?.total_busca ?? 0;
+      clientes = rows.filter(row => row.id != null).map(({ total_busca: _total, ...cliente }) => cliente);
     } else {
       const [countResult, dataResult] = await batch([
         { sql: 'SELECT COUNT(*) as total FROM clientes' },

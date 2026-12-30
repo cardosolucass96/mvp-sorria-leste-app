@@ -244,6 +244,21 @@ describe('AtendimentosPage', () => {
     expect(params.get('periodo')).toBe('7dias');
   });
 
+  test('expande só a coluna escolhida e reinicia ao pesquisar', async () => {
+    const rows = Array.from({length: 20}, (_, i) => ({
+      id: i + 1, cliente_nome: 'Pessoa ' + (i + 1), status: 'avaliacao', total_coluna: 20,
+      created_at: '2026-01-01T10:00:00.000Z',
+    }));
+    mockUnitFetch.mockImplementation((url: string) =>
+      mockJsonResponse(rows.slice(0, url.includes('mais.avaliacao=48') ? 20 : 16)));
+    render(<AtendimentosPage />);
+    fireEvent.click(await screen.findByRole('button', {name: 'Carregar mais em Avaliação'}));
+    expect(await screen.findByText('Pessoa 20')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Buscar cliente'), {target: {value: 'Pessoa'}});
+    await screen.findByRole('button', {name: 'Carregar mais em Avaliação'});
+    expect(screen.queryByText('Pessoa 20')).not.toBeInTheDocument();
+  });
+
   test('oculta atendimentos encerrados no kanban e os exibe na lista', async () => {
     mockUnitFetch.mockImplementation(() => mockJsonResponse([
       {
@@ -262,7 +277,7 @@ describe('AtendimentosPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Lista' }));
 
-    expect(screen.getByText('Miguel Cavalcante')).toBeInTheDocument();
+    expect(await screen.findByText('Miguel Cavalcante')).toBeInTheDocument();
     expect(screen.getByText('encerrado')).toBeInTheDocument();
   });
 });

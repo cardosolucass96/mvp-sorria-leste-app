@@ -29,7 +29,12 @@ export function buscaCliente(termo: string, restrito: boolean, alias: '' | 'c.' 
     coluna = 'normalizado';
   }
   if (origem) {
-    partes.push(`(SELECT instr(normalizado, ?)${origem}) > 0`);
+    // Um trecho que não sofre substituições é condição necessária para o
+    // nome normalizado. Evita dezenas de replace() em nomes incompatíveis.
+    const fixo = nome.match(/[bdfghjklmpqrstvwxyz0-9]+/g)?.sort((a,b) => b.length - a.length)[0];
+    const guarda = fixo ? `instr(LOWER(${alias}nome), ?) > 0 AND ` : '';
+    if (fixo) params.push(fixo);
+    partes.push(`(${guarda}(SELECT instr(normalizado, ?)${origem}) > 0)`);
     params.push(nome);
   }
   const digitos = texto.replace(/\D/g, '');
