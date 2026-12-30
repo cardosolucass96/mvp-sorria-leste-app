@@ -1,0 +1,353 @@
+.comercial {
+  --line: var(--border, #e7e5df);
+  --brand: #e8580e;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1540px;
+  margin: auto;
+  color: var(--foreground);
+  font-size: 14px;
+  min-width: 0;
+}
+.comercial * {
+  min-width: 0;
+}
+.comercial h1 {
+  font-size: clamp(26px, 2.7vw, 36px);
+  letter-spacing: -1.2px;
+  font-weight: 750;
+}
+.comercial h2 {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+.comercial h3 {
+  font-weight: 650;
+}
+.comercial p,
+.comercial small {
+  color: var(--muted-foreground);
+  line-height: 1.5;
+  font-size: 13px;
+}
+.comercial small {
+  display: block;
+  font-weight: 450;
+  font-size: 12px;
+}
+.comercial button,
+.comercial input,
+.comercial select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-weight: 550;
+  max-width: 100%;
+}
+.comercial input {
+  cursor: text;
+}
+.comercial input[type="checkbox"] {
+  cursor: pointer;
+  accent-color: var(--brand);
+}
+.comercial label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.comercial label input,
+.comercial label select {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+}
+.comercial button:hover {
+  border-color: #eb813d;
+  box-shadow: 0 2px 8px #8638000a;
+}
+.comercial button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.comercial .ctext,
+.comercial a {
+  border: none;
+  color: #db530e;
+  text-decoration: none;
+  font-weight: 600;
+  background: none;
+}
+.comercial button[aria-pressed="true"]:not(.legend),
+.comercial .orange {
+  background: #d94c07;
+  color: white;
+  border-color: transparent;
+}
+.comercial .buttons,
+.comercial .cline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+.comercial .cline {
+  justify-content: space-between;
+}
+.comercial .tabs button {
+  font-size: 13px;
+}
+.comercial .buttons label {
+  flex-direction: row;
+  align-items: center;
+}
+.comercial section,
+.comercial .ccard {
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--card);
+  box-shadow: 0 2px 6px #3b250505;
+  padding: 21px;
+}
+.comercial section:not(.buttons) {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.comercial section.buttons {
+  padding: 14px;
+}
+.comercial .cgrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.comercial .three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.comercial .two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.comercial .ccard,
+.comercial .legend {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  text-align: left;
+}
+.comercial .ccard span {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  gap: 5px;
+}
+.comercial .ccard svg {
+  flex-shrink: 0;
+  color: var(--brand);
+}
+.comercial .ccard strong {
+  font-size: clamp(19px, 1.65vw, 28px);
+  letter-spacing: -0.7px;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.comercial .legend {
+  font-size: 12px;
+}
+.comercial .legend b {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.comercial .legend[aria-pressed="false"] {
+  opacity: 0.45;
+}
+.comercial .cgraph {
+  height: 215px;
+  position: relative;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 24%,
+    var(--line) 24.5%,
+    transparent 25%
+  );
+  cursor: crosshair;
+  margin: 0 6px;
+}
+.comercial .cgraph i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid white;
+}
+.comercial .cgraph em {
+  position: absolute;
+  height: 100%;
+  top: 0;
+  border-left: 1px dashed #928f88;
+}
+.comercial .frow,
+.comercial .cbar {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  grid-template-columns: 20% 1fr auto;
+  background: none;
+  border: 0;
+  gap: 12px;
+  padding: 3px;
+}
+.comercial .frow i {
+  height: 52px;
+  clip-path: polygon(0 0, 100% 0, 90% 100%, 10% 100%);
+  justify-self: center;
+}
+.comercial .frow b {
+  text-align: right;
+}
+.comercial .cbar {
+  grid-template-columns: 1fr 1fr auto;
+  padding: 9px 0;
+  font-size: 13px;
+}
+.comercial .cbar i {
+  height: 8px;
+  background: #ea681b;
+  border-radius: 12px;
+}
+.comercial .cbar:nth-child(2n) i {
+  background: #109378;
+}
+.comercial .ctable {
+  overflow: auto;
+}
+.comercial table {
+  width: 100%;
+  white-space: nowrap;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+.comercial td,
+.comercial th {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 9px;
+}
+.comercial th {
+  background: var(--muted);
+  font-size: 12px;
+}
+.comercial tbody th {
+  background: #fff1e6;
+  color: #aa440c;
+}
+.comercial tbody tr:nth-child(6) th {
+  background: #e6f7ef;
+  color: #116752;
+}
+.comercial tbody tr:nth-child(11) th {
+  background: #e8eeee;
+  color: #293c3a;
+}
+.comercial tbody tr:hover {
+  background: var(--muted);
+}
+.comercial dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: min(900px, 94vw);
+  max-height: 89dvh;
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 0 0 100vmax #0f231f73;
+  background: var(--background);
+  color: inherit;
+  padding: 22px;
+}
+.comercial dialog > * + *,
+.comercial form > * + * {
+  margin-top: 16px;
+}
+.comercial button svg {
+  flex-shrink: 0;
+}
+@media (max-width: 1200px) {
+  .comercial .cgrid:not(.three) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .comercial .ccard,
+  .comercial section {
+    padding: 15px;
+  }
+  .comercial .frow {
+    font-size: 13px;
+  }
+}
+@media (max-width: 960px) {
+  .comercial .cgrid.two,
+  .comercial .three {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .comercial {
+    gap: 12px;
+  }
+  .comercial .cgrid {
+    gap: 8px;
+  }
+  .comercial .tabs {
+    flex-wrap: nowrap;
+    overflow: auto;
+    white-space: nowrap;
+    padding-bottom: 6px;
+  }
+  .comercial .tabs button {
+    flex-shrink: 0;
+  }
+  .comercial .ccard,
+  .comercial section {
+    padding: 12px;
+  }
+  .comercial .ccard span {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .comercial .legend b {
+    font-size: 14px;
+  }
+  .comercial dialog {
+    padding: 13px;
+  }
+  .comercial .cgraph {
+    height: 155px;
+  }
+  .comercial .frow {
+    grid-template-columns: 14% 1fr auto;
+    gap: 7px;
+  }
+  .comercial .frow small {
+    font-size: 10px;
+  }
+  .comercial .cbar {
+    grid-template-columns: 1.3fr 0.6fr auto;
+  }
+}
