@@ -22,7 +22,7 @@ const cadastro = withAuth(async (request,{user})=>{
   if(!conta) return NextResponse.json({error:'Sessão inválida.'},{status:401});
   const cro = normalizarCro(conta.cro);
   const dispensado = !cro && conta.cro_dispensado===1;
-  const res = NextResponse.json({id:user.sub,cro,dispensado},{headers:{'Cache-Control':'private, no-store'}});
+  const res = NextResponse.json({id:user.sub,cro,...(dispensado ? {dispensado:true} : {})},{headers:{'Cache-Control':'private, no-store'}});
   if((cro && !user.cro_confirmado) || (dispensado && !user.cro_dispensado)){
     const token = await generateToken({...user,id:user.sub,cro_confirmado:!!cro,cro_dispensado:dispensado});
     res.cookies.set('auth-token',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',
