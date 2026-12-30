@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { apiFetch } from "@/lib/utils/apiFetch";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUnitFetch } from "@/lib/hooks/useUnitFetch";
 import { getClinicDateKey, addDaysToClinicDateKey as add } from "@/lib/time";
@@ -435,11 +436,13 @@ export default function Comercial() {
     open(null);
     edit(false);
     async function get<T>(unit: number, path: string): Promise<T> {
-      const res = await fetch("/api/" + path, {
+      const res = await apiFetch("/api/" + path, {
         signal: ac.signal,
         cache: "no-store",
         headers: { "X-Unidade-Id": String(unit) },
       });
+      if (res.status === 401) throw Error("Sessão expirada. Entre novamente.");
+      if (res.status === 403) throw Error("Acesso restrito à administração.");
       if (!res.ok)
         throw Error(
           "Não foi possível carregar o painel completo. Tente atualizar.",

@@ -90,3 +90,19 @@ test("menu completo, tabela única, funis e lista de clientes reais da resposta"
     window.scrollTo = scroll;
   }
 });
+
+test("sessão vencida aciona o fluxo de login sem mostrar dados", async () => {
+  const original = global.fetch;
+  const expired = jest.fn();
+  window.addEventListener("auth:expired", expired);
+  global.fetch = jest.fn(async () => ({status:401, ok:false})) as unknown as typeof fetch;
+  try {
+    render(<Comercial />);
+    await screen.findByText(/Sessão expirada/);
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Onde agir agora")).toBeNull();
+  } finally {
+    window.removeEventListener("auth:expired", expired);
+    global.fetch = original;
+  }
+});
