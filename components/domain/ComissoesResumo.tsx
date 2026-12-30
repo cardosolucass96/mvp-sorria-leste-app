@@ -1,10 +1,10 @@
-import { nomePessoa } from '@/lib/utils/nomePessoa';
 /**
  * ComissoesResumo — tabela resumo de comissões por profissional.
  * Usa Table (Sprint 1) + formatarMoeda (Sprint 0).
  */
 
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import Table from '@/components/ui/Table';
 import type { TableColumn } from '@/components/ui/Table';

@@ -1,10 +1,10 @@
-import { nomePessoa } from '@/lib/utils/nomePessoa';
 /**
  * ProntuarioEditor — editor de prontuário com textarea, botão salvar e histórico.
  * Usa Textarea, Button, Alert (Sprint 1).
  */
 
 'use client';
+import { nomePessoa } from '@/lib/utils/nomePessoa';
 
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
