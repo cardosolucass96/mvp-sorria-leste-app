@@ -24,6 +24,17 @@ import {
 } from "@/lib/comercial/indicadores";
 import type { Dados } from "@/lib/comercial/dados";
 import {
+  Building2,
+  CalendarDays,
+  ChevronDown,
+  ClipboardList,
+  Layers,
+  CalendarClock,
+  Sparkles,
+  UserRoundCheck,
+  Cake,
+  Wallet,
+  CalendarX,
   ArrowUpRight,
   RefreshCw,
   Target,
@@ -97,18 +108,26 @@ function Card({
   title,
   value,
   sub,
+  icon,
   click,
 }: {
   title: string;
   value: ReactNode;
   sub?: ReactNode;
+  icon?: ReactNode;
   click?: () => void;
 }) {
   const inner = (
     <>
+      {icon && (
+        <span className="tileIcon">
+          {icon}
+          <ArrowUpRight size={16} />
+        </span>
+      )}
       <span>
         {title}
-        {click && <ArrowUpRight size={16} />}
+        {click && !icon && <ArrowUpRight size={16} />}
       </span>
       <strong>{value}</strong>
       <small>{sub}</small>
@@ -180,113 +199,148 @@ function Chart({
   });
   const actual = series[days - 1],
     top = Math.max(actual[2], goal, 1),
-    colors = ["#ec651c", "#139a79", "#67738d", "#a4a4a4"];
+    colors = ["#ff9b55", "#57dfbf", "#ffffff", "#b2c8c6"];
   const index = focus === null ? days - 1 : Math.min(count - 1, focus),
     x = (j: number) => (count === 1 ? 50 : (j * 100) / (count - 1)),
     y = (v: number) => 97 - (v / top) * 92;
   return (
-    <section>
-      <h2>Evolução do faturamento</h2>
-      <p>
-        Recebimentos acumulados até {fmt(today)} · Meta até {fmt(end)}.
-        Selecione as linhas ou consulte um dia do gráfico.
-      </p>
-      <div className="cgrid">
-        {[...stages, "Consolidado", "Meta"].map((t, i) => (
-          <button
-            key={t}
-            className="legend"
-            aria-pressed={!hidden.includes(i)}
-            style={{
-              borderTop:
-                "3px " + (i === 3 ? "dashed" : "solid") + " " + colors[i],
-            }}
-            onClick={() =>
-              setHidden(
-                hidden.includes(i)
-                  ? hidden.filter((n) => n !== i)
-                  : [...hidden, i],
-              )
-            }
-          >
-            {t}
-            <b>
-              {i === 3 && !goal
-                ? "Sem meta"
-                : focus !== null && index >= days && i < 3
-                  ? "—"
-                  : money(i === 3 && focus === null ? goal : series[index][i])}
-            </b>
-          </button>
-        ))}
-      </div>
-      <div
-        className="cgraph"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (["ArrowRight", "ArrowLeft"].includes(e.key))
+    <section className="revenue">
+      <div className="plot">
+        <h2>Evolução do faturamento</h2>
+        <p>
+          Recebimentos acumulados até {fmt(today)} · Meta até {fmt(end)}.
+        </p>
+        <div className="cgrid">
+          {[...stages, "Consolidado", "Meta"].map((t, i) => (
+            <button
+              key={t}
+              className="legend"
+              aria-pressed={!hidden.includes(i)}
+              title="Mostrar ou ocultar série"
+              onClick={() =>
+                setHidden(
+                  hidden.includes(i)
+                    ? hidden.filter((n) => n !== i)
+                    : [...hidden, i],
+                )
+              }
+            >
+              <span>
+                <i
+                  style={{
+                    borderColor: colors[i],
+                    borderTopStyle: i === 3 ? "dashed" : "solid",
+                  }}
+                />
+                {t}
+              </span>
+              <b>
+                {i === 3 && !goal
+                  ? "Sem meta"
+                  : focus !== null && index >= days && i < 3
+                    ? "—"
+                    : money(
+                        i === 3 && focus === null ? goal : series[index][i],
+                      )}
+              </b>
+            </button>
+          ))}
+        </div>
+        <div
+          className="cgraph"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (["ArrowRight", "ArrowLeft"].includes(e.key))
+              setFocus(
+                Math.max(
+                  0,
+                  Math.min(
+                    count - 1,
+                    index + (e.key === "ArrowRight" ? 1 : -1),
+                  ),
+                ),
+              );
+          }}
+          onBlur={() => setFocus(null)}
+          onPointerLeave={() => setFocus(null)}
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
             setFocus(
               Math.max(
                 0,
-                Math.min(count - 1, index + (e.key === "ArrowRight" ? 1 : -1)),
+                Math.round(((e.clientX - r.left) / r.width) * (count - 1)),
               ),
             );
-        }}
-        onBlur={() => setFocus(null)}
-        onPointerLeave={() => setFocus(null)}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setFocus(
-            Math.max(
-              0,
-              Math.round(((e.clientX - r.left) / r.width) * (count - 1)),
-            ),
-          );
-        }}
-      >
-        <svg
-          width="100%"
-          height="100%"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
+          }}
         >
-          {[3, 2, 1, 0].map((i) =>
+          <svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <linearGradient id="receitaArea" x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="#adf8dd" stopOpacity=".22" />
+                <stop offset="100%" stopColor="#adf8dd" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {!hidden.includes(2) && (
+              <polygon
+                points={
+                  series
+                    .slice(0, days)
+                    .map((d, j) => x(j) + "," + y(d[2]))
+                    .join(" ") +
+                  " " +
+                  x(days - 1) +
+                  ",100 0,100"
+                }
+                fill="url(#receitaArea)"
+              />
+            )}
+            {[3, 2, 1, 0].map((i) =>
+              hidden.includes(i) || (i === 3 && !goal) ? null : (
+                <polyline
+                  key={i}
+                  points={series
+                    .slice(0, i === 3 ? count : days)
+                    .map((d, j) => x(j) + "," + y(d[i]))
+                    .join(" ")}
+                  fill="none"
+                  stroke={colors[i]}
+                  strokeDasharray={i === 3 ? "6 6" : undefined}
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth={i === 2 ? 3 : 2}
+                  strokeLinejoin="round"
+                />
+              ),
+            )}
+          </svg>
+          {colors.map((color, i) =>
             hidden.includes(i) || (i === 3 && !goal) ? null : (
-              <polyline
+              <i
                 key={i}
-                points={series
-                  .slice(0, i === 3 ? count : days)
-                  .map((d, j) => x(j) + "," + y(d[i]))
-                  .join(" ")}
-                fill="none"
-                stroke={colors[i]}
-                strokeDasharray={i === 3 ? "6 6" : undefined}
-                vectorEffect="non-scaling-stroke"
-                strokeWidth="3"
+                style={{
+                  background: color,
+                  left: x(i === 3 ? count - 1 : days - 1) + "%",
+                  top: y(i === 3 ? goal : actual[i]) + "%",
+                }}
               />
             ),
           )}
-        </svg>
-        {colors.map((color, i) =>
-          hidden.includes(i) || (i === 3 && !goal) ? null : (
-            <i
-              key={i}
-              style={{
-                background: color,
-                left: x(i === 3 ? count - 1 : days - 1) + "%",
-                top: y(i === 3 ? goal : actual[i]) + "%",
-              }}
-            />
-          ),
-        )}
-        {focus !== null && <em style={{ left: x(index) + "%" }} />}
+          {focus !== null && <em style={{ left: x(index) + "%" }} />}
+        </div>
+        <div className="cline">
+          <small>{fmt(start)}</small>
+          <b>{focus === null ? "" : fmt(add(start, index))}</b>
+          <small>{fmt(end)}</small>
+        </div>
       </div>
-      <div className="cline">
-        <small>{fmt(start)}</small>
-        <b>{focus === null ? "" : fmt(add(start, index))}</b>
-        <small>{fmt(end)}</small>
-      </div>
-      <div className="cgrid three">
+      <div className="pace">
+        <h3>
+          <Target size={17} /> Ritmo da meta
+        </h3>
         <Card
           title="Projeção de fechamento"
           value={money((actual[2] * count) / days)}
@@ -621,7 +675,7 @@ export default function Comercial() {
       <Chart people={people} start={start} end={end} today={cut} goal={g[4]} />
     );
     const flow = (i: number) => (
-      <section>
+      <section className="funnel">
         <h2>{stages[i]}</h2>
         {groups[i].map((a, j) => (
           <button
@@ -779,14 +833,29 @@ export default function Comercial() {
       ],
     ];
     const opportunities = (max: number) => (
-      <div className="cgrid">
-        {options.slice(0, max).map(([t, test, value, hint]) => {
+      <div className="cgrid opportunities">
+        {options.slice(0, max).map(([t, test, value, hint], i) => {
+          const Icon = [
+            ClipboardList,
+            RefreshCw,
+            CalendarClock,
+            Layers,
+            Smile,
+            Sparkles,
+            CalendarDays,
+            UserRoundCheck,
+            Cake,
+            CalendarX,
+            Wallet,
+            Stethoscope,
+          ][i];
           const a = people.filter(test),
             n = total(a, value);
           return (
             <Card
               key={t}
               title={t}
+              icon={<Icon size={19} />}
               value={n ? money(n) : a.length}
               sub={(n ? a.length + " pessoas · " : "") + hint}
               click={() => list(t, a, (x) => hint, value)}
@@ -1764,83 +1833,146 @@ export default function Comercial() {
       add(today.slice(0, 7) + "-01", -1),
     ],
   ];
+  const navItems = tabs.map((t, i) => {
+    const Icon = icons[i];
+    return (
+      <button
+        key={i}
+        aria-pressed={i === tab}
+        onClick={(e) => {
+          e.currentTarget.closest("details")?.removeAttribute("open");
+          jump(i);
+        }}
+      >
+        <Icon size={16} />
+        {t}
+      </button>
+    );
+  });
   return (
     <div className="comercial">
-      <div className="cline">
-        <h1>Inteligência comercial</h1>
+      <div className="cline titleRow">
+        <h1>
+          <ChartNoAxesCombined size={23} />
+          Inteligência comercial
+        </h1>
         <button aria-label="Atualizar" onClick={() => load((n) => n + 1)}>
-          <RefreshCw size={17} /> Atualizar
+          <RefreshCw size={15} />
+          <span>Atualizar</span>
         </button>
       </div>
-      <div className="buttons tabs">
-        {tabs.map((t, i) => {
-          const Icon = icons[i];
-          return (
-            <button key={i} aria-pressed={i === tab} onClick={() => jump(i)}>
-              <Icon size={16} />
-              {t}
-            </button>
-          );
-        })}
-      </div>
-      <section className="buttons">
-        <select
-          aria-label="Unidade"
-          value={all ? "all" : "current"}
-          onChange={(e) => {
-            setSource("");
-            setAll(e.target.value === "all");
+      <nav className="tabs" aria-label="Áreas comerciais">
+        {navItems.slice(0, 4)}
+        <details
+          className="more"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.open = false;
+          }}
+          onBlur={(e) => {
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
+              e.currentTarget.open = false;
           }}
         >
-          <option value="current">
-            {unidadeNomes[currentUnidade || 0] || "Unidade atual"}
+          <summary data-active={tab >= 4}>
+            {tab >= 4 ? tabs[tab] : "Mais áreas"}
+            <ChevronDown size={15} />
+          </summary>
+          <div>{navItems.slice(4)}</div>
+        </details>
+      </nav>
+      <select
+        className="mobileTabs"
+        aria-label="Área comercial"
+        value={tab}
+        onChange={(e) => jump(+e.target.value)}
+      >
+        {tabs.map((t, i) => (
+          <option key={t} value={i}>
+            {t}
           </option>
-          <option value="all">Todas as unidades</option>
-        </select>
-        {option(
-          "Todas as origens",
-          raw.map((x) => x.origem),
-          source,
-          setSource,
-        )}
-        {presets.map(([t, a, b]) => (
-          <button
-            key={t}
-            aria-pressed={start === a && end === b}
-            onClick={() => {
-              setStart(a);
-              setEnd(b);
+        ))}
+      </select>
+      <div className="filters">
+        <div>
+          <Building2 size={16} />
+          <select
+            aria-label="Unidade"
+            value={all ? "all" : "current"}
+            onChange={(e) => {
+              setSource("");
+              setAll(e.target.value === "all");
             }}
           >
-            {t}
-          </button>
-        ))}
-        <label>
-          De
-          <input
-            type="date"
-            max={today}
-            value={start}
-            onChange={(e) => setStart(e.target.value)}
-          />
-        </label>
-        <label>
-          Até
-          <input
-            type="date"
-            value={end}
-            onChange={(e) => setEnd(e.target.value)}
-          />
-        </label>
-      </section>
+            <option value="current">
+              {unidadeNomes[currentUnidade || 0] || "Unidade atual"}
+            </option>
+            <option value="all">Todas as unidades</option>
+          </select>
+        </div>
+        <div>
+          <Megaphone size={16} />
+          {option(
+            "Todas as origens",
+            raw.map((x) => x.origem),
+            source,
+            setSource,
+          )}
+        </div>
+        <div>
+          <CalendarDays size={16} />
+          <select
+            aria-label="Atalhos de período"
+            value={presets.findIndex(([, a, b]) => start === a && end === b)}
+            onChange={(e) => {
+              const preset = presets[+e.target.value];
+              if (preset) {
+                setStart(preset[1]);
+                setEnd(preset[2]);
+              }
+            }}
+          >
+            <option value="-1" disabled>
+              Personalizado
+            </option>
+            {presets.map(([t], i) => (
+              <option key={t} value={i}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="dates">
+          <label>
+            De
+            <input
+              type="date"
+              max={today}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <label>
+            Até
+            <input
+              type="date"
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+        </div>
+      </div>
       {msg && <p role="status">{msg}</p>}
       {ok ? (
         <>
-          <p>
-            Dados até {fmt(cut)} · Faturamento por recebimentos não cancelados.
-            Planos, orçamentos, saldos e agenda futura refletem a situação
-            atual.
-          </p>
+          <details className="info">
+            <summary>
+              Dados até {fmt(cut)} <ChevronDown size={13} />
+            </summary>
+            <p>
+              Faturamento por recebimentos não cancelados. Planos, orçamentos,
+              saldos e agenda futura refletem a situação atual.
+            </p>
+          </details>
           {dashboard()}
         </>
       ) : (

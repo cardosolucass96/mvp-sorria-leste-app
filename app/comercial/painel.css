@@ -1,5 +1,8 @@
 .comercial {
   --line: var(--border, #e7e5df);
+  width: 100%;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
   --brand: #e8580e;
   display: flex;
   flex-direction: column;
@@ -14,12 +17,12 @@
   min-width: 0;
 }
 .comercial h1 {
-  font-size: clamp(26px, 2.7vw, 36px);
+  font-size: clamp(21px, 3cqw, 31px);
   letter-spacing: -1.2px;
   font-weight: 750;
 }
 .comercial h2 {
-  font-size: 20px;
+  font-size: 18px;
   letter-spacing: -0.5px;
   font-weight: 700;
 }
@@ -89,7 +92,7 @@
   font-weight: 600;
   background: none;
 }
-.comercial button[aria-pressed="true"]:not(.legend),
+.comercial button[aria-pressed="true"]:not(.legend, .tabs button),
 .comercial .orange {
   background: #d94c07;
   color: white;
@@ -118,7 +121,7 @@
   border-radius: 17px;
   background: var(--card);
   box-shadow: 0 2px 6px #3b250505;
-  padding: 21px;
+  padding: clamp(15px, 1.8cqw, 24px);
 }
 .comercial section:not(.buttons) {
   display: flex;
@@ -159,7 +162,7 @@
   color: var(--brand);
 }
 .comercial .ccard strong {
-  font-size: clamp(19px, 1.65vw, 28px);
+  font-size: clamp(18px, 2.2cqw, 26px);
   letter-spacing: -0.7px;
   overflow-wrap: anywhere;
   font-weight: 700;
@@ -168,20 +171,20 @@
   font-size: 12px;
 }
 .comercial .legend b {
-  font-size: 17px;
+  font-size: clamp(14px, 1.56cqw, 20px);
   overflow-wrap: anywhere;
 }
 .comercial .legend[aria-pressed="false"] {
   opacity: 0.45;
 }
 .comercial .cgraph {
-  height: 215px;
+  height: 156px;
   position: relative;
   background: repeating-linear-gradient(
     0deg,
     transparent,
     transparent 24%,
-    var(--line) 24.5%,
+    #ffffff28 24.5%,
     transparent 25%
   );
   cursor: crosshair;
@@ -193,7 +196,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 2px solid white;
+  border: 2px solid #153732;
 }
 .comercial .cgraph em {
   position: absolute;
@@ -289,65 +292,428 @@
 .comercial button svg {
   flex-shrink: 0;
 }
-@media (max-width: 1200px) {
-  .comercial .cgrid:not(.three) {
+.comercial .titleRow h1,
+.comercial summary,
+.comercial .tabs,
+.comercial .filters,
+.comercial .filters > div,
+.comercial .filters label,
+.comercial .legend span,
+.comercial .pace h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.comercial .titleRow h1 svg {
+  box-sizing: content-box;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  padding: 10px;
+  color: var(--brand);
+  border-radius: 13px;
+}
+.comercial .titleRow button {
+  font-size: 13px;
+}
+.comercial .tabs {
+  gap: clamp(12px, 2.3cqw, 36px);
+  border-bottom: 1px solid var(--line);
+}
+.comercial summary {
+  cursor: pointer;
+  list-style: none;
+}
+.comercial summary::-webkit-details-marker {
+  display: none;
+}
+.comercial .tabs button,
+.comercial .tabs summary {
+  color: var(--muted-foreground);
+  font-weight: 550;
+  background: none;
+  border: 0;
+  padding: 9px 2px 14px;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+  font-size: clamp(13px, 1.32cqw, 15px);
+}
+.comercial
+  .tabs
+  :is(
+    button:hover,
+    button[aria-pressed="true"],
+    summary[data-active="true"],
+    summary:hover
+  ) {
+  color: var(--brand);
+  border-color: currentColor;
+  box-shadow: none;
+}
+.comercial .more {
+  position: relative;
+  margin-left: auto;
+}
+.comercial .more > div {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  display: grid;
+  padding: 8px;
+  border-radius: 14px;
+  box-shadow: 0 12px 36px #26140520;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.comercial .more button {
+  justify-content: flex-start;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 8px;
+}
+.comercial .more button:hover {
+  background: var(--muted);
+}
+.comercial .mobileTabs {
+  display: none;
+}
+.comercial .filters {
+  background: var(--card);
+  padding: 10px;
+  border: 1px solid var(--line);
+  gap: 0;
+  border-radius: 15px;
+}
+.comercial .filters > div {
+  padding: 0 13px;
+  flex: 1;
+  gap: 3px;
+}
+.comercial .filters > div + div {
+  border-left: 1px solid var(--line);
+}
+.comercial .filters svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.comercial .filters :is(input, select) {
+  padding: 8px 6px;
+  border: 0;
+  font-size: 13px;
+  width: 100%;
+  background: transparent;
+}
+.comercial .filters option {
+  background: var(--card);
+}
+.comercial .filters :is(input, select):hover {
+  background: var(--muted);
+}
+.comercial .filters label {
+  flex-direction: row;
+  gap: 4px;
+  color: var(--muted-foreground);
+}
+.comercial .filters input {
+  color: var(--foreground);
+  font-weight: 550;
+  width: auto;
+}
+.comercial .filters .dates {
+  flex: none;
+  gap: 12px;
+  padding-right: 0;
+}
+.comercial .info {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: -6px 2px;
+}
+.comercial .info summary {
+  width: fit-content;
+  gap: 6px;
+}
+.comercial .info p {
+  margin-top: 6px;
+}
+.comercial section.revenue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24%;
+  background:
+    radial-gradient(ellipse at 18% 120%, #21594a, transparent 68%),
+    linear-gradient(115deg, #123a34, #0e2626);
+  border: none;
+  color: white;
+  gap: 2.4cqw;
+  padding: clamp(17px, 2.4cqw, 32px);
+  border-radius: 21px;
+  box-shadow: 0 7px 16px #12251d10;
+}
+.comercial .revenue :is(p, small) {
+  color: #bcd2cb;
+}
+.comercial .plot h2 {
+  font-size: 21px;
+  line-height: 1.3;
+  margin-bottom: 5px;
+}
+.comercial .plot .cgrid {
+  margin: 19px 0 13px;
+  gap: 10px;
+}
+.comercial .legend {
+  border: 0;
+  background: none;
+  padding: 0;
+  gap: 5px;
+  color: white;
+}
+.comercial .legend span {
+  color: #d4e6e0;
+  gap: 6px;
+}
+.comercial .legend i {
+  width: 16px;
+  border-top-width: 3px;
+}
+.comercial .legend:hover span {
+  text-decoration: underline;
+}
+.comercial .plot .cline {
+  font-size: 12px;
+  margin-top: 10px;
+}
+.comercial .pace {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff09;
+  border: 1px solid #ffffff19;
+  border-radius: 14px;
+  padding: 0 1.7cqw;
+}
+.comercial .pace h3 {
+  padding: 18px 0 12px;
+}
+.comercial .pace h3 svg {
+  color: #ff9b55;
+}
+.comercial .pace .ccard {
+  flex: 1;
+  justify-content: center;
+  border: 0;
+  border-top: 1px solid #ffffff1a;
+  color: white;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 10px 0;
+  gap: 3px;
+}
+.comercial .pace .ccard span {
+  color: #bdd4ce;
+  font-size: 13px;
+  font-weight: 450;
+}
+.comercial .pace .ccard strong {
+  font-size: clamp(17px, 1.9cqw, 26px);
+}
+.comercial .pace .ccard:first-of-type strong {
+  color: #70e7c2;
+}
+.comercial .ccard small:empty {
+  display: none;
+}
+.comercial .ccard span {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.comercial button.ccard {
+  transition:
+    transform 0.18s,
+    box-shadow 0.18s;
+}
+.comercial button.ccard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px #3315000b;
+}
+.comercial .opportunities {
+  margin-top: -8px;
+}
+.comercial .tileIcon {
+  align-items: center;
+  margin-bottom: 7px;
+}
+.comercial .tileIcon svg:first-child {
+  box-sizing: content-box;
+  padding: 9px;
+  border-radius: 11px;
+  background: #fff0df;
+  color: #c45109;
+}
+.comercial .tileIcon svg:last-child {
+  color: var(--muted-foreground);
+}
+.comercial .ccard:nth-child(4n + 2) .tileIcon svg:first-child {
+  background: #dbf6ed;
+  color: #09775e;
+}
+.comercial .ccard:nth-child(4n + 3) .tileIcon svg:first-child {
+  background: #e2efff;
+  color: #295cb4;
+}
+.comercial .ccard:nth-child(4n) .tileIcon svg:first-child {
+  background: #ede7ff;
+  color: #7354b1;
+}
+.comercial .opportunities strong {
+  margin-top: auto;
+}
+.comercial .funnel p {
+  background: var(--muted);
+  border-radius: 10px;
+  padding: 12px;
+}
+.comercial :is(.frow, .cbar):hover {
+  background: var(--muted);
+}
+.comercial .ctable {
+  border-radius: 10px;
+}
+.comercial th,
+.comercial td {
+  padding: 14px 12px;
+}
+.comercial thead th {
+  color: var(--muted-foreground);
+}
+@container (max-width:940px) {
+  .comercial .filters {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .comercial .filters .dates {
+    grid-column: 1/-1;
+    border: 0;
+    justify-content: center;
+    padding: 5px 0 0;
+    border-top: 1px solid var(--line);
+    margin-top: 5px;
+  }
+  .comercial section.revenue {
+    grid-template-columns: 1fr;
+  }
+  .comercial .pace {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0 12px;
+  }
+  .comercial .pace h3 {
+    grid-column: 1/-1;
+    padding: 10px 0;
+  }
+  .comercial .cgrid:where(:not(.three, .plot .cgrid)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .comercial .ccard,
-  .comercial section {
-    padding: 15px;
+}
+@container (max-width:790px) {
+  .comercial .tabs {
+    display: none;
+  }
+  .comercial .mobileTabs {
+    display: block;
+    width: 100%;
+    font-size: 16px;
+    font-weight: 650;
+    padding: 12px;
+  }
+  .comercial .cgrid.two,
+  .comercial .cgrid.three {
+    grid-template-columns: 1fr;
   }
   .comercial .frow {
     font-size: 13px;
   }
 }
-@media (max-width: 960px) {
-  .comercial .cgrid.two,
-  .comercial .three {
-    grid-template-columns: 1fr;
+@container (max-width:600px) {
+  .comercial .titleRow h1 svg,
+  .comercial .titleRow button span {
+    display: none;
   }
-}
-@media (max-width: 620px) {
-  .comercial {
-    gap: 12px;
+  .comercial .titleRow button {
+    padding: 9px;
   }
-  .comercial .cgrid {
+  .comercial .filters {
+    grid-template-columns: repeat(2, 1fr);
+    padding: 5px;
+  }
+  .comercial .filters > div {
+    padding: 0 5px;
+  }
+  .comercial .filters > div:nth-child(3) {
+    grid-column: 1/-1;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .comercial .filters .dates {
+    margin: 0;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .comercial .filters label {
+    flex: 1;
+    min-width: 123px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 5px;
+  }
+  .comercial .filters input {
+    padding: 3px 0;
+  }
+  .comercial .plot .cgrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .comercial .pace {
+    display: flex;
+    padding: 0 12px;
+  }
+  .comercial .pace .ccard {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
   }
-  .comercial .tabs {
-    flex-wrap: nowrap;
-    overflow: auto;
-    white-space: nowrap;
-    padding-bottom: 6px;
+  .comercial .pace .ccard strong {
+    font-size: 15px;
+    text-align: right;
   }
-  .comercial .tabs button {
-    flex-shrink: 0;
+  .comercial .cgrid {
+    gap: 9px;
   }
-  .comercial .ccard,
-  .comercial section {
+  .comercial .ccard {
     padding: 12px;
   }
   .comercial .ccard span {
     font-size: 12px;
     overflow-wrap: anywhere;
   }
-  .comercial .legend b {
-    font-size: 14px;
-  }
-  .comercial dialog {
-    padding: 13px;
-  }
-  .comercial .cgraph {
-    height: 155px;
-  }
   .comercial .frow {
-    grid-template-columns: 14% 1fr auto;
-    gap: 7px;
+    grid-template-columns: 12% 1fr auto;
+    gap: 6px;
   }
   .comercial .frow small {
-    font-size: 10px;
+    font-size: 11px;
+  }
+  .comercial dialog {
+    padding: 12px;
   }
   .comercial .cbar {
     grid-template-columns: 1.3fr 0.6fr auto;
+  }
+}
+@container (max-width: 350px) {
+  .comercial .filters > div:nth-child(-n+2) svg {
+    display: none;
   }
 }
