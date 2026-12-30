@@ -416,6 +416,9 @@ export default function Comercial() {
     [offer, setOffer] = useState(0),
     [rate, setRate] = useState(15),
     [cost, setCost] = useState(0),
+    [fixed, setFixed] = useState(0),
+    [replaced, setReplaced] = useState(0),
+    [investment, setInvestment] = useState<Record<string, string>>({}),
     [owner, setOwner] = useState(0);
   const [saved, setSaved] = useState<
     { title: string; f: Record<string, string> }[]
@@ -426,6 +429,7 @@ export default function Comercial() {
   useEffect(() => {
     if (!allowed || !ids) return;
     const ac = new AbortController();
+    setInvestment({});
     setData([]);
     fail("");
     open(null);
@@ -547,6 +551,9 @@ export default function Comercial() {
     setCamp(false);
     sort("Maior valor");
     setOwner(0);
+    setCost(0);
+    setFixed(0);
+    setReplaced(0);
     setOffer(
       value && items.length
         ? Math.round(total(items, value) / items.length)
@@ -1125,7 +1132,28 @@ export default function Comercial() {
         rows = allExec.filter((i) => i.nome === active),
         r = (x: Cliente) => recorrencia(x, active, cut);
       const setting = config.configs.find((v) => v.chave === "prazo:" + active);
-      const interval = setting ? Number(setting.valor) : manut(active) ? 30 : 0;
+      const interval =
+        !all && setting ? Number(setting.valor) : manut(active) ? 30 : 0;
+      const sold = people.filter((x) =>
+        x.it.some(
+          (i) =>
+            i.nome === active &&
+            range(i.dia) &&
+            i.valor > 0 &&
+            i.pago >= i.valor,
+        ),
+      );
+      const saleValue = (x: Cliente) =>
+        total(
+          x.it.filter(
+            (i) =>
+              i.nome === active &&
+              range(i.dia) &&
+              i.valor > 0 &&
+              i.pago >= i.valor,
+          ),
+          (i) => i.valor,
+        );
       const repeat = exec.filter((x) => r(x).media != null),
         late = exec.filter((x) => interval && (r(x).espera || 0) > interval);
       const detail = (x: Cliente) =>
@@ -1193,6 +1221,40 @@ export default function Comercial() {
               title="Atrasados"
               value={interval ? late.length : "Sem prazo"}
               click={() => list("Atrasados", late, detail)}
+            />
+          </div>
+          <div className="cgrid three">
+            <Card
+              title="Itens quitados"
+              value={money(total(sold, saleValue))}
+              sub={
+                sold.length +
+                " compradores · por data do item, todos os executores"
+              }
+              click={() => list(active, sold, undefined, saleValue)}
+            />
+            <Card
+              title="Sem retorno marcado"
+              value={late.filter((x) => !x.proximo).length}
+              sub="Atrasados sem agendamento"
+              click={() =>
+                list(
+                  "Atrasados sem agenda",
+                  late.filter((x) => !x.proximo),
+                  detail,
+                )
+              }
+            />
+            <Card
+              title="Realizaram uma vez"
+              value={exec.filter((x) => r(x).feitos.length === 1).length}
+              click={() =>
+                list(
+                  "Uma execução",
+                  exec.filter((x) => r(x).feitos.length === 1),
+                  detail,
+                )
+              }
             />
           </div>
           {bars(
@@ -1565,6 +1627,8 @@ export default function Comercial() {
                 "Primeiras compras",
                 "Ticket inicial",
                 "LTV médio dos pagantes",
+                "Investimento (R$)",
+                "CAC estimado",
               ]}
               rows={sources.map((s) => {
                 const l = people.filter((x) => x.origem === s),
@@ -1579,6 +1643,21 @@ export default function Comercial() {
                   view(s, b),
                   money(total(b, (x) => x.sales[0].valor) / (b.length || 1)),
                   money(total(a, (x) => x.ltv) / (a.length || 1)),
+                  <input
+                    key={s}
+                    aria-label={"Investimento em " + s}
+                    style={{ width: 110 }}
+                    type="number"
+                    min="0"
+                    placeholder="Simular"
+                    value={investment[s] || ""}
+                    onChange={(e) =>
+                      setInvestment({ ...investment, [s]: e.target.value })
+                    }
+                  />,
+                  b.length && investment[s]
+                    ? money(num(investment[s]) / b.length)
+                    : "—",
                 ];
               })}
             />
@@ -1870,15 +1949,17 @@ export default function Comercial() {
                   "Oferta média (R$)",
                   "Conversão (%)",
                   "Custo por venda (R$)",
+                  "Custo fixo (R$)",
+                  "Receita substituída por venda (R$)",
                 ].map((t, i) => (
                   <label key={i}>
                     {t}
                     <input
                       type="number"
                       min="0"
-                      value={[offer, rate, cost][i] || ""}
+                      value={[offer, rate, cost, fixed, replaced][i] || ""}
                       onChange={(e) =>
-                        [setOffer, setRate, setCost][i](
+                        [setOffer, setRate, setCost, setFixed, setReplaced][i](
                           Math.min(i === 1 ? 100 : 1e8, num(e.target.value)),
                         )
                       }
@@ -1886,11 +1967,30 @@ export default function Comercial() {
                   </label>
                 ))}
               </div>
+              <Table
+                heads={[
+                  "Conversão",
+                  "Vendas",
+                  "Receita bruta",
+                  "Ganho estimado",
+                ]}
+                rows={uniq([
+                  Math.max(0, rate - 10),
+                  rate,
+                  Math.min(100, rate + 10),
+                ]).map((r) => {
+                  const n = Math.round((count * r) / 100);
+                  return [
+                    r + "%",
+                    n,
+                    money(n * offer),
+                    money(n * (offer - cost - replaced) - fixed),
+                  ];
+                })}
+              />
               <p>
-                {Math.round((count * rate) / 100)} vendas ·{" "}
-                {money(Math.round((count * rate) / 100) * offer)} brutos ·{" "}
-                {money(Math.round((count * rate) / 100) * (offer - cost))} após
-                custo informado
+                Em migrações de plano, desconte a receita avulsa que o paciente
+                já geraria. Os cenários são estimativas.
               </p>
               {all ? (
                 <p>Selecione uma unidade para gerar tarefas.</p>
