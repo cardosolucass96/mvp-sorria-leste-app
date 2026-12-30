@@ -7,6 +7,8 @@ export function nomePessoa(nome: string | undefined): string | undefined;
 export function nomePessoa(nome: string | null | undefined): string | null | undefined;
 export function nomePessoa(nome: string | null | undefined) {
   if (typeof nome !== 'string') return nome;
+  // Campos legados também podem conter texto livre. Não recodificar esses valores.
+  if (/[^\p{L}\p{M}\p{N}\s.'’()-]/u.test(nome)) return nome.trim();
   const palavras = nome.normalize('NFC').trim().split(/\s+/u);
   return palavras.map((parte, indice) => {
     const minuscula = parte.toLocaleLowerCase('pt-BR');

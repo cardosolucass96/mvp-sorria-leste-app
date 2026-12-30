@@ -8,6 +8,7 @@ describe('Padronização de nomes de pessoas', () => {
     ["joão d’ÁVILA o'neill iii", "João D’Ávila O'Neill III"],
     ['00 ÉRICA M. DE SÁ', '00 Érica M. de Sá'],
     ['de souza', 'De Souza'],
+    ['<texto LIVRE>', '<texto LIVRE>'],
     ['   ', ''],
   ])('%s', (entrada, esperado) => {
     expect(nomePessoa(entrada)).toBe(esperado);
