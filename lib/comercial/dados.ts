@@ -9,16 +9,17 @@ import { nomePessoa } from "@/lib/utils/nomePessoa";
 // Paginação por pessoa, sem cortar o histórico de uma pessoa entre páginas.
 export async function lerUnidade(uid: number, cursor: number) {
   const limit = 1200;
-  const clients = await query<{
-    id: number;
-    nome: string;
-    origem: string;
-    endereco: string;
-    sexo: string;
-    nasc: string;
-    saldo: number;
-  }>(
-    `WITH ids AS (
+  const [clients, ignored, scheduled] = await Promise.all([
+    query<{
+      id: number;
+      nome: string;
+      origem: string;
+      endereco: string;
+      sexo: string;
+      nasc: string;
+      saldo: number;
+    }>(
+      `WITH ids AS (
  SELECT cliente_id id FROM atendimentos WHERE unidade_id=? AND cliente_id>?
  UNION SELECT cliente_id FROM agendamentos WHERE unidade_id=? AND cliente_id>?
  UNION SELECT cliente_id FROM followup_tarefas WHERE unidade_id=? AND cliente_id>? AND excluida_em IS NULL
@@ -26,14 +27,13 @@ export async function lerUnidade(uid: number, cursor: number) {
  coalesce(c.sexo,'') sexo,coalesce(c.data_nascimento,'') nasc,coalesce(s.saldo,0) saldo
  FROM ids JOIN clientes c ON c.id=ids.id LEFT JOIN saldo_clientes s ON s.cliente_id=c.id
  ORDER BY c.id LIMIT ?`,
-    [uid, cursor, uid, cursor, uid, cursor, limit],
-  );
-  const max = clients.at(-1)?.id ?? cursor,
-    params = [uid, cursor, max];
-  const [ignored, scheduled] = await Promise.all([
+      [uid, cursor, uid, cursor, uid, cursor, limit],
+    ),
     itemDesistidoSql(),
     quitacaoSql(),
   ]);
+  const max = clients.at(-1)?.id ?? cursor,
+    params = [uid, cursor, max];
   const [visits, items, receipts, appointments, tasks] = await Promise.all([
     query<{
       id: number;

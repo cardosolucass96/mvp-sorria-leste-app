@@ -4,7 +4,7 @@ import { temTermoOuDispensa, avisoTermo, prepararVinculos, termoOuDispensaSql } 
 import { anteriores, semPendenciaClinicaSql, identificarAnteriores } from '@/lib/helpers/execucaoAnterior';
 import { lerTratamento, progressoClinico } from '@/lib/procedimentos/tratamentos';
 import { NextRequest, NextResponse } from 'next/server';
-import { queryOne, query, execute } from '@/lib/db';
+import { batch, queryOne, query, execute } from '@/lib/db';
 import { withUnit, UnitAuthenticatedContext, userHasAnyRole } from '@/lib/auth/middleware';
 import { buscarEtapasComValor, obterValorEfetivoItem, roundMoney, somarAlocacoesAtivasDaEtapa } from '@/lib/helpers/pagamentoFlow';
 import { orcamentoRetomavelSql, itemEmOrcamentoSql, itemDesistidoSql, itemForaDaVisitaSql } from '@/lib/helpers/itensOrcamento';
@@ -343,22 +343,23 @@ export const GET = withUnit(async (request: NextRequest, context: UnitAuthentica
       });
     }
 
-    const quitacoes = await listarQuitacoes(context.unidadeId, Number(id));
-    // Calcula totais
+    // O mesmo conjunto de itens alimenta os dois totais, inclusive sessões pré-pagas.
     const filtroOrcamento = `AND NOT ${desistido} AND NOT ${itemEmOrcamentoSql}`;
-    const totalResult = await queryOne<SumResult>(
-      `SELECT SUM(COALESCE(i.valor_final, i.valor)) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
-      [parseInt(id)]
-    );
+    const [quitacoes, totais] = await Promise.all([
+      listarQuitacoes(context.unidadeId, Number(id)),
+      batch([
+        {
+          sql: `SELECT SUM(COALESCE(i.valor_final, i.valor)) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
+          params: [parseInt(id)],
+        },
+        {
+          sql: `SELECT COALESCE(SUM(i.valor_pago), 0) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
+          params: [parseInt(id)],
+        },
+      ]),
+    ]);
+    const [totalResult, totalPagoResult] = totais.map(r => r.results[0] as SumResult | undefined);
 
-    // total_pago = quanto os itens deste atendimento já têm quitado.
-    // Usa valor_pago dos itens para cobrir sessões/agendamentos pré-pagos,
-    // mesmo quando não houve novo registro em pagamentos neste atendimento.
-    const totalPagoResult = await queryOne<SumResult>(
-      `SELECT COALESCE(SUM(i.valor_pago), 0) as total FROM itens_atendimento i WHERE i.atendimento_id = ? ${filtroOrcamento}`,
-      [parseInt(id)]
-    );
-    
     return NextResponse.json({
       ...redactPatientContactFields(atendimento, context.user),
       itens: itensComEtapas.filter(item => !item.em_orcamento).map(item => {

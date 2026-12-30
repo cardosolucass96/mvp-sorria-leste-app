@@ -185,18 +185,22 @@ function Chart({
     [focus, setFocus] = useState<number | null>(null);
   const count = dias(start, end) + 1,
     days = dias(start, today) + 1;
-  const series = Array.from({ length: count }, (_, j) => [
-    0,
-    0,
-    0,
-    (goal * (j + 1)) / count,
-  ]);
-  for (const c of people)
-    for (const p of c.paid) series[dias(start, p.dia)][+c.base] += p.valor;
-  series.forEach((d, j) => {
-    for (let i = 0; i < 2; i++) d[i] += series[j - 1]?.[i] || 0;
-    d[2] = d[0] + d[1];
-  });
+  // Mover o ponteiro ou alternar a legenda não muda os recebimentos.
+  const series = useMemo(() => {
+    const series = Array.from({ length: count }, (_, j) => [
+      0,
+      0,
+      0,
+      (goal * (j + 1)) / count,
+    ]);
+    for (const c of people)
+      for (const p of c.paid) series[dias(start, p.dia)][+c.base] += p.valor;
+    series.forEach((d, j) => {
+      for (let i = 0; i < 2; i++) d[i] += series[j - 1]?.[i] || 0;
+      d[2] = d[0] + d[1];
+    });
+    return series;
+  }, [count, goal, people, start]);
   const actual = series[days - 1],
     top = Math.max(actual[2], goal, 1),
     colors = ["#ff9b55", "#57dfbf", "#ffffff", "#b2c8c6"];
@@ -506,29 +510,39 @@ export default function Comercial() {
     async function run() {
       const list: Fonte[] = [];
       for (const unit of ids.split(",").map(Number)) {
-        const config = await get<Config>(unit, "comercial?config");
-        const pages: Dados[] = [];
-        let cursor: number | null = 0;
-        do {
-          const p: Dados = await get<Dados>(unit, "comercial?cursor=" + cursor);
-          pages.push(p);
-          cursor = p.next;
-        } while (cursor);
-        let plans: Plano[] = [];
-        try {
-          plans = await get<Plano[]>(unit, "ortodontia/planos?agenda=1");
-        } catch {
-          if (!ac.signal.aborted)
-            message(
-              "Não foi possível conferir os planos de ortodontia. Atualize antes de criar campanhas.",
+        async function historico() {
+          const pages: Dados[] = [];
+          let cursor: number | null = 0;
+          do {
+            const p: Dados = await get<Dados>(
+              unit,
+              "comercial?cursor=" + cursor,
             );
+            pages.push(p);
+            cursor = p.next;
+          } while (cursor);
+          return pages;
         }
+        const config = await get<Config>(unit, "comercial?config");
+        const [pages, plans] = await Promise.all([
+          historico(),
+          get<Plano[]>(unit, "ortodontia/planos?agenda=1").catch(() => {
+            if (!ac.signal.aborted)
+              message(
+                "Não foi possível conferir os planos de ortodontia. Atualize antes de criar campanhas.",
+              );
+            return [];
+          }),
+        ]);
         list.push({ unit, config, pages, plans });
       }
       if (!ac.signal.aborted) setData(list);
     }
     run().catch((e) => {
-      if (!ac.signal.aborted) fail(e.message);
+      if (!ac.signal.aborted) {
+        ac.abort();
+        fail(e.message);
+      }
     });
     return () => ac.abort();
   }, [allowed, ids, request, reload]);
@@ -858,7 +872,7 @@ export default function Comercial() {
               icon={<Icon size={19} />}
               value={n ? money(n) : a.length}
               sub={(n ? a.length + " pessoas · " : "") + hint}
-              click={() => list(t, a, (x) => hint, value)}
+              click={() => list(t, a, () => hint, value)}
             />
           );
         })}
@@ -1456,7 +1470,11 @@ export default function Comercial() {
               rows={plans
                 .sort((a, b) => (a.saldo ?? 99) - (b.saldo ?? 99))
                 .map((p) => [
-                  <Link key={p.x.id} href={"/clientes/" + p.x.id}>
+                  <Link
+                    prefetch={false}
+                    key={p.x.id}
+                    href={"/clientes/" + p.x.id}
+                  >
                     {p.x.nome}
                   </Link>,
                   p.plano,
@@ -2218,7 +2236,7 @@ export default function Comercial() {
                   )
                 }
               />,
-              <Link key={x.id} href={"/clientes/" + x.id}>
+              <Link prefetch={false} key={x.id} href={"/clientes/" + x.id}>
                 {x.nome} ↗
               </Link>,
               money(val(x)),
