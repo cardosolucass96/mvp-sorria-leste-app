@@ -15,6 +15,7 @@ import {
   setupCloudflareContextMock,
   teardownCloudflareContextMock,
   resetMockDb,
+  mockDb,
   mockQueryResponse,
   getExecutedQueries,
 } from '../../helpers/db-mock';
@@ -263,6 +264,7 @@ describe('GET /api/dashboard — role avaliador', () => {
 
 describe('GET /api/dashboard — role admin', () => {
   it('admin recebe stats de executor E avaliador', async () => {
+    const lote = jest.spyOn(mockDb, 'batch');
     mockQueryResponse("i.executor_id = ?", [{ count: 10 }]);
     mockQueryResponse('executor_id is null', [{ count: 5 }]);
     mockQueryResponse("avaliador_id = ?", [{ count: 3 }]);
@@ -272,6 +274,8 @@ describe('GET /api/dashboard — role admin', () => {
       searchParams: { usuario_id: '1', role: 'admin' },
     });
 
+    expect(lote.mock.calls.some(([consultas]) => consultas.length === 11)).toBe(true);
+    lote.mockRestore();
     expect(data.meusProcedimentos).toBe(10);
     expect(data.procedimentosDisponiveis).toBe(5);
     expect(data.meusAtendimentosAvaliacao).toBe(3);

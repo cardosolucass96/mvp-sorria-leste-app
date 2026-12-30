@@ -92,7 +92,7 @@ export default function Sidebar() {
                       isActive={isActive}
                       tooltip={item.label}
                       render={
-                        <Link
+                        <Link prefetch={false}
                           href={item.href}
                           aria-current={isActive ? 'page' : undefined}
                         />

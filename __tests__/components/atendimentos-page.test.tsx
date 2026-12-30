@@ -219,6 +219,14 @@ describe('AtendimentosPage', () => {
     expect(params.get('periodo')).toBe('hoje_ou_fluxo');
   });
 
+  test('consulta apenas o termo final ao digitar rapidamente', async () => {
+    render(<AtendimentosPage />);
+    const campo = await screen.findByLabelText('Buscar cliente');
+    for (const value of ['A', 'An', 'Ana']) fireEvent.change(campo, { target: { value } });
+    await waitFor(() => expect(mockUnitFetch).toHaveBeenCalledTimes(2));
+    expect(getSearchParamsFromUrl(mockUnitFetch.mock.calls[1][0]).get('busca')).toBe('Ana');
+  });
+
   test('refaz a busca quando o período muda', async () => {
     render(<AtendimentosPage />);
 

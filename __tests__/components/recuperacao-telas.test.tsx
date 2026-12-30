@@ -60,3 +60,10 @@ test('consulta recuperada substitui a mensagem pelo resultado', async () => {
   await screen.findByText('Nenhum cliente cadastrado');
   expect(screen.queryByText(/Não foi possível carregar/i)).toBeNull();
 });
+
+test('Clientes faz apenas uma consulta ao abrir a lista', async () => {
+  mockFetch.mockResolvedValue({ ok: true, json: async () => ({clientes: [], total: 0, totalPages: 0}) });
+  render(<Clientes />);
+  await screen.findByText('Nenhum cliente cadastrado');
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+});

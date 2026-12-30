@@ -42,17 +42,21 @@ export default function ClientesPage() {
   };
 
   const [falhaBusca, setFalhaBusca] = useState(false);
-  const ultimaBusca = useRef(0);
+  const requisicao = useRef<AbortController | null>(null);
+  const termoConsultado = useRef(buscaInicial);
   const loadClientes = async (searchTerm = '', pageNum = 1) => {
-    const pedido = ++ultimaBusca.current;
+    termoConsultado.current = searchTerm;
+    requisicao.current?.abort();
+    const ctrl = new AbortController();
+    requisicao.current = ctrl;
     try {
       setIsLoading(true);
       const params = new URLSearchParams({ page: String(pageNum) });
       if (searchTerm) params.set('busca', searchTerm);
 
-      const response = await apiFetch(`/api/clientes?${params}`);
+      const response = await apiFetch(`/api/clientes?${params}`, { signal: ctrl.signal });
       const data = await response.json();
-      if (pedido !== ultimaBusca.current) return;
+      if (ctrl.signal.aborted) return;
       if (!response.ok || !Array.isArray(data?.clientes)) throw new Error('Resposta inválida');
       setFalhaBusca(false);
       setClientes(data.clientes);
@@ -60,18 +64,21 @@ export default function ClientesPage() {
       setTotalPages(data.totalPages);
       if (data.limit) setLimit(data.limit);
     } catch {
-      if (pedido === ultimaBusca.current) setFalhaBusca(true);
+      if (!ctrl.signal.aborted) setFalhaBusca(true);
     } finally {
-      if (pedido === ultimaBusca.current) setIsLoading(false);
+      if (!ctrl.signal.aborted) setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    const buscaDaRota = searchParams.get('busca') ?? '';
+    const buscaDaRota = buscaInicial;
     setBusca(buscaDaRota);
     setPage(1);
     loadClientes(buscaDaRota, 1);
-  }, [searchParams]);
+    return () => {
+      requisicao.current?.abort();
+    };
+  }, [buscaInicial]);
 
   // Limpar mensagens após 3 segundos
   useEffect(() => {
@@ -86,6 +93,8 @@ export default function ClientesPage() {
 
   // Busca com debounce (SearchInput handles debounce internally)
   const handleSearch = useCallback((term: string) => {
+    // SearchInput também emite o termo inicial ao montar.
+    if (termoConsultado.current === term) return;
     setPage(1);
     loadClientes(term, 1);
   }, []);
@@ -160,7 +169,7 @@ export default function ClientesPage() {
       align: 'right',
       render: (cliente) => (
         <div className="flex justify-end gap-2 whitespace-nowrap">
-          <Link href={`/clientes/${cliente.id}`}>
+          <Link prefetch={false} href={`/clientes/${cliente.id}`}>
             <Button
               variant="secondary"
               size="sm"

@@ -115,7 +115,7 @@ export default function BottomNav() {
             const Icon = item.icon;
 
             return (
-              <Link
+              <Link prefetch={false}
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
@@ -165,7 +165,7 @@ export default function BottomNav() {
               const ItemIcon = item.icon;
 
               return (
-                <Link
+                <Link prefetch={false}
                   key={item.href}
                   href={item.href}
                   onClick={() => setMoreOpen(false)}

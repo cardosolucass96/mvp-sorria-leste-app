@@ -48,42 +48,54 @@ export default function AtendimentosPage() {
   const unitFetch = useUnitFetch();
   const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
   const [loading, setLoading] = useState(true);
-  const pedidoAtual = useRef(0);
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState<'kanban' | 'lista'>('kanban');
   const [busca, setBusca] = useState('');
+  const [termo, setTermo] = useState('');
+  const requisicao = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (busca === termo) return;
+    const timer = setTimeout(() => setTermo(busca), 250);
+    return () => clearTimeout(timer);
+  }, [busca, termo]);
   const [filtroPeriodo, setFiltroPeriodo] = useState('hoje_ou_fluxo');
   const [filtroStatus, setFiltroStatus] = useState<string>('');
   const carregarAtendimentos = useCallback(async () => {
-    const pedido = ++pedidoAtual.current;
+    requisicao.current?.abort();
+    const ctrl = new AbortController();
+    requisicao.current = ctrl;
     try {
       const params = new URLSearchParams();
       if (filtroPeriodo) params.append('periodo', filtroPeriodo);
-      if (busca) params.append('busca', busca);
+      if (termo) params.append('busca', termo);
       if (filtroStatus) params.append('status', filtroStatus);
       
-      const res = await unitFetch(`/api/atendimentos?${params}`);
+      const res = await unitFetch(`/api/atendimentos?${params}`, { signal: ctrl.signal });
       const data = await res.json();
-      if (pedido !== pedidoAtual.current) return;
+      if (ctrl.signal.aborted) return;
       if (!res.ok || !(Array.isArray(data))) throw new Error('Resposta inválida');
       setError('');
       setAtendimentos(data);
     } catch (error) {
-      if (pedido !== pedidoAtual.current) return;
+      if (ctrl.signal.aborted) return;
       console.error('Erro ao carregar atendimentos:', error);
       setError('Erro ao carregar atendimentos');
     } finally {
-      if (pedido === pedidoAtual.current) setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
-  }, [busca, filtroPeriodo, filtroStatus, unitFetch]);
+  }, [termo, filtroPeriodo, filtroStatus, unitFetch]);
 
   useEffect(() => {
     carregarAtendimentos();
+    return () => {
+      requisicao.current?.abort();
+    };
   }, [carregarAtendimentos]);
 
   const handleBuscar = (e: React.FormEvent) => {
     e.preventDefault();
-    carregarAtendimentos();
+    if (termo !== busca) setTermo(busca);
+    else carregarAtendimentos();
   };
 
   const atendimentosPorStatus = STATUS_ORDER.reduce((acc, status) => {
@@ -106,7 +118,7 @@ export default function AtendimentosPage() {
     { key: 'avaliador_nome', label: 'Avaliador', render: (a) => nomePessoa(a.avaliador_nome) || '-' },
     { key: 'status', label: 'Status', align: 'center', render: (a) => <StatusBadge status={a.status} type="atendimento" /> },
     { key: 'created_at', label: 'Criado em', render: (a) => formatarDataHora(a.created_at) },
-    { key: 'acoes', label: 'Ações', align: 'right', render: (a) => <Link href={`/atendimentos/${a.id}`} className="text-info-600 hover:text-info-800 text-sm">Ver detalhes</Link> },
+    { key: 'acoes', label: 'Ações', align: 'right', render: (a) => <Link prefetch={false} href={`/atendimentos/${a.id}`} className="text-info-600 hover:text-info-800 text-sm">Ver detalhes</Link> },
   ];
 
   if (loading) return <LoadingState />;
@@ -201,7 +213,7 @@ export default function AtendimentosPage() {
                           ? atendimento.liberado_em
                           : atendimento.created_at;
                         return (
-                          <Link key={atendimento.id} href={`/atendimentos/${atendimento.id}`}
+                          <Link prefetch={false} key={atendimento.id} href={`/atendimentos/${atendimento.id}`}
                             className="block rounded-lg border border-border bg-card p-3 shadow-sm transition-all hover:bg-accent/35 hover:shadow-md">
                             <div className="font-medium text-foreground mb-1">{nomePessoa(atendimento.cliente_nome)}</div>
                             {atendimento.procedimentos_resumo && (
